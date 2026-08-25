@@ -22,6 +22,7 @@ type Locale = "ko" | "ja";
 type Theme = "light" | "dark";
 type View = "home" | "timer" | "timeline" | "settings";
 type RecordType = "breast" | "bottle" | "diaper";
+type EntrySheet = "breast" | "bottle" | null;
 
 type BabyRecord = {
   id: number;
@@ -50,6 +51,7 @@ const copy = {
     feedingNow: "모유 수유 중",
     screenOn: "화면 켜짐",
     leftFeed: "왼쪽 수유",
+    rightFeed: "오른쪽 수유",
     total: "전체",
     left: "왼쪽",
     right: "오른쪽",
@@ -78,6 +80,17 @@ const copy = {
     undone: "실행 취소",
     togetherStool: "대변도 함께",
     togetherUrine: "소변도 함께",
+    breastSideTitle: "어느 쪽부터 시작할까요?",
+    breastSideHelp: "실제로 먼저 수유할 쪽을 선택하면 타이머가 시작돼요.",
+    startLeft: "왼쪽부터",
+    startRight: "오른쪽부터",
+    bottleTitle: "분유 섭취량",
+    bottleHelp: "아기가 실제로 먹은 양을 선택하거나 직접 입력해주세요.",
+    quickAmount: "빠른 선택",
+    amountLabel: "먹은 양",
+    amountUnknown: "양을 기록하지 못했어요",
+    saveBottle: "분유 기록하기",
+    amountRequired: "섭취량을 선택하거나 ‘양 모름’을 선택해주세요.",
   },
   ja: {
     age: "生後5日 · 112時間",
@@ -97,6 +110,7 @@ const copy = {
     feedingNow: "授乳中",
     screenOn: "画面オン",
     leftFeed: "左側の授乳",
+    rightFeed: "右側の授乳",
     total: "合計",
     left: "左",
     right: "右",
@@ -125,6 +139,17 @@ const copy = {
     undone: "元に戻す",
     togetherStool: "うんちも追加",
     togetherUrine: "おしっこも追加",
+    breastSideTitle: "どちらから始めますか？",
+    breastSideHelp: "最初に授乳する側を選ぶと、タイマーが始まります。",
+    startLeft: "左から",
+    startRight: "右から",
+    bottleTitle: "ミルクの摂取量",
+    bottleHelp: "実際に飲んだ量を選ぶか、直接入力してください。",
+    quickAmount: "クイック選択",
+    amountLabel: "飲んだ量",
+    amountUnknown: "量を記録できなかった",
+    saveBottle: "ミルクを記録",
+    amountRequired: "摂取量または「量不明」を選択してください。",
   },
 } as const;
 
@@ -183,6 +208,9 @@ export function HaruwaPrototype() {
   const [activeSide, setActiveSide] = useState<"left" | "right">("left");
   const [leftSeconds, setLeftSeconds] = useState(0);
   const [rightSeconds, setRightSeconds] = useState(0);
+  const [entrySheet, setEntrySheet] = useState<EntrySheet>(null);
+  const [bottleAmount, setBottleAmount] = useState("");
+  const [bottleUnknown, setBottleUnknown] = useState(false);
   const t = copy[locale];
 
   useEffect(() => {
@@ -200,6 +228,15 @@ export function HaruwaPrototype() {
     return () => window.clearInterval(interval);
   }, [activeSide, timerPaused, timerRunning]);
 
+  useEffect(() => {
+    if (!entrySheet) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setEntrySheet(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [entrySheet]);
+
   const filteredRecords = useMemo(() => {
     if (filter === "feeding") return records.filter((record) => record.type !== "diaper");
     if (filter === "diaper") return records.filter((record) => record.type === "diaper");
@@ -216,14 +253,29 @@ export function HaruwaPrototype() {
     return id;
   }
 
-  function quickBottle() {
+  function openBottleEntry() {
+    setBottleAmount("");
+    setBottleUnknown(false);
+    setEntrySheet("bottle");
+  }
+
+  function saveBottle() {
+    const amount = Number(bottleAmount);
+    if (!bottleUnknown && (bottleAmount === "" || !Number.isFinite(amount) || amount < 0)) return;
+    const detail = bottleUnknown
+      ? { ko: "양 모름", ja: "量不明" }
+      : { ko: `${amount}ml 섭취`, ja: `${amount}ml 飲んだ` };
     const id = addRecord({
       type: "bottle",
       time: currentTime(),
       title: { ko: "분유", ja: "ミルク" },
-      detail: { ko: "80ml 섭취", ja: "80ml 飲んだ" },
+      detail,
     });
-    showSaved(locale === "ko" ? "분유 80ml를 기록했어요" : "ミルク80mlを記録しました", t.undone, () => {
+    setEntrySheet(null);
+    const savedMessage = bottleUnknown
+      ? (locale === "ko" ? "분유를 ‘양 모름’으로 기록했어요" : "ミルクを「量不明」で記録しました")
+      : (locale === "ko" ? `분유 ${amount}ml를 기록했어요` : `ミルク${amount}mlを記録しました`);
+    showSaved(savedMessage, t.undone, () => {
       setRecords((current) => current.filter((record) => record.id !== id));
       setSnackbar(null);
     });
@@ -247,12 +299,13 @@ export function HaruwaPrototype() {
     );
   }
 
-  function startTimer() {
+  function startTimer(side: "left" | "right") {
     setLeftSeconds(0);
     setRightSeconds(0);
-    setActiveSide("left");
+    setActiveSide(side);
     setTimerPaused(false);
     setTimerRunning(true);
+    setEntrySheet(null);
     setView("timer");
   }
 
@@ -279,6 +332,8 @@ export function HaruwaPrototype() {
 
   const babyName = baby === "haru" ? (locale === "ko" ? "하루" : "ハル") : (locale === "ko" ? "아기 2" : "赤ちゃん 2");
   const totalSeconds = leftSeconds + rightSeconds;
+  const bottleAmountValue = Number(bottleAmount);
+  const canSaveBottle = bottleUnknown || (bottleAmount !== "" && Number.isFinite(bottleAmountValue) && bottleAmountValue >= 0);
 
   return (
     <main className="prototype-root" data-theme={theme}>
@@ -328,8 +383,8 @@ export function HaruwaPrototype() {
             <section className="quick-section" aria-labelledby="quick-title">
               <p className="eyebrow" id="quick-title">{t.quick}</p>
               <div className="quick-grid">
-                <button className="quick-action quick-primary" onClick={startTimer}><ClockIcon /><span>{t.breastStart}</span></button>
-                <button className="quick-action" onClick={quickBottle}><BottleIcon /><span>{t.bottle}</span></button>
+                <button className="quick-action quick-primary" onClick={() => setEntrySheet("breast")}><ClockIcon /><span>{t.breastStart}</span></button>
+                <button className="quick-action" onClick={openBottleEntry}><BottleIcon /><span>{t.bottle}</span></button>
                 <button className="quick-action" onClick={() => quickDiaper("urine")}><DropIcon /><span>{t.urine}</span></button>
                 <button className="quick-action" onClick={() => quickDiaper("stool")}><DiaperIcon /><span>{t.stool}</span></button>
               </div>
@@ -349,7 +404,7 @@ export function HaruwaPrototype() {
               <span>{babyName}</span>
               <span className="wake-status"><i />{t.screenOn}</span>
             </header>
-            <div className="timer-state"><span>{t.feedingNow}</span><strong>{timerPaused ? (locale === "ko" ? "잠시 멈춤" : "一時停止中") : t.leftFeed}</strong></div>
+            <div className="timer-state"><span>{t.feedingNow}</span><strong>{timerPaused ? (locale === "ko" ? "잠시 멈춤" : "一時停止中") : activeSide === "left" ? t.leftFeed : t.rightFeed}</strong></div>
             <div className="timer-clock">
               <span>{activeSide === "left" ? t.left : t.right}</span>
               <strong>{formatDuration(activeSide === "left" ? leftSeconds : rightSeconds)}</strong>
@@ -409,6 +464,91 @@ export function HaruwaPrototype() {
             <button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button>
             <button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.settings}</span></button>
           </nav>
+        )}
+
+        {entrySheet && (
+          <div className="entry-backdrop" onMouseDown={() => setEntrySheet(null)}>
+            <section
+              className="entry-sheet"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="entry-sheet-title"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <span className="entry-sheet-handle" aria-hidden="true" />
+              <button className="entry-close" onClick={() => setEntrySheet(null)}>{t.close}</button>
+
+              {entrySheet === "breast" ? (
+                <>
+                  <div className="entry-heading">
+                    <span className="entry-icon"><ClockIcon /></span>
+                    <div><h2 id="entry-sheet-title">{t.breastSideTitle}</h2><p>{t.breastSideHelp}</p></div>
+                  </div>
+                  <div className="side-start-grid">
+                    <button autoFocus onClick={() => startTimer("left")}><span>{t.left}</span><strong>{t.startLeft}</strong></button>
+                    <button onClick={() => startTimer("right")}><span>{t.right}</span><strong>{t.startRight}</strong></button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="entry-heading">
+                    <span className="entry-icon"><BottleIcon /></span>
+                    <div><h2 id="entry-sheet-title">{t.bottleTitle}</h2><p>{t.bottleHelp}</p></div>
+                  </div>
+                  <fieldset className="amount-choice">
+                    <legend>{t.quickAmount}</legend>
+                    <div className="amount-chips">
+                      {[40, 60, 80, 100].map((amount) => (
+                        <button
+                          type="button"
+                          key={amount}
+                          autoFocus={amount === 40}
+                          className={!bottleUnknown && bottleAmount === String(amount) ? "active" : ""}
+                          aria-pressed={!bottleUnknown && bottleAmount === String(amount)}
+                          onClick={() => { setBottleAmount(String(amount)); setBottleUnknown(false); }}
+                        >
+                          {amount}<span>ml</span>
+                        </button>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label className="amount-field">
+                    <span>{t.amountLabel}</span>
+                    <span className="amount-input-wrap">
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min="0"
+                        step="1"
+                        value={bottleUnknown ? "" : bottleAmount}
+                        disabled={bottleUnknown}
+                        placeholder="0"
+                        onChange={(event) => { setBottleAmount(event.target.value); setBottleUnknown(false); }}
+                      />
+                      <b>ml</b>
+                    </span>
+                  </label>
+                  <button
+                    className={`unknown-amount${bottleUnknown ? " active" : ""}`}
+                    type="button"
+                    aria-pressed={bottleUnknown}
+                    onClick={() => { setBottleUnknown((value) => !value); setBottleAmount(""); }}
+                  >
+                    <span>{bottleUnknown && <CheckIcon />}</span>{t.amountUnknown}
+                  </button>
+                  <button
+                    className="entry-submit"
+                    type="button"
+                    disabled={!canSaveBottle}
+                    title={!canSaveBottle ? t.amountRequired : undefined}
+                    onClick={saveBottle}
+                  >
+                    {t.saveBottle}
+                  </button>
+                </>
+              )}
+            </section>
+          </div>
         )}
 
         {snackbar && (
