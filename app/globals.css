@@ -689,7 +689,7 @@ input:focus-visible {
 .amount-chips button {
   display: inline-flex;
   min-height: 3.2rem;
-  align-items: baseline;
+  align-items: center;
   justify-content: center;
   gap: 0.12rem;
   border: 1px solid var(--line-strong);
