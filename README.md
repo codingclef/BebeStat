@@ -4,6 +4,8 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 
 현재 저장소는 Phase 0 클릭형 프로토타입입니다.
 
+- Live prototype: https://haruwa.vercel.app
+
 ## 포함된 화면
 
 - Home: 최근 24시간 원자료 요약과 빠른 기록
