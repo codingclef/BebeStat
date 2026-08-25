@@ -1817,6 +1817,27 @@ Exit criteria:
 - wake lock 성공·거부·자동 해제·visible 복귀를 모두 simulation하고 어떤 경우에도 timer 원본이 유지
 - 새벽 사용 시 modal 없이 주요 흐름 완료
 
+#### Phase 1 구현 상태 — 2026-08-26
+
+완료:
+
+- Dexie schema v1: babies, care events, feeding details/segments, diaper details, app state, 향후 sync용 local mutations
+- 첫 아이 등록과 여러 아이 추가·전환, 아이별 기록 query 분리
+- 분유 `0ml`/`양 모름` 구분, 기저귀 소변·대변 결합, 소변·대변 양 분리와 대변 색상·상태 수정
+- timestamp segment 기반 모유 timer, 좌우 전환·pause·resume·finish와 reload 후 active timer 복구
+- Screen Wake Lock progressive enhancement와 실패 시에도 timestamp 원본 유지
+- timeline 수정, 다른 아이로 이동 재확인, soft delete와 snackbar restore
+- 실제 local event 기반 최근 24시간 수유·소변·대변 집계
+- fake-indexeddb 기반 repository 경계 test와 실제 browser flow 검증
+
+Phase 1 종료 전에 남은 실기기 검증:
+
+- iPhone 17·Galaxy Z Flip7의 비행기 모드 create/read/update/delete
+- background/foreground timer 오차와 Wake Lock 성공·거부·자동 해제·visible 복귀 matrix
+- IndexedDB persistence 요청과 저장 공간 제거 상황 안내
+
+Supabase 인증·부모 간 sync·backup은 계획대로 Phase 2 범위이며 현재 local write의 성공 조건에 포함하지 않는다.
+
 ### Phase 2 — Auth, remote sync, PWA (1주)
 
 - Supabase schema/migrations/RLS

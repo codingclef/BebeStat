@@ -1,0 +1,95 @@
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CareRepository } from "./care-repository";
+import { HaruwaDatabase } from "./local-db";
+
+let db: HaruwaDatabase;
+let repository: CareRepository;
+
+beforeEach(() => {
+  db = new HaruwaDatabase(`haruwa-test-${crypto.randomUUID()}`);
+  repository = new CareRepository(db);
+});
+
+afterEach(async () => {
+  db.close();
+  await db.delete();
+});
+
+async function createBaby(name = "하루") {
+  return repository.createBaby({ displayName: name, birthDate: "2026-08-20", birthTime: null });
+}
+
+describe("CareRepository", () => {
+  it("keeps multiple babies and the most recently selected baby", async () => {
+    const first = await createBaby("하루");
+    const second = await createBaby("아기 2");
+    expect((await repository.snapshot()).activeBabyId).toBe(second.id);
+
+    await repository.setActiveBaby(first.id);
+    const snapshot = await repository.snapshot();
+    expect(snapshot.babies.map((baby) => baby.displayName)).toEqual(["하루", "아기 2"]);
+    expect(snapshot.activeBabyId).toBe(first.id);
+  });
+
+  it("distinguishes zero milliliters from an unknown amount", async () => {
+    const baby = await createBaby();
+    await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 0, amountKnown: true });
+    await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T01:00:00.000Z", consumedMl: null, amountKnown: false });
+
+    const snapshot = await repository.snapshot();
+    const details = snapshot.feedingDetails.sort((left, right) => left.eventId.localeCompare(right.eventId));
+    expect(details.some((detail) => detail.amountKnown && detail.consumedMl === 0)).toBe(true);
+    expect(details.some((detail) => !detail.amountKnown && detail.consumedMl === null)).toBe(true);
+  });
+
+  it("updates one diaper event when urine and stool occur together", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: true, hasStool: false });
+    await repository.addToDiaper(eventId, "stool");
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events).toHaveLength(1);
+    expect(snapshot.diaperDetails[0]).toMatchObject({ hasUrine: true, hasStool: true });
+  });
+
+  it("stores timestamped feeding segments across switching and pausing", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    await repository.switchBreastSide(eventId, "RIGHT", "2026-08-25T00:05:00.000Z");
+    await repository.pauseBreastFeeding(eventId, "2026-08-25T00:12:00.000Z");
+    await repository.resumeBreastFeeding(eventId, "2026-08-25T00:14:00.000Z");
+    await repository.finishBreastFeeding(eventId, "2026-08-25T00:17:00.000Z");
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.activeTimers).toHaveLength(0);
+    expect(snapshot.feedingSegments.map((segment) => [segment.side, segment.startedAt, segment.endedAt])).toEqual([
+      ["LEFT", "2026-08-25T00:00:00.000Z", "2026-08-25T00:05:00.000Z"],
+      ["RIGHT", "2026-08-25T00:05:00.000Z", "2026-08-25T00:12:00.000Z"],
+      ["RIGHT", "2026-08-25T00:14:00.000Z", "2026-08-25T00:17:00.000Z"],
+    ]);
+  });
+
+  it("soft deletes and restores a record without losing its detail", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: false, hasStool: true, stoolColor: "YELLOW" });
+    await repository.deleteEvent(eventId);
+    expect((await repository.snapshot()).events).toHaveLength(0);
+
+    await repository.restoreEvent(eventId);
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events).toHaveLength(1);
+    expect(snapshot.diaperDetails[0].stoolColor).toBe("YELLOW");
+  });
+
+  it("shifts breast feeding segments when the occurrence time is corrected", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    await repository.finishBreastFeeding(eventId, "2026-08-25T00:05:00.000Z");
+    await repository.updateEvent({ eventId, babyId: baby.id, occurredAt: "2026-08-25T01:00:00.000Z", note: null });
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events[0].endedAt).toBe("2026-08-25T01:05:00.000Z");
+    expect(snapshot.feedingSegments[0]).toMatchObject({ startedAt: "2026-08-25T01:00:00.000Z", endedAt: "2026-08-25T01:05:00.000Z" });
+  });
+});

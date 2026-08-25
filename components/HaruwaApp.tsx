@@ -1,0 +1,497 @@
+"use client";
+
+import Image from "next/image";
+import { useEffect, useMemo, useState } from "react";
+import type { Baby, CareEvent, DiaperAmount, DiaperDetail, FeedingDetail, FeedingSegment, Locale, StoolColor, StoolConsistency } from "@/lib/domain";
+import { useCareData } from "@/lib/use-care-data";
+import { useWakeLock } from "@/lib/use-wake-lock";
+import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, sideTotals, toDateTimeLocal } from "@/lib/time";
+import {
+  ArrowLeftIcon,
+  BottleIcon,
+  CheckIcon,
+  ChevronIcon,
+  ClockIcon,
+  DiaperIcon,
+  DropIcon,
+  HomeIcon,
+  MoonIcon,
+  PlusIcon,
+  SettingsIcon,
+  SunIcon,
+  TimelineIcon,
+} from "./Icons";
+
+type Theme = "light" | "dark";
+type View = "home" | "timer" | "timeline" | "settings";
+type EntrySheet = "breast" | "bottle" | "baby" | null;
+type Filter = "all" | "feeding" | "diaper";
+type Snackbar = { message: string; action?: string; onAction?: () => void };
+
+const copy = {
+  ko: {
+    savedLocal: "기기에 저장됨", last24: "최근 24시간", feeding: "수유 횟수", urine: "소변", stool: "대변",
+    quick: "빠른 기록", breastStart: "모유 시작", breastContinue: "수유 계속", bottle: "분유 기록", recent: "최근 기록",
+    seeAll: "전체 보기", home: "홈", records: "기록", settings: "설정", feedingNow: "모유 수유 중", screenOn: "화면 켜짐",
+    wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
+    pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "30분이 지나면 확인만 안내하고 자동으로 종료하지 않아요.",
+    timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", today: "오늘", occurredAt: "발생 시각",
+    recordedBy: "기록한 사람", me: "나", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
+    light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
+    undone: "실행 취소", togetherStool: "대변도 함께", togetherUrine: "소변도 함께", breastSideTitle: "어느 쪽부터 시작할까요?",
+    breastSideHelp: "실제로 먼저 수유할 쪽을 선택하면 타이머가 시작돼요.", startLeft: "왼쪽부터", startRight: "오른쪽부터",
+    bottleTitle: "분유 섭취량", bottleHelp: "아기가 실제로 먹은 양을 선택하거나 직접 입력해주세요.", quickAmount: "빠른 선택",
+    amountLabel: "먹은 양", amountUnknown: "양을 기록하지 못했어요", saveBottle: "분유 기록하기", addBaby: "아이 추가",
+    noRecords: "아직 기록이 없어요", noRecordsHelp: "홈의 빠른 기록으로 첫 기록을 남겨보세요.", edit: "기록 수정",
+  },
+  ja: {
+    savedLocal: "端末に保存済み", last24: "直近24時間", feeding: "授乳回数", urine: "おしっこ", stool: "うんち",
+    quick: "クイック記録", breastStart: "母乳を開始", breastContinue: "授乳を続ける", bottle: "ミルクを記録", recent: "最近の記録",
+    seeAll: "すべて見る", home: "ホーム", records: "記録", settings: "設定", feedingNow: "授乳中", screenOn: "画面オン",
+    wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
+    pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "30分後に確認を表示しますが、自動では終了しません。",
+    timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", today: "今日", occurredAt: "発生時刻",
+    recordedBy: "記録者", me: "自分", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
+    light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
+    undone: "元に戻す", togetherStool: "うんちも追加", togetherUrine: "おしっこも追加", breastSideTitle: "どちらから始めますか？",
+    breastSideHelp: "最初に授乳する側を選ぶと、タイマーが始まります。", startLeft: "左から", startRight: "右から",
+    bottleTitle: "ミルクの摂取量", bottleHelp: "実際に飲んだ量を選ぶか、直接入力してください。", quickAmount: "クイック選択",
+    amountLabel: "飲んだ量", amountUnknown: "量を記録できなかった", saveBottle: "ミルクを記録", addBaby: "赤ちゃんを追加",
+    noRecords: "まだ記録がありません", noRecordsHelp: "ホームのクイック記録から始めましょう。", edit: "記録を編集",
+  },
+} as const;
+
+const amountLabels = {
+  SMALL: { ko: "적음", ja: "少量" }, MEDIUM: { ko: "보통", ja: "普通" }, LARGE: { ko: "많음", ja: "多量" },
+} as const;
+
+const stoolColorLabels: Record<StoolColor, { ko: string; ja: string }> = {
+  MECONIUM_BLACK: { ko: "검정·태변", ja: "黒・胎便" }, DARK_GREEN: { ko: "짙은 녹색", ja: "濃い緑" }, GREEN: { ko: "녹색", ja: "緑" },
+  YELLOW: { ko: "노란색", ja: "黄色" }, BROWN: { ko: "갈색", ja: "茶色" }, RED: { ko: "붉은색", ja: "赤" },
+  PALE_WHITE: { ko: "흰색·회백색", ja: "白・灰白色" }, OTHER: { ko: "기타", ja: "その他" }, UNKNOWN: { ko: "모름", ja: "不明" },
+};
+
+const consistencyLabels: Record<StoolConsistency, { ko: string; ja: string }> = {
+  WATERY: { ko: "물 같음", ja: "水様" }, LOOSE: { ko: "묽음", ja: "ゆるい" }, SOFT: { ko: "부드러움", ja: "軟らかい" },
+  FORMED: { ko: "형태 있음", ja: "形あり" }, HARD: { ko: "단단함", ja: "硬い" }, UNKNOWN: { ko: "모름", ja: "不明" },
+};
+
+function eventMaps(feedingDetails: FeedingDetail[], feedingSegments: FeedingSegment[], diaperDetails: DiaperDetail[]) {
+  return {
+    feeding: new Map(feedingDetails.map((detail) => [detail.eventId, detail])),
+    diapers: new Map(diaperDetails.map((detail) => [detail.eventId, detail])),
+    segments: feedingSegments.reduce((map, segment) => {
+      const current = map.get(segment.eventId) ?? [];
+      current.push(segment);
+      map.set(segment.eventId, current);
+      return map;
+    }, new Map<string, FeedingSegment[]>()),
+  };
+}
+
+function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof eventMaps>, now = Date.now()) {
+  if (event.eventType === "DIAPER") {
+    const detail = maps.diapers.get(event.id);
+    const parts = [detail?.hasUrine ? copy[locale].urine : null, detail?.hasStool ? copy[locale].stool : null].filter(Boolean);
+    return { kind: "diaper" as const, title: locale === "ko" ? "기저귀" : "おむつ", detail: parts.join(" + ") };
+  }
+  const feeding = maps.feeding.get(event.id);
+  if (feeding?.method === "BOTTLE") {
+    const detail = feeding.amountKnown ? `${feeding.consumedMl ?? 0}ml ${locale === "ko" ? "섭취" : "飲んだ"}` : (locale === "ko" ? "양 모름" : "量不明");
+    return { kind: "bottle" as const, title: locale === "ko" ? "분유" : "ミルク", detail };
+  }
+  const totals = sideTotals(maps.segments.get(event.id) ?? [], now);
+  const detail = locale === "ko"
+    ? `왼쪽 ${Math.floor(totals.LEFT / 60)}분 · 오른쪽 ${Math.floor(totals.RIGHT / 60)}분`
+    : `左 ${Math.floor(totals.LEFT / 60)}分 · 右 ${Math.floor(totals.RIGHT / 60)}分`;
+  return { kind: "breast" as const, title: locale === "ko" ? "모유" : "母乳", detail };
+}
+
+export function HaruwaApp() {
+  const data = useCareData();
+  const [locale, setLocale] = useState<Locale>("ko");
+  const [theme, setTheme] = useState<Theme>("light");
+  const [view, setView] = useState<View>("home");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
+  const [entrySheet, setEntrySheet] = useState<EntrySheet>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<Snackbar | null>(null);
+  const [bottleAmount, setBottleAmount] = useState("");
+  const [bottleUnknown, setBottleUnknown] = useState(false);
+  const [babyName, setBabyName] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [birthTime, setBirthTime] = useState("");
+  const [tick, setTick] = useState(0);
+  const [notifiedTimerId, setNotifiedTimerId] = useState<string | null>(null);
+  const t = copy[locale];
+
+  const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
+  const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
+  const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
+  const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
+  const timerSegments = activeTimer ? maps.segments.get(activeTimer.eventId) ?? [] : [];
+  const timerTotals = sideTotals(timerSegments, tick);
+  const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
+  const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
+
+  const metrics = useMemo(() => {
+    const cutoff = tick - 86_400_000;
+    const recent = babyEvents.filter((event) => new Date(event.occurredAt).getTime() >= cutoff);
+    return recent.reduce((result, event) => {
+      if (event.eventType === "FEEDING") result.feeding += 1;
+      else {
+        const detail = maps.diapers.get(event.id);
+        if (detail?.hasUrine) result.urine += 1;
+        if (detail?.hasStool) result.stool += 1;
+      }
+      return result;
+    }, { feeding: 0, urine: 0, stool: 0 });
+  }, [babyEvents, maps.diapers, tick]);
+
+  useEffect(() => {
+    const update = () => setTick(Date.now());
+    const timeout = window.setTimeout(update, 0);
+    const interval = window.setInterval(update, 1000);
+    return () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!snackbar) return;
+    const timeout = window.setTimeout(() => setSnackbar(null), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [snackbar]);
+
+  useEffect(() => {
+    if (!entrySheet && !editingId) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setEntrySheet(null); setEditingId(null); }
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [editingId, entrySheet]);
+
+  useEffect(() => {
+    if (!activeTimer || activeTimer.paused || totalSeconds < 1800 || notifiedTimerId === activeTimer.eventId) return;
+    const timeout = window.setTimeout(() => {
+      setNotifiedTimerId(activeTimer.eventId);
+      setSnackbar({ message: locale === "ko" ? "30분째 수유 중이에요. 계속 진행 중인지 확인해주세요." : "授乳開始から30分です。続けているか確認してください。" });
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [activeTimer, locale, notifiedTimerId, totalSeconds]);
+
+  function showSaved(message: string, action?: string, onAction?: () => void) {
+    setSnackbar({ message, action, onAction });
+  }
+
+  function changeLocale(nextLocale: Locale) {
+    setLocale(nextLocale);
+    setSnackbar(null);
+  }
+
+  function openBabyEntry() {
+    setBabyName(locale === "ko" ? `아기 ${data.snapshot.babies.length + 1}` : `赤ちゃん ${data.snapshot.babies.length + 1}`);
+    setBirthDate("");
+    setBirthTime("");
+    setEntrySheet("baby");
+  }
+
+  async function createBaby() {
+    if (!birthDate) return;
+    await data.createBaby({ displayName: babyName, birthDate, birthTime: birthTime || null });
+    setEntrySheet(null);
+    showSaved(locale === "ko" ? `${babyName || "아기"}의 기록을 시작해요` : `${babyName || "赤ちゃん"}の記録を始めます`);
+  }
+
+  async function quickDiaper(kind: "urine" | "stool") {
+    if (!activeBaby) return;
+    const eventId = await data.recordDiaper({ babyId: activeBaby.id, occurredAt: new Date().toISOString(), hasUrine: kind === "urine", hasStool: kind === "stool" });
+    const addOther = async () => {
+      await data.addToDiaper(eventId, kind === "urine" ? "stool" : "urine");
+      setSnackbar({ message: locale === "ko" ? "한 기저귀에 함께 기록했어요" : "同じおむつに追加しました" });
+    };
+    showSaved(
+      kind === "urine" ? (locale === "ko" ? `${activeBaby.displayName} · 소변을 기록했어요` : `${activeBaby.displayName} · おしっこを記録しました`) : (locale === "ko" ? `${activeBaby.displayName} · 대변을 기록했어요` : `${activeBaby.displayName} · うんちを記録しました`),
+      kind === "urine" ? t.togetherStool : t.togetherUrine,
+      () => { void addOther(); },
+    );
+  }
+
+  function openBottleEntry() {
+    setBottleAmount("");
+    setBottleUnknown(false);
+    setEntrySheet("bottle");
+  }
+
+  async function saveBottle() {
+    if (!activeBaby) return;
+    const amount = Number(bottleAmount);
+    if (!bottleUnknown && (bottleAmount === "" || !Number.isFinite(amount) || amount < 0)) return;
+    await data.recordBottle({ babyId: activeBaby.id, occurredAt: new Date().toISOString(), consumedMl: bottleUnknown ? null : amount, amountKnown: !bottleUnknown });
+    setEntrySheet(null);
+    const message = bottleUnknown
+      ? (locale === "ko" ? `${activeBaby.displayName} · 분유를 양 모름으로 기록했어요` : `${activeBaby.displayName} · ミルクを量不明で記録しました`)
+      : (locale === "ko" ? `${activeBaby.displayName} · 분유 ${amount}ml를 기록했어요` : `${activeBaby.displayName} · ミルク${amount}mlを記録しました`);
+    showSaved(message);
+  }
+
+  async function startTimer(side: "LEFT" | "RIGHT") {
+    if (!activeBaby) return;
+    setEntrySheet(null);
+    setView("timer");
+    await data.startBreastFeeding(activeBaby.id, side);
+    void requestWakeLock();
+  }
+
+  async function finishTimer() {
+    if (!activeTimer) return;
+    const minutes = Math.max(1, Math.floor(totalSeconds / 60));
+    await data.finishBreastFeeding(activeTimer.eventId);
+    await releaseWakeLock();
+    setView("home");
+    showSaved(locale === "ko" ? `수유 ${minutes}분을 기록했어요` : `授乳 ${minutes}分を記録しました`);
+  }
+
+  function navigate(next: Exclude<View, "timer">) {
+    setView(next);
+    setExpandedRecord(null);
+  }
+
+  if (!data.ready) return <AppShell theme={theme}><div className="loading-state"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "기록을 준비하고 있어요" : "記録を準備しています"}</span></div></AppShell>;
+
+  if (data.error && data.snapshot.babies.length === 0) {
+    return <AppShell theme={theme}><div className="loading-state error-state"><strong>{locale === "ko" ? "기록을 열지 못했어요" : "記録を開けませんでした"}</strong><span>{data.error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button></div></AppShell>;
+  }
+
+  if (!activeBaby) {
+    return <AppShell theme={theme}><Onboarding locale={locale} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onSubmit={createBaby} onLocale={changeLocale} /></AppShell>;
+  }
+
+  const filteredRecords = babyEvents.filter((event) => filter === "all" || (filter === "feeding" ? event.eventType === "FEEDING" : event.eventType === "DIAPER"));
+  const canSaveBottle = bottleUnknown || (bottleAmount !== "" && Number.isFinite(Number(bottleAmount)) && Number(bottleAmount) >= 0);
+
+  return (
+    <AppShell theme={theme}>
+      {data.error && <div className="local-error" role="alert"><span>{data.error}</span><button onClick={data.clearError}>{t.close}</button></div>}
+
+      {view === "home" && (
+        <div className="screen screen-home">
+          <header className="app-header">
+            <label className="baby-picker">
+              <span className="sr-only">{locale === "ko" ? "아이 선택" : "赤ちゃんを選択"}</span>
+              <select value={activeBaby.id} onChange={(event) => void data.setActiveBaby(event.target.value)}>
+                {data.snapshot.babies.map((baby) => <option value={baby.id} key={baby.id}>{baby.displayName}</option>)}
+              </select>
+              <ChevronIcon />
+            </label>
+            <span className="sync-status"><i><CheckIcon /></i>{t.savedLocal}</span>
+          </header>
+          <p className="baby-age">{babyAgeLabel(activeBaby, locale)}</p>
+
+          {activeTimer && (
+            <button className="active-timer-banner" onClick={() => setView("timer")}>
+              <span><ClockIcon />{t.feedingNow}</span><strong>{formatDuration(totalSeconds)} · {t.breastContinue}</strong>
+            </button>
+          )}
+
+          <section className="summary-section" aria-labelledby="summary-title">
+            <p className="eyebrow" id="summary-title">{t.last24}</p>
+            <div className="metric-row">
+              <div><strong>{metrics.feeding}</strong><span>{t.feeding}</span></div>
+              <div><strong>{metrics.urine}</strong><span>{t.urine}</span></div>
+              <div><strong>{metrics.stool}</strong><span>{t.stool}</span></div>
+            </div>
+          </section>
+
+          <section className="quick-section" aria-labelledby="quick-title">
+            <p className="eyebrow" id="quick-title">{t.quick} · {activeBaby.displayName}</p>
+            <div className="quick-grid">
+              <button className="quick-action quick-primary" onClick={() => activeTimer ? setView("timer") : setEntrySheet("breast")}><ClockIcon /><span>{activeTimer ? t.breastContinue : t.breastStart}</span></button>
+              <button className="quick-action" onClick={openBottleEntry}><BottleIcon /><span>{t.bottle}</span></button>
+              <button className="quick-action" onClick={() => void quickDiaper("urine")}><DropIcon /><span>{t.urine}</span></button>
+              <button className="quick-action" onClick={() => void quickDiaper("stool")}><DiaperIcon /><span>{t.stool}</span></button>
+            </div>
+          </section>
+
+          <section className="recent-section" aria-labelledby="recent-title">
+            <div className="section-heading"><p className="eyebrow" id="recent-title">{t.recent}</p><button onClick={() => navigate("timeline")}>{t.seeAll}</button></div>
+            <RecordList events={babyEvents.slice(0, 3)} locale={locale} maps={maps} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} />
+            {babyEvents.length === 0 && <EmptyRecords locale={locale} />}
+          </section>
+        </div>
+      )}
+
+      {view === "timer" && activeTimer && (
+        <div className="screen timer-screen">
+          <header className="timer-header">
+            <button className="icon-button" aria-label={locale === "ko" ? "뒤로" : "戻る"} onClick={() => setView("home")}><ArrowLeftIcon /></button>
+            <span>{activeBaby.displayName}</span>
+            <span className="wake-status"><i />{wakeStatus === "unavailable" ? t.wakeUnavailable : wakeStatus === "active" ? t.screenOn : t.wakePending}</span>
+          </header>
+          <div className="timer-state"><span>{t.feedingNow}</span><strong>{activeTimer.paused ? (locale === "ko" ? "잠시 멈춤" : "一時停止中") : activeTimer.activeSide === "LEFT" ? t.leftFeed : t.rightFeed}</strong></div>
+          <div className="timer-clock">
+            <span>{activeTimer.activeSide === "LEFT" ? t.left : t.right}</span>
+            <strong>{formatDuration(activeTimer.activeSide === "LEFT" ? timerTotals.LEFT : timerTotals.RIGHT)}</strong>
+            <small>{t.total} {formatDuration(totalSeconds)}</small>
+          </div>
+          <div className="side-switch" role="group" aria-label={locale === "ko" ? "수유 방향" : "授乳側"}>
+            <button className={activeTimer.activeSide === "LEFT" ? "active" : ""} onClick={() => void data.switchBreastSide(activeTimer.eventId, "LEFT")}><span>{t.left}</span><strong>{formatDuration(timerTotals.LEFT)}</strong></button>
+            <button className={activeTimer.activeSide === "RIGHT" ? "active" : ""} onClick={() => void data.switchBreastSide(activeTimer.eventId, "RIGHT")}><span>{t.right}</span><strong>{formatDuration(timerTotals.RIGHT)}</strong></button>
+          </div>
+          <div className="timer-actions">
+            <button className="timer-secondary" onClick={() => void (activeTimer.paused ? data.resumeBreastFeeding(activeTimer.eventId) : data.pauseBreastFeeding(activeTimer.eventId))}>{activeTimer.paused ? t.resume : t.pause}</button>
+            <button className="timer-finish" onClick={() => void finishTimer()}>{t.finish}</button>
+          </div>
+          <p className="timer-note">{t.timerNote}</p>
+        </div>
+      )}
+
+      {view === "timeline" && (
+        <div className="screen timeline-screen">
+          <header className="title-header"><div><p>{activeBaby.displayName}</p><h1>{t.timeline}</h1></div><button className="add-record-button" aria-label={t.addBaby} onClick={openBabyEntry}><PlusIcon /></button></header>
+          <div className="filter-row" role="group" aria-label={locale === "ko" ? "기록 종류" : "記録の種類"}>
+            {(["all", "feeding", "diaper"] as const).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{value === "all" ? t.all : value === "feeding" ? t.feedingFilter : t.diaperFilter}</button>)}
+          </div>
+          <p className="date-label">{t.today}</p>
+          <RecordList events={filteredRecords} locale={locale} maps={maps} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} detailed />
+          {filteredRecords.length === 0 && <EmptyRecords locale={locale} />}
+        </div>
+      )}
+
+      {view === "settings" && (
+        <div className="screen settings-screen">
+          <header className="title-header"><div><p>HARUWA</p><h1>{t.preferences}</h1></div><Image src="/icon.svg" alt="" width="48" height="48" /></header>
+          <section className="setting-section">
+            <div className="setting-copy"><strong>{t.language}</strong><span>{locale === "ko" ? "이 기기에서 사용할 언어예요" : "この端末で使用する言語です"}</span></div>
+            <div className="segmented-control"><button className={locale === "ko" ? "active" : ""} onClick={() => changeLocale("ko")}>한국어</button><button className={locale === "ja" ? "active" : ""} onClick={() => changeLocale("ja")}>日本語</button></div>
+          </section>
+          <section className="setting-section">
+            <div className="setting-copy"><strong>{t.theme}</strong><span>{locale === "ko" ? "새벽에는 어두운 화면을 권장해요" : "夜間はダーク画面がおすすめです"}</span></div>
+            <div className="theme-options"><button className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}><SunIcon /><span>{t.light}</span></button><button className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}><MoonIcon /><span>{t.dark}</span></button></div>
+          </section>
+          <section className="baby-settings">
+            <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>
+            {data.snapshot.babies.map((baby) => <button className={`baby-setting-row${baby.id === activeBaby.id ? " active" : ""}`} key={baby.id} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>)}
+          </section>
+          <section className="about-prototype"><span>{t.prototype}</span><strong>HARUWA 0.1.0-local</strong><p>{t.localOnly}</p></section>
+        </div>
+      )}
+
+      {view !== "timer" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.settings}</span></button></nav>}
+
+      {entrySheet && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
+
+      {editingId && <EditRecordSheet event={data.snapshot.events.find((event) => event.id === editingId) ?? null} babies={data.snapshot.babies} locale={locale} maps={maps} onClose={() => setEditingId(null)} onSave={async (input) => { await data.updateEvent(input); setEditingId(null); showSaved(locale === "ko" ? "기록을 수정했어요" : "記録を更新しました"); }} onDelete={async (eventId) => { await data.deleteEvent(eventId); setEditingId(null); showSaved(locale === "ko" ? "기록을 삭제했어요" : "記録を削除しました", t.undone, () => { void data.restoreEvent(eventId); setSnackbar(null); }); }} />}
+
+      {snackbar && <div className="snackbar" role="status"><span><CheckIcon />{snackbar.message}</span>{snackbar.action && snackbar.onAction && <button onClick={snackbar.onAction}>{snackbar.action}</button>}</div>}
+    </AppShell>
+  );
+}
+
+function AppShell({ theme, children }: { theme: Theme; children: React.ReactNode }) {
+  return (
+    <main className="prototype-root" data-theme={theme}>
+      <aside className="brand-rail" aria-label="HARUWA"><div className="brand-lockup"><Image src="/icon.svg" alt="" width="64" height="64" priority /><div><strong>HARUWA</strong><span>하루와 · ハルワ</span></div></div><div className="brand-statement"><p>Quiet care,<br />one record at a time.</p><span>하루의 작은 기록이<br />안심이 되도록.</span></div><div className="prototype-key"><span><i className="key-dot key-sage" />한 손 기록</span><span><i className="key-dot key-sun" />기기 우선 저장</span><span><i className="key-dot key-ink" />야간 집중</span></div></aside>
+      <section className="app-frame" aria-label="HARUWA 앱">{children}</section>
+    </main>
+  );
+}
+
+function Onboarding({ locale, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onSubmit, onLocale }: { locale: Locale; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onSubmit: () => Promise<void>; onLocale: (locale: Locale) => void }) {
+  return (
+    <div className="onboarding-screen">
+      <div className="onboarding-brand"><Image src="/icon.svg" alt="" width="56" height="56" priority /><span>HARUWA</span></div>
+      <div className="onboarding-copy"><p>{locale === "ko" ? "첫 기록을 준비해요" : "最初の記録を準備します"}</p><h1>{locale === "ko" ? "아이를 등록해주세요" : "赤ちゃんを登録してください"}</h1><span>{locale === "ko" ? "출생일만 필수예요. 이름과 시각은 나중에도 바꿀 수 있어요." : "生年月日のみ必須です。名前と時刻は後から変更できます。"}</span></div>
+      <form className="onboarding-form" onSubmit={(event) => { event.preventDefault(); void onSubmit(); }}>
+        <label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input value={babyName} placeholder={locale === "ko" ? "아기 1" : "赤ちゃん 1"} onChange={(event) => setBabyName(event.target.value)} /></label>
+        <label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input required type="date" max={new Date().toISOString().slice(0, 10)} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label>
+        <label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label>
+        <button className="onboarding-submit" disabled={!birthDate}>{locale === "ko" ? "기록 시작하기" : "記録を始める"}</button>
+      </form>
+      <div className="onboarding-language"><button className={locale === "ko" ? "active" : ""} onClick={() => onLocale("ko")}>한국어</button><button className={locale === "ja" ? "active" : ""} onClick={() => onLocale("ja")}>日本語</button></div>
+    </div>
+  );
+}
+
+function EmptyRecords({ locale }: { locale: Locale }) {
+  return <div className="empty-records"><ClockIcon /><strong>{copy[locale].noRecords}</strong><span>{copy[locale].noRecordsHelp}</span></div>;
+}
+
+function RecordList({ events, locale, maps, expandedRecord, setExpandedRecord, onEdit, now, detailed = false }: { events: CareEvent[]; locale: Locale; maps: ReturnType<typeof eventMaps>; expandedRecord: string | null; setExpandedRecord: (id: string | null) => void; onEdit: (id: string) => void; now: number; detailed?: boolean }) {
+  const t = copy[locale];
+  return (
+    <div className="record-list">
+      {events.map((event) => {
+        const display = recordCopy(event, locale, maps, now);
+        const isExpanded = expandedRecord === event.id;
+        return (
+          <article className={`record-row record-${display.kind}`} key={event.id}>
+            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : <DiaperIcon />}</span><time>{formatClock(event.occurredAt, locale)}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
+            <div className="record-expansion" data-open={isExpanded}><div><dl><div><dt>{t.occurredAt}</dt><dd>{formatClock(event.occurredAt, locale)}</dd></div><div><dt>{t.recordedBy}</dt><dd>{t.me}</dd></div></dl>{detailed && <button className="text-action" onClick={() => onEdit(event.id)}>{t.edit}</button>}</div></div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
+function EntrySheetView({ type, locale, bottleAmount, setBottleAmount, bottleUnknown, setBottleUnknown, canSaveBottle, onSaveBottle, onStartTimer, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onCreateBaby, onClose }: { type: Exclude<EntrySheet, null>; locale: Locale; bottleAmount: string; setBottleAmount: (value: string) => void; bottleUnknown: boolean; setBottleUnknown: (value: boolean) => void; canSaveBottle: boolean; onSaveBottle: () => void; onStartTimer: (side: "LEFT" | "RIGHT") => void; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onCreateBaby: () => void; onClose: () => void }) {
+  const t = copy[locale];
+  const title = type === "breast" ? t.breastSideTitle : type === "bottle" ? t.bottleTitle : t.addBaby;
+  return (
+    <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet" role="dialog" aria-modal="true" aria-labelledby="entry-sheet-title" onMouseDown={(event) => event.stopPropagation()}><span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{t.close}</button>
+      {type === "breast" && <><div className="entry-heading"><span className="entry-icon"><ClockIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{t.breastSideHelp}</p></div></div><div className="side-start-grid"><button autoFocus onClick={() => onStartTimer("LEFT")}><span>{t.left}</span><strong>{t.startLeft}</strong></button><button onClick={() => onStartTimer("RIGHT")}><span>{t.right}</span><strong>{t.startRight}</strong></button></div></>}
+      {type === "bottle" && <><div className="entry-heading"><span className="entry-icon"><BottleIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{t.bottleHelp}</p></div></div><fieldset className="amount-choice"><legend>{t.quickAmount}</legend><div className="amount-chips">{[40, 60, 80, 100].map((amount) => <button type="button" key={amount} autoFocus={amount === 40} className={!bottleUnknown && bottleAmount === String(amount) ? "active" : ""} aria-pressed={!bottleUnknown && bottleAmount === String(amount)} onClick={() => { setBottleAmount(String(amount)); setBottleUnknown(false); }}>{amount}<span>ml</span></button>)}</div></fieldset><label className="amount-field"><span>{t.amountLabel}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min="0" step="1" value={bottleUnknown ? "" : bottleAmount} disabled={bottleUnknown} placeholder="0" onChange={(event) => { setBottleAmount(event.target.value); setBottleUnknown(false); }} /><b>ml</b></span></label><button className={`unknown-amount${bottleUnknown ? " active" : ""}`} type="button" aria-pressed={bottleUnknown} onClick={() => { setBottleUnknown(!bottleUnknown); setBottleAmount(""); }}><span>{bottleUnknown && <CheckIcon />}</span>{t.amountUnknown}</button><button className="entry-submit" type="button" disabled={!canSaveBottle} onClick={onSaveBottle}>{t.saveBottle}</button></>}
+      {type === "baby" && <><div className="entry-heading"><span className="entry-icon"><PlusIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{locale === "ko" ? "출생일만 필수로 입력하면 바로 기록할 수 있어요." : "生年月日のみ入力すれば、すぐに記録できます。"}</p></div></div><div className="sheet-form"><label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input autoFocus value={babyName} onChange={(event) => setBabyName(event.target.value)} /></label><label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input type="date" required max={new Date().toISOString().slice(0, 10)} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label><label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label></div><button className="entry-submit" disabled={!birthDate} onClick={onCreateBaby}>{locale === "ko" ? "아이 추가하기" : "赤ちゃんを追加"}</button></>}
+    </section></div>
+  );
+}
+
+function EditRecordSheet({ event, babies, locale, maps, onClose, onSave, onDelete }: { event: CareEvent | null; babies: Baby[]; locale: Locale; maps: ReturnType<typeof eventMaps>; onClose: () => void; onSave: (input: Parameters<ReturnType<typeof useCareData>["updateEvent"]>[0]) => Promise<void>; onDelete: (eventId: string) => Promise<void> }) {
+  const feeding = event ? maps.feeding.get(event.id) : undefined;
+  const diaper = event ? maps.diapers.get(event.id) : undefined;
+  const [babyId, setBabyId] = useState(event?.babyId ?? "");
+  const [occurredAt, setOccurredAt] = useState(event ? toDateTimeLocal(event.occurredAt) : "");
+  const [note, setNote] = useState(event?.note ?? "");
+  const [amountKnown, setAmountKnown] = useState(feeding?.amountKnown ?? true);
+  const [consumedMl, setConsumedMl] = useState(feeding?.consumedMl?.toString() ?? "");
+  const [offeredMl, setOfferedMl] = useState(feeding?.offeredMl?.toString() ?? "");
+  const [hasUrine, setHasUrine] = useState(diaper?.hasUrine ?? false);
+  const [hasStool, setHasStool] = useState(diaper?.hasStool ?? false);
+  const [urineAmount, setUrineAmount] = useState<DiaperAmount | "">(diaper?.urineAmount ?? "");
+  const [stoolAmount, setStoolAmount] = useState<DiaperAmount | "">(diaper?.stoolAmount ?? "");
+  const [stoolColor, setStoolColor] = useState<StoolColor | "">(diaper?.stoolColor ?? "");
+  const [stoolConsistency, setStoolConsistency] = useState<StoolConsistency | "">(diaper?.stoolConsistency ?? "");
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [moveConfirmed, setMoveConfirmed] = useState(false);
+  const [error, setError] = useState("");
+  if (!event) return null;
+  const isBottle = feeding?.method === "BOTTLE";
+
+  async function save() {
+    const iso = fromDateTimeLocal(occurredAt);
+    if (new Date(iso).getTime() > Date.now() + 300_000) { setError(locale === "ko" ? "현재보다 5분 넘게 미래인 시각은 저장할 수 없어요." : "現在より5分以上先の時刻は保存できません。"); return; }
+    if (babyId !== event!.babyId && !moveConfirmed) { setMoveConfirmed(true); setError(locale === "ko" ? "다른 아이의 기록으로 옮길까요? 저장을 한 번 더 눌러 확인해주세요." : "別の赤ちゃんの記録に移しますか？もう一度保存してください。"); return; }
+    if (event!.eventType === "DIAPER" && !hasUrine && !hasStool) { setError(locale === "ko" ? "소변이나 대변 중 하나는 선택해야 해요." : "おしっこかうんちのどちらかを選択してください。"); return; }
+    if (isBottle && amountKnown && (consumedMl === "" || Number(consumedMl) < 0)) { setError(locale === "ko" ? "먹은 양을 입력해주세요." : "飲んだ量を入力してください。"); return; }
+    await onSave({ eventId: event!.id, babyId, occurredAt: iso, note: note.trim() || null, bottle: isBottle ? { consumedMl: amountKnown ? Number(consumedMl) : null, amountKnown, offeredMl: offeredMl === "" ? null : Number(offeredMl), milkType: feeding?.milkType ?? "FORMULA" } : undefined, diaper: event!.eventType === "DIAPER" ? { hasUrine, hasStool, urineAmount: urineAmount || null, stoolAmount: stoolAmount || null, stoolColor: stoolColor || null, stoolConsistency: stoolConsistency || null } : undefined });
+  }
+
+  return (
+    <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet edit-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-title" onMouseDown={(interaction) => interaction.stopPropagation()}><span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{copy[locale].close}</button><div className="entry-heading"><span className="entry-icon">{event.eventType === "DIAPER" ? <DiaperIcon /> : isBottle ? <BottleIcon /> : <ClockIcon />}</span><div><h2 id="edit-title">{copy[locale].edit}</h2><p>{recordCopy(event, locale, maps).detail}</p></div></div>
+      <div className="edit-form">
+        <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => { setBabyId(change.target.value); setMoveConfirmed(false); }}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
+        <label><span>{copy[locale].occurredAt}</span><input type="datetime-local" value={occurredAt} onChange={(change) => setOccurredAt(change.target.value)} /></label>
+        {isBottle && <><label><span>{locale === "ko" ? "실제 섭취량" : "実際の摂取量"}</span><span className="amount-input-wrap"><input type="number" min="0" step="1" disabled={!amountKnown} value={amountKnown ? consumedMl : ""} onChange={(change) => setConsumedMl(change.target.value)} /><b>ml</b></span></label><button className={`unknown-amount${!amountKnown ? " active" : ""}`} onClick={() => setAmountKnown(!amountKnown)}><span>{!amountKnown && <CheckIcon />}</span>{copy[locale].amountUnknown}</button><label><span>{locale === "ko" ? "준비한 양 · 선택" : "用意した量・任意"}</span><span className="amount-input-wrap"><input type="number" min="0" step="1" value={offeredMl} onChange={(change) => setOfferedMl(change.target.value)} /><b>ml</b></span></label></>}
+        {event.eventType === "DIAPER" && <><div className="check-grid"><button className={hasUrine ? "active" : ""} onClick={() => setHasUrine(!hasUrine)}><span>{hasUrine && <CheckIcon />}</span>{copy[locale].urine}</button><button className={hasStool ? "active" : ""} onClick={() => setHasStool(!hasStool)}><span>{hasStool && <CheckIcon />}</span>{copy[locale].stool}</button></div>{hasUrine && <label><span>{locale === "ko" ? "소변 양" : "おしっこの量"}</span><select value={urineAmount} onChange={(change) => setUrineAmount(change.target.value as DiaperAmount | "")}><option value="">{locale === "ko" ? "선택 안 함" : "未選択"}</option>{Object.entries(amountLabels).map(([value, label]) => <option key={value} value={value}>{label[locale]}</option>)}</select></label>}{hasStool && <><label><span>{locale === "ko" ? "대변 양" : "うんちの量"}</span><select value={stoolAmount} onChange={(change) => setStoolAmount(change.target.value as DiaperAmount | "")}><option value="">{locale === "ko" ? "선택 안 함" : "未選択"}</option>{Object.entries(amountLabels).map(([value, label]) => <option key={value} value={value}>{label[locale]}</option>)}</select></label><label><span>{locale === "ko" ? "대변 색상" : "うんちの色"}</span><select value={stoolColor} onChange={(change) => setStoolColor(change.target.value as StoolColor | "")}><option value="">{locale === "ko" ? "선택 안 함" : "未選択"}</option>{Object.entries(stoolColorLabels).map(([value, label]) => <option key={value} value={value}>{label[locale]}</option>)}</select></label><label><span>{locale === "ko" ? "대변 상태" : "うんちの状態"}</span><select value={stoolConsistency} onChange={(change) => setStoolConsistency(change.target.value as StoolConsistency | "")}><option value="">{locale === "ko" ? "선택 안 함" : "未選択"}</option>{Object.entries(consistencyLabels).map(([value, label]) => <option key={value} value={value}>{label[locale]}</option>)}</select></label></> }</>}
+        <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(change) => setNote(change.target.value)} /></label>
+      </div>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <button className="entry-submit" onClick={() => void save()}>{moveConfirmed ? (locale === "ko" ? "아이 변경하고 저장" : "移動して保存") : (locale === "ko" ? "수정 내용 저장" : "変更を保存")}</button>
+      {!deleteConfirm ? <button className="delete-record" onClick={() => setDeleteConfirm(true)}>{locale === "ko" ? "기록 삭제" : "記録を削除"}</button> : <div className="delete-confirm"><span>{locale === "ko" ? "이 기록을 삭제할까요?" : "この記録を削除しますか？"}</span><button onClick={() => setDeleteConfirm(false)}>{locale === "ko" ? "취소" : "キャンセル"}</button><button onClick={() => void onDelete(event.id)}>{locale === "ko" ? "삭제" : "削除"}</button></div>}
+    </section></div>
+  );
+}

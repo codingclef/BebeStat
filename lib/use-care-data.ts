@@ -1,0 +1,88 @@
+"use client";
+
+import { liveQuery } from "dexie";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CareRepository } from "./care-repository";
+import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, UpdateEventInput } from "./domain";
+import { getHaruwaDatabase } from "./local-db";
+
+const emptySnapshot: CareSnapshot = {
+  babies: [],
+  activeBabyId: null,
+  activeTimers: [],
+  events: [],
+  feedingDetails: [],
+  feedingSegments: [],
+  diaperDetails: [],
+};
+
+export function useCareData() {
+  const repositoryRef = useRef<CareRepository | null>(null);
+  const [snapshot, setSnapshot] = useState<CareSnapshot>(emptySnapshot);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const repository = new CareRepository(getHaruwaDatabase());
+    repositoryRef.current = repository;
+    let cancelled = false;
+    let subscription: { unsubscribe: () => void } | null = null;
+    void repository.initialize().then(() => {
+      if (cancelled) return;
+      subscription = liveQuery(() => repository.snapshot()).subscribe({
+        next: (nextSnapshot) => {
+          setSnapshot(nextSnapshot);
+          setReady(true);
+          setError(null);
+        },
+        error: (cause) => {
+          setError(cause instanceof Error ? cause.message : "로컬 기록을 불러오지 못했어요");
+          setReady(true);
+        },
+      });
+    }).catch((cause) => {
+      if (!cancelled) {
+        setError(cause instanceof Error ? cause.message : "로컬 기록을 불러오지 못했어요");
+        setReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+      subscription?.unsubscribe();
+      repositoryRef.current = null;
+    };
+  }, []);
+
+  const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>) => {
+    const repository = repositoryRef.current;
+    if (!repository) throw new Error("로컬 저장소를 준비하고 있어요");
+    try {
+      setError(null);
+      return await action(repository);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "기록을 저장하지 못했어요";
+      setError(message);
+      throw cause;
+    }
+  }, []);
+
+  return {
+    snapshot,
+    ready,
+    error,
+    clearError: () => setError(null),
+    createBaby: (input: CreateBabyInput) => run((repository) => repository.createBaby(input)),
+    setActiveBaby: (babyId: string) => run((repository) => repository.setActiveBaby(babyId)),
+    recordBottle: (input: RecordBottleInput) => run((repository) => repository.recordBottle(input)),
+    recordDiaper: (input: RecordDiaperInput) => run((repository) => repository.recordDiaper(input)),
+    addToDiaper: (eventId: string, kind: "urine" | "stool") => run((repository) => repository.addToDiaper(eventId, kind)),
+    startBreastFeeding: (babyId: string, side: "LEFT" | "RIGHT", startedAt?: string) => run((repository) => repository.startBreastFeeding(babyId, side, startedAt)),
+    switchBreastSide: (eventId: string, side: "LEFT" | "RIGHT") => run((repository) => repository.switchBreastSide(eventId, side)),
+    pauseBreastFeeding: (eventId: string) => run((repository) => repository.pauseBreastFeeding(eventId)),
+    resumeBreastFeeding: (eventId: string) => run((repository) => repository.resumeBreastFeeding(eventId)),
+    finishBreastFeeding: (eventId: string) => run((repository) => repository.finishBreastFeeding(eventId)),
+    updateEvent: (input: UpdateEventInput) => run((repository) => repository.updateEvent(input)),
+    deleteEvent: (eventId: string) => run((repository) => repository.deleteEvent(eventId)),
+    restoreEvent: (eventId: string) => run((repository) => repository.restoreEvent(eventId)),
+  };
+}
