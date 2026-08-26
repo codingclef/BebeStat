@@ -124,6 +124,7 @@ async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId
       await db.localMutations.bulkPut(group.map((item) => ({ ...item, attempts: item.attempts + 1, lastError: message })));
       if (error.code === "40001" || message.includes("VERSION_CONFLICT")) {
         await registerConflict(db, scopeId, first, await fetchRemoteEntity(client, first));
+        await db.localMutations.bulkDelete(group.map((item) => item.id));
         continue;
       }
       throw cause;
