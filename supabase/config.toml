@@ -227,15 +227,17 @@ otp_expiry = 600
 subject = "HARUWA 로그인 인증번호"
 content_path = "./supabase/templates/magic_link.html"
 
-# Use a production-ready SMTP server
-# [auth.email.smtp]
-# enabled = true
-# host = "smtp.sendgrid.net"
-# port = 587
-# user = "apikey"
-# pass = "env(SENDGRID_API_KEY)"
-# admin_email = "admin@email.com"
-# sender_name = "Admin"
+# Family beta sender. Keep HARUWA_SMTP_PASSWORD outside Git and rotate it when
+# the Google account password changes. Replace this provider with a dedicated
+# transactional SMTP service before public launch.
+[auth.email.smtp]
+enabled = true
+host = "smtp.gmail.com"
+port = 465
+user = "haruwa.auth@gmail.com"
+pass = "env(HARUWA_SMTP_PASSWORD)"
+admin_email = "haruwa.auth@gmail.com"
+sender_name = "HARUWA"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]

@@ -1873,13 +1873,17 @@ Exit criteria:
 - IndexedDB mutation을 entity별 coalesce하여 push하고 `(updated_at, id)` cursor로 pull하는 foreground sync
 - 앱 시작·online·visible·local write·수동 실행 trigger, 상태·pending·conflict 표시, pending 보호 로그아웃과 scope purge
 - Supabase 환경 변수가 없을 때 기존 local-only 모드 유지
+- Supabase 공개 signup을 끄고 서버 허용목록의 부모 이메일만 최초 Auth user 생성·OTP 발송
 
-원격 연결 전 남은 항목:
+원격 연결 완료:
 
-- Supabase 계정의 활성 무료 project 2개 한도 해결 후 HARUWA 전용 Tokyo project 생성
-- migration push와 원격 pgTAP/RLS integration test
+- HARUWA 전용 Tokyo Supabase project 생성, migration과 원격 RLS 적용 검증
 - Vercel `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` 설정
-- custom SMTP와 한국어/일본어 OTP 실메일 검증
+- Gmail custom SMTP와 한국어/일본어 6자리 OTP 실메일 검증
+
+Phase 2 후속 항목:
+
+- 실제 owner 이메일을 beta 허용목록에 등록하고 배포 앱에서 최초 가족 생성·동기화 device test
 - 부모 초대·owner 이전, conflict 선택 UI, 암호화 backup/restore, service worker update 보호
 
 ### Phase 3 — 가족 dogfood v0.1 (최소 7일)

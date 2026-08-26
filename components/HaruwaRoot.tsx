@@ -23,13 +23,28 @@ function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: L
     if (!client || !email.trim()) return;
     setBusy(true);
     setError("");
-    const { error: authError } = await client.auth.signInWithOtp({
-      email: email.trim().toLowerCase(),
-      options: { shouldCreateUser: true },
-    });
-    setBusy(false);
-    if (authError) { setError(authError.message); return; }
-    setStep("otp");
+    try {
+      const response = await fetch("/api/auth/otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+      });
+      const result = await response.json().catch(() => ({ code: "OTP_SEND_FAILED" })) as { code?: string };
+      if (!response.ok) {
+        const messages: Record<string, { ko: string; ja: string }> = {
+          INVALID_EMAIL: { ko: "이메일 주소를 확인해주세요.", ja: "メールアドレスをご確認ください。" },
+          BETA_NOT_INVITED: { ko: "아직 초대되지 않은 이메일이에요.", ja: "まだ招待されていないメールアドレスです。" },
+          OTP_RATE_LIMIT: { ko: "잠시 후 인증번호를 다시 요청해주세요.", ja: "しばらくしてから認証番号を再度リクエストしてください。" },
+        };
+        setError(messages[result.code ?? ""]?.[locale] ?? (locale === "ko" ? "인증번호를 보내지 못했어요. 잠시 후 다시 시도해주세요." : "認証番号を送信できませんでした。しばらくしてからもう一度お試しください。"));
+        return;
+      }
+      setStep("otp");
+    } catch {
+      setError(locale === "ko" ? "네트워크 연결을 확인해주세요." : "ネットワーク接続をご確認ください。");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function verifyOtp() {
