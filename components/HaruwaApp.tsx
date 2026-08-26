@@ -111,6 +111,12 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   return { kind: "breast" as const, title: locale === "ko" ? "모유" : "母乳", detail };
 }
 
+function editableDateTimeLabel(value: string) {
+  const [date = "", time = ""] = value.split("T");
+  const [year, month, day] = date.split("-");
+  return year && month && day && time ? `${year}/${month}/${day} ${time}` : value;
+}
+
 export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = null, onCreateInvite, onSignOut }: { scopeId?: string; authEmail?: string; role?: "owner" | "parent" | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
@@ -600,7 +606,7 @@ function EditRecordSheet({ event, babies, locale, maps, onClose, onSave, onDelet
     <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet edit-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-title" onMouseDown={(interaction) => interaction.stopPropagation()}><span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{copy[locale].close}</button><div className="entry-heading"><span className="entry-icon">{event.eventType === "DIAPER" ? <DiaperIcon /> : isBottle ? <BottleIcon /> : <ClockIcon />}</span><div><h2 id="edit-title">{copy[locale].edit}</h2><p>{recordCopy(event, locale, maps).detail}</p></div></div>
       <div className="edit-form">
         <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => { setBabyId(change.target.value); setMoveConfirmed(false); }}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
-        <label className="occurred-at-field"><span>{copy[locale].occurredAt}</span><span className="datetime-input-frame"><input type="datetime-local" value={occurredAt} onChange={(change) => setOccurredAt(change.target.value)} /></span></label>
+        <label className="occurred-at-field"><span>{copy[locale].occurredAt}</span><span className="datetime-input-frame"><span className="datetime-input-value" aria-hidden="true">{editableDateTimeLabel(occurredAt)}</span><input type="datetime-local" value={occurredAt} aria-label={copy[locale].occurredAt} onChange={(change) => setOccurredAt(change.target.value)} /></span></label>
         {isBreast && !isActiveBreast && (
           <section className="breast-segment-editor" aria-labelledby="breast-segment-title">
             <div className="segment-editor-heading">
