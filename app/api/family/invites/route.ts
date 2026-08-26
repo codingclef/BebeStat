@@ -42,7 +42,7 @@ export async function POST(request: Request) {
   const code = generateInviteCode();
   const invitedEmailHmac = hashInviteValue(config.inviteSecret, "email", invitedEmail);
   const codeHash = hashInviteValue(config.inviteSecret, "code", code);
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
   const { error: revokeError } = await adminClient
     .from("family_invites")

@@ -1,13 +1,14 @@
 begin;
-select plan(10);
+select plan(12);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
   ('11111111-1111-4111-8111-111111111111', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'parent-a@example.com', '', now(), now(), now()),
-  ('22222222-2222-4222-8222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'parent-b@example.com', '', now(), now(), now());
+  ('22222222-2222-4222-8222-222222222222', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'parent-b@example.com', '', now(), now(), now()),
+  ('33333333-3333-4333-8333-333333333333', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'invited-parent@example.com', '', now(), now(), now());
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
 
 select results_eq(
   $$select member_role from public.create_family_with_owner('A 가족', 'Asia/Tokyo')$$,
@@ -30,7 +31,7 @@ select lives_ok(
 
 select is((select count(*) from public.babies), 1::bigint, 'member can read own baby');
 
-set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}';
+set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
 
 select is((select count(*) from public.families), 0::bigint, 'unrelated user cannot read family');
 select is((select count(*) from public.babies), 0::bigint, 'unrelated user cannot read baby');
@@ -61,6 +62,23 @@ select throws_ok(
   'FAMILY_ACCESS_DENIED',
   'an existing UUID from another family cannot be reused'
 );
+
+reset role;
+insert into public.family_invites (family_id, invited_email_hmac, code_hash, expires_at, created_by)
+select family_id, repeat('a', 64), repeat('b', 64), now() + interval '1 hour', '11111111-1111-4111-8111-111111111111'
+from public.family_members
+where user_id = '11111111-1111-4111-8111-111111111111';
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{"haruwa_onboarding":"INVITED_PARENT"}}';
+
+select results_eq(
+  $$select member_role from public.accept_family_invite(repeat('a', 64), repeat('b', 64))$$,
+  array['parent'::text],
+  'invited parent can accept a matching active invite'
+);
+
+select is((select count(*) from public.family_members), 2::bigint, 'accepted parent joins the owner family');
 
 select * from finish();
 rollback;

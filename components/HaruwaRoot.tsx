@@ -102,7 +102,7 @@ function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }:
         <button className="auth-submit" disabled={busy || code.replace(/-/g, "").length !== 8} onClick={() => void onAccept(code)}>{busy ? (locale === "ko" ? "연결 중이에요" : "接続中です") : (locale === "ko" ? "가족에 참여하기" : "家族に参加する")}</button>
         <div className="auth-secondary"><button onClick={() => void onSignOut()}>{locale === "ko" ? "다른 이메일로 로그인" : "別のメールでログイン"}</button></div>
       </section>
-      <p className="auth-footnote">{locale === "ko" ? "코드는 생성 후 10분 동안 한 번만 사용할 수 있어요." : "コードは発行後10分以内に一度だけ使用できます。"}</p>
+      <p className="auth-footnote">{locale === "ko" ? "코드는 생성 후 1시간 동안 한 번만 사용할 수 있어요." : "コードは発行後1時間以内に一度だけ使用できます。"}</p>
     </main>
   );
 }

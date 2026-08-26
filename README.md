@@ -42,7 +42,7 @@ npm run db:test
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL과 publishable key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`와 `HARUWA_INVITE_SECRET`은 최초 Auth user 준비와 가족 초대 Route Handler에서만 사용하며 브라우저 bundle에는 포함하지 않습니다.
 
-가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 10분 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
+가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
 
 ## 상태
 
