@@ -1098,7 +1098,7 @@ button.sync-status {
 .timer-actions {
   display: grid;
   grid-template-columns: 1fr 1.25fr;
-  gap: var(--space-sm);
+  gap: var(--space-md);
   padding-top: clamp(2rem, 8dvh, 4.5rem);
 }
 
@@ -1111,9 +1111,9 @@ button.sync-status {
 }
 
 .timer-secondary {
-  border: 1px solid oklch(0.38 0.022 151);
-  color: oklch(0.91 0.02 92);
-  background: transparent;
+  border: 1.5px solid var(--sun);
+  color: oklch(0.9 0.1 87);
+  background: color-mix(in oklch, var(--sun) 9%, transparent);
 }
 
 .timer-finish {
@@ -1804,13 +1804,59 @@ button.sync-status {
   max-width: 100%;
 }
 
-.edit-form > label > input[type="datetime-local"] {
+.occurred-at-field,
+.datetime-input-frame,
+.datetime-input-frame input {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.datetime-input-frame {
+  display: block;
+  width: 100%;
+  min-height: 3.45rem;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.datetime-input-frame:focus-within {
+  border-color: var(--sage);
+}
+
+.datetime-input-frame input {
+  display: block;
+  width: 100%;
   min-inline-size: 0;
+  min-height: calc(3.45rem - 2px);
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: inherit;
+  color: var(--ink);
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 500;
 }
 
 .edit-form .amount-input-wrap {
   color: var(--ink);
   font-size: 1rem;
+}
+
+@media (device-posture: folded), (vertical-viewport-segments: 2), (max-height: 620px) {
+  .timer-state {
+    padding-top: var(--space-xs);
+  }
+
+  .timer-clock {
+    padding-top: var(--space-sm);
+    transform: translateY(-0.5rem);
+  }
+
+  .timer-clock strong {
+    font-size: clamp(4rem, 20vw, 5.4rem);
+  }
 }
 
 .breast-segment-editor {
