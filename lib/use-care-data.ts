@@ -79,6 +79,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void) {
     clearError: () => setError(null),
     createBaby: (input: CreateBabyInput) => run((repository) => repository.createBaby(input)),
     setActiveBaby: (babyId: string) => run((repository) => repository.setActiveBaby(babyId)),
+    archiveBaby: (babyId: string) => run((repository) => repository.archiveBaby(babyId)),
     recordBottle: (input: RecordBottleInput) => run((repository) => repository.recordBottle(input)),
     recordDiaper: (input: RecordDiaperInput) => run((repository) => repository.recordDiaper(input)),
     addToDiaper: (eventId: string, kind: "urine" | "stool") => run((repository) => repository.addToDiaper(eventId, kind)),

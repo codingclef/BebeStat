@@ -32,6 +32,38 @@ describe("CareRepository", () => {
     expect(snapshot.activeBabyId).toBe(first.id);
   });
 
+  it("archives one baby without deleting its records and selects the remaining baby", async () => {
+    const first = await createBaby("태하");
+    const second = await createBaby("태하");
+    await repository.recordBottle({ babyId: first.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, amountKnown: true });
+    await db.localMutations.where("entityId").equals(second.id).delete();
+
+    await repository.archiveBaby(second.id);
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.babies.map((baby) => baby.id)).toEqual([first.id]);
+    expect(snapshot.activeBabyId).toBe(first.id);
+    expect(snapshot.events).toHaveLength(1);
+    expect((await db.babies.get(second.id))?.archivedAt).not.toBeNull();
+    const babyMutations = await db.localMutations.where("entityId").equals(second.id).sortBy("createdAt");
+    expect(babyMutations.at(-1)).toMatchObject({ operation: "DELETE", entityType: "BABY", baseVersion: 1 });
+  });
+
+  it("does not archive the last baby or a baby with an active feeding timer", async () => {
+    const first = await createBaby("태하");
+    await expect(repository.archiveBaby(first.id)).rejects.toThrow("마지막 아이");
+
+    await createBaby("아기 2");
+    await repository.startBreastFeeding(first.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    await expect(repository.archiveBaby(first.id)).rejects.toThrow("진행 중인 수유");
+  });
+
+  it("waits for a newly created baby to sync before archiving", async () => {
+    await createBaby("태하");
+    const second = await createBaby("아기 2");
+    await expect(repository.archiveBaby(second.id)).rejects.toThrow("동기화가 끝난 뒤");
+  });
+
   it("distinguishes zero milliliters from an unknown amount", async () => {
     const baby = await createBaby();
     await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 0, amountKnown: true });

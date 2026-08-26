@@ -135,6 +135,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteError, setInviteError] = useState("");
   const [familyInvite, setFamilyInvite] = useState<FamilyInvite | null>(null);
+  const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const t = copy[locale];
 
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
@@ -223,6 +224,18 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
     await data.createBaby({ displayName: babyName, birthDate, birthTime: birthTime || null });
     setEntrySheet(null);
     showSaved(locale === "ko" ? `${babyName || "아기"}의 기록을 시작해요` : `${babyName || "赤ちゃん"}の記録を始めます`);
+  }
+
+  async function archiveBaby(baby: Baby) {
+    try {
+      await data.archiveBaby(baby.id);
+      setBabyDeleteConfirm(null);
+      showSaved(locale === "ko"
+        ? `${baby.displayName}를 목록에서 삭제했어요. 기록은 안전하게 보관돼요.`
+        : `${baby.displayName}を一覧から削除しました。記録は安全に保管されます。`);
+    } catch (cause) {
+      showSaved(cause instanceof Error ? cause.message : (locale === "ko" ? "아이를 삭제하지 못했어요" : "赤ちゃんを削除できませんでした"));
+    }
   }
 
   async function quickDiaper(kind: "urine" | "stool") {
@@ -428,7 +441,20 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
           </section>
           <section className="baby-settings">
             <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>
-            {data.snapshot.babies.map((baby) => <button className={`baby-setting-row${baby.id === activeBaby.id ? " active" : ""}`} key={baby.id} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>)}
+            {data.snapshot.babies.map((baby) => {
+              const confirmingDelete = babyDeleteConfirm === baby.id;
+              const lastBaby = data.snapshot.babies.length <= 1;
+              return <div className="baby-setting-item" key={baby.id}>
+                <div className="baby-setting-row">
+                  <button className={`baby-setting-main${baby.id === activeBaby.id ? " active" : ""}`} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>
+                  {role === "owner" && <button className="baby-remove-button" type="button" disabled={lastBaby} title={lastBaby ? (locale === "ko" ? "마지막 아이는 삭제할 수 없어요" : "最後の赤ちゃんは削除できません") : undefined} onClick={() => setBabyDeleteConfirm(confirmingDelete ? null : baby.id)}>{locale === "ko" ? "삭제" : "削除"}</button>}
+                </div>
+                {confirmingDelete && <div className="baby-delete-confirm" role="alertdialog" aria-labelledby={`delete-baby-${baby.id}`}>
+                  <p id={`delete-baby-${baby.id}`}><strong>{locale === "ko" ? `${baby.displayName}를 삭제할까요?` : `${baby.displayName}を削除しますか？`}</strong><span>{locale === "ko" ? "연결된 기록은 지우지 않고 안전하게 보관해요." : "関連する記録は消さず、安全に保管します。"}</span></p>
+                  <div><button type="button" onClick={() => setBabyDeleteConfirm(null)}>{locale === "ko" ? "취소" : "キャンセル"}</button><button className="confirm-delete" type="button" onClick={() => void archiveBaby(baby)}>{locale === "ko" ? "삭제하기" : "削除する"}</button></div>
+                </div>}
+              </div>;
+            })}
           </section>
           {remoteEnabled && <section className="account-settings">
             <div className="setting-copy"><strong>{locale === "ko" ? "가족 계정" : "家族アカウント"}</strong><span>{authEmail} · {role === "owner" ? (locale === "ko" ? "소유자" : "オーナー") : (locale === "ko" ? "부모" : "保護者")}</span></div>

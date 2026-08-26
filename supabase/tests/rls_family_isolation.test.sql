@@ -1,5 +1,5 @@
 begin;
-select plan(12);
+select plan(15);
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -29,7 +29,17 @@ select lives_ok(
   'member can create a baby through sync RPC'
 );
 
-select is((select count(*) from public.babies), 1::bigint, 'member can read own baby');
+select lives_ok(
+  $$select public.sync_baby(jsonb_build_object(
+    'id', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    'scopeId', (select family_id from public.family_members limit 1),
+    'displayName', '아기 2', 'birthDate', '2026-08-02', 'birthTime', null,
+    'birthTimezone', 'Asia/Tokyo', 'version', 1, 'createdAt', now(), 'archivedAt', null
+  ), null)$$,
+  'member can create a second baby'
+);
+
+select is((select count(*) from public.babies), 2::bigint, 'member can read own babies');
 
 set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
 
@@ -79,6 +89,30 @@ select results_eq(
 );
 
 select is((select count(*) from public.family_members), 2::bigint, 'accepted parent joins the owner family');
+
+select throws_ok(
+  $$select public.sync_baby(jsonb_build_object(
+    'id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'scopeId', (select family_id from public.family_members limit 1),
+    'displayName', '하루', 'birthDate', '2026-08-01', 'birthTime', null,
+    'birthTimezone', 'Asia/Tokyo', 'version', 2, 'createdAt', now(), 'archivedAt', now()
+  ), 1)$$,
+  '42501',
+  'OWNER_REQUIRED',
+  'parent cannot archive a baby'
+);
+
+set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
+
+select lives_ok(
+  $$select public.sync_baby(jsonb_build_object(
+    'id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'scopeId', (select family_id from public.family_members limit 1),
+    'displayName', '하루', 'birthDate', '2026-08-01', 'birthTime', null,
+    'birthTimezone', 'Asia/Tokyo', 'version', 2, 'createdAt', now(), 'archivedAt', now()
+  ), 1)$$,
+  'owner can archive a baby while another active baby remains'
+);
 
 select * from finish();
 rollback;

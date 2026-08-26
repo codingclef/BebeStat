@@ -173,6 +173,37 @@ export class CareRepository {
     await this.db.appState.put({ ...state, activeBabyId: babyId, updatedAt: nowIso() });
   }
 
+  async archiveBaby(babyId: string) {
+    const [baby, activeBabies, state, pendingBabyMutation] = await Promise.all([
+      this.db.babies.get(babyId),
+      this.db.babies.where("scopeId").equals(this.scopeId).filter((item) => !item.archivedAt).toArray(),
+      this.appState(),
+      this.db.localMutations.where("entityId").equals(babyId).filter((item) => item.entityType === "BABY").first(),
+    ]);
+    if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("아이를 찾지 못했어요");
+    if (activeBabies.length <= 1) throw new Error("마지막 아이는 삭제할 수 없어요");
+    if (state.activeTimers.some((timer) => timer.babyId === babyId)) throw new Error("진행 중인 수유를 먼저 종료해주세요");
+    if (pendingBabyMutation) throw new Error("아이 정보 동기화가 끝난 뒤 삭제해주세요");
+
+    const timestamp = nowIso();
+    const updatedBaby: Baby = {
+      ...baby,
+      archivedAt: timestamp,
+      updatedAt: timestamp,
+      version: baby.version + 1,
+    };
+    const nextActiveBabyId = state.activeBabyId === babyId
+      ? activeBabies.find((item) => item.id !== babyId)?.id ?? null
+      : state.activeBabyId;
+
+    await this.db.transaction("rw", this.db.babies, this.db.appState, this.db.localMutations, async () => {
+      await this.db.babies.put(updatedBaby);
+      await this.db.appState.put({ ...state, activeBabyId: nextActiveBabyId, updatedAt: timestamp });
+      await this.db.localMutations.add(mutation(this.scopeId, babyId, "DELETE", "BABY", updatedBaby, baby.version));
+    });
+    return updatedBaby;
+  }
+
   async recordBottle(input: RecordBottleInput) {
     if (input.amountKnown && (input.consumedMl === null || input.consumedMl < 0)) throw new Error("A known bottle amount must be zero or greater");
     const timestamp = nowIso();

@@ -766,6 +766,7 @@ v0.1 권한은 다음과 같이 고정한다.
 
 - `owner`, `parent`: 기록 생성·조회·수정·복구, 병원 모드와 병원용 출력 사용
 - `owner`: 가족 초대·구성원 제거, 아기 archive, 전체 가족 backup export/restore와 가족 삭제
+- 아기 삭제 UI는 실제 hard delete 대신 archive로 처리하고 연결된 기록을 보존한다. 마지막 active 아기와 진행 중 수유 timer가 있는 아기는 archive하지 않는다.
 - family마다 active owner는 정확히 1명이며 partial unique constraint와 transaction으로 보장
 - owner가 parent에게 소유권을 이전할 때 이메일 OTP를 다시 확인하고 한 transaction에서 두 role을 교환
 - `viewer`는 조부모·의료진 공유 요구를 별도로 검증하기 전에는 만들지 않는다.

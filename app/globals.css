@@ -1672,32 +1672,108 @@ button.sync-status {
   min-height: 4rem;
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-sm) 0;
-  border: 0;
   border-bottom: 1px solid var(--line);
+}
+
+.baby-setting-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  align-self: stretch;
+  padding: var(--space-sm) var(--space-sm) var(--space-sm) 0;
+  border: 0;
   color: var(--ink);
   background: transparent;
   text-align: start;
 }
 
-.baby-setting-row > span {
+.baby-setting-main > span {
   display: grid;
+  min-width: 0;
   gap: var(--space-2xs);
 }
 
-.baby-setting-row strong {
+.baby-setting-main strong {
   font-size: 0.78rem;
 }
 
-.baby-setting-row small {
+.baby-setting-main small {
   color: var(--ink-secondary);
   font-size: 0.68rem;
 }
 
-.baby-setting-row > svg {
+.baby-setting-main > svg {
+  flex: 0 0 auto;
   width: 1.15rem;
   height: 1.15rem;
   color: var(--sage-deep);
+}
+
+.baby-remove-button {
+  min-width: 3.25rem;
+  min-height: 2.75rem;
+  padding: 0 var(--space-xs);
+  border: 0;
+  color: var(--danger);
+  background: transparent;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+
+.baby-remove-button:disabled {
+  color: var(--ink-muted);
+  opacity: 0.45;
+}
+
+.baby-delete-confirm {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+}
+
+.baby-delete-confirm p {
+  display: grid;
+  gap: var(--space-2xs);
+  margin: 0;
+}
+
+.baby-delete-confirm p strong {
+  color: var(--ink);
+  font-size: 0.72rem;
+}
+
+.baby-delete-confirm p span {
+  color: var(--ink-secondary);
+  font-size: 0.65rem;
+  line-height: 1.5;
+}
+
+.baby-delete-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-xs);
+}
+
+.baby-delete-confirm button {
+  min-height: 2.5rem;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--ink-secondary);
+  background: var(--surface);
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+
+.baby-delete-confirm .confirm-delete {
+  border-color: transparent;
+  color: var(--surface);
+  background: var(--danger);
 }
 
 .sheet-form {
