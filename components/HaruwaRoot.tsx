@@ -10,6 +10,7 @@ import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { HaruwaApp } from "./HaruwaApp";
 
 type FamilyIdentity = { familyId: string; role: "owner" | "parent" };
+type InviteResponse = { code: string; expiresAt: string; invitedEmail: string };
 
 function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: Locale) => void }) {
   const client = getSupabaseClient();
@@ -87,12 +88,33 @@ function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: L
   );
 }
 
+function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }: { locale: Locale; email: string; busy: boolean; error: string; onAccept: (code: string) => Promise<void>; onSignOut: () => Promise<void> }) {
+  const [code, setCode] = useState("");
+  return (
+    <main className="auth-screen">
+      <section className="auth-panel" aria-labelledby="invite-title">
+        <Image src="/icon.svg" width="68" height="68" alt="" priority />
+        <p className="auth-brand">HARUWA</p>
+        <h1 id="invite-title">{locale === "ko" ? "가족 초대코드를 입력해주세요" : "家族の招待コードを入力してください"}</h1>
+        <p className="auth-description">{locale === "ko" ? `${email}로 초대받은 8자리 코드를 입력하면 같은 가족 기록에 연결돼요.` : `${email}宛ての8桁のコードを入力すると、同じ家族の記録に接続されます。`}</p>
+        <label className="auth-field"><span>{locale === "ko" ? "초대코드" : "招待コード"}</span><input className="invite-code-input" inputMode="text" autoCapitalize="characters" autoComplete="off" autoFocus maxLength={9} value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 9))} placeholder="ABCD-2345" onKeyDown={(event) => { if (event.key === "Enter" && code.replace(/-/g, "").length === 8) void onAccept(code); }} /></label>
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <button className="auth-submit" disabled={busy || code.replace(/-/g, "").length !== 8} onClick={() => void onAccept(code)}>{busy ? (locale === "ko" ? "연결 중이에요" : "接続中です") : (locale === "ko" ? "가족에 참여하기" : "家族に参加する")}</button>
+        <div className="auth-secondary"><button onClick={() => void onSignOut()}>{locale === "ko" ? "다른 이메일로 로그인" : "別のメールでログイン"}</button></div>
+      </section>
+      <p className="auth-footnote">{locale === "ko" ? "코드는 생성 후 10분 동안 한 번만 사용할 수 있어요." : "コードは発行後10分以内に一度だけ使用できます。"}</p>
+    </main>
+  );
+}
+
 export function HaruwaRoot() {
   const configured = isSupabaseConfigured();
   const client = getSupabaseClient();
   const [locale, setLocale] = useState<Locale>("ko");
   const [session, setSession] = useState<Session | null>(null);
   const [family, setFamily] = useState<FamilyIdentity | null>(null);
+  const [needsInvite, setNeedsInvite] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false);
   const [ready, setReady] = useState(!configured);
   const [error, setError] = useState("");
 
@@ -101,21 +123,27 @@ export function HaruwaRoot() {
     let cancelled = false;
     void client.auth.getSession().then(({ data }) => { if (!cancelled) { setSession(data.session); if (!data.session) setReady(true); } });
     const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
-      if (!cancelled) { setSession(nextSession); setFamily(null); setReady(!nextSession); }
+      if (!cancelled) { setSession(nextSession); setFamily(null); setNeedsInvite(false); setReady(!nextSession); }
     });
     return () => { cancelled = true; listener.subscription.unsubscribe(); };
   }, [client]);
 
   useEffect(() => {
     if (!client || !session) return;
+    const activeSession = session;
     let cancelled = false;
     async function prepareFamily() {
       setReady(false);
       setError("");
+      setNeedsInvite(false);
       const { data: membership, error: memberError } = await client!.from("family_members").select("family_id, role").order("joined_at").limit(1).maybeSingle();
       if (memberError) throw memberError;
       let identity = membership as FamilyIdentity | null;
       if (!identity) {
+        if (activeSession.user.app_metadata?.haruwa_onboarding !== "OWNER") {
+          if (!cancelled) { setNeedsInvite(true); setReady(true); }
+          return;
+        }
         const { data, error: createError } = await client!.rpc("create_family_with_owner", { p_name: "우리 가족", p_timezone: "Asia/Tokyo" });
         if (createError) throw createError;
         const row = Array.isArray(data) ? data[0] : data;
@@ -132,14 +160,65 @@ export function HaruwaRoot() {
   }, [client, session]);
 
   async function signOut() {
-    if (!client || !family) return;
-    await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
+    if (!client) return;
+    if (family) await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
     await client.auth.signOut();
+  }
+
+  async function acceptInvite(code: string) {
+    if (!session) return;
+    setInviteBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/family/invites/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ code }),
+      });
+      const result = await response.json().catch(() => ({})) as { familyId?: string; role?: "parent"; code?: string };
+      if (!response.ok || !result.familyId || result.role !== "parent") {
+        const messages: Record<string, { ko: string; ja: string }> = {
+          INVALID_INVITE_CODE: { ko: "8자리 초대코드를 확인해주세요.", ja: "8桁の招待コードをご確認ください。" },
+          INVITE_INVALID_OR_EXPIRED: { ko: "코드가 맞지 않거나 만료됐어요. 소유자에게 새 코드를 요청해주세요.", ja: "コードが正しくないか期限切れです。オーナーに新しいコードを依頼してください。" },
+          ALREADY_IN_ANOTHER_FAMILY: { ko: "이미 다른 가족에 연결된 계정이에요.", ja: "すでに別の家族に接続されているアカウントです。" },
+          FAMILY_FULL: { ko: "이미 두 번째 부모가 가족에 연결돼 있어요.", ja: "すでに2人目の保護者が家族に接続されています。" },
+        };
+        throw new Error(messages[result.code ?? ""]?.[locale] ?? (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
+      }
+      await CareRepository.adoptLocalScope(getHaruwaDatabase(), result.familyId);
+      setFamily({ familyId: result.familyId, role: "parent" });
+      setNeedsInvite(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
+  async function createInvite(email: string): Promise<InviteResponse> {
+    if (!session) throw new Error(locale === "ko" ? "다시 로그인해주세요." : "もう一度ログインしてください。");
+    const response = await fetch("/api/family/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ email }),
+    });
+    const result = await response.json().catch(() => ({})) as Partial<InviteResponse> & { code?: string };
+    if (!response.ok || !result.code || !result.expiresAt || !result.invitedEmail) {
+      const messages: Record<string, { ko: string; ja: string }> = {
+        INVALID_EMAIL: { ko: "이메일 주소를 확인해주세요.", ja: "メールアドレスをご確認ください。" },
+        CANNOT_INVITE_SELF: { ko: "본인 이메일이 아닌 아내분 이메일을 입력해주세요.", ja: "ご本人以外のメールアドレスを入力してください。" },
+        FAMILY_FULL: { ko: "이미 두 번째 부모가 가족에 연결돼 있어요.", ja: "すでに2人目の保護者が家族に接続されています。" },
+        OWNER_REQUIRED: { ko: "가족 소유자만 초대할 수 있어요.", ja: "家族のオーナーのみ招待できます。" },
+      };
+      throw new Error(messages[result.code ?? ""]?.[locale] ?? (locale === "ko" ? "초대코드를 만들지 못했어요." : "招待コードを作成できませんでした。"));
+    }
+    return result as InviteResponse;
   }
 
   if (!configured) return <HaruwaApp />;
   if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span></div></div></div>;
   if (!session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={setLocale} /></div></div>;
+  if (needsInvite) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button></div></div></div>;
-  return <HaruwaApp scopeId={family.familyId} authEmail={session.user.email ?? ""} role={family.role} onSignOut={signOut} />;
+  return <HaruwaApp scopeId={family.familyId} authEmail={session.user.email ?? ""} role={family.role} onCreateInvite={createInvite} onSignOut={signOut} />;
 }

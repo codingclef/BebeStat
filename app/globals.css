@@ -311,6 +311,15 @@ button.sync-status {
   text-align: center;
 }
 
+.auth-field .invite-code-input {
+  font-size: 1.3rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
 .auth-error {
   margin: 0;
   color: var(--danger);
@@ -1255,6 +1264,88 @@ button.sync-status {
   gap: var(--space-md);
   padding-block: var(--space-lg);
   border-block: 1px solid var(--line);
+}
+
+.family-invite-panel {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface-soft);
+}
+
+.family-invite-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-xs);
+}
+
+.family-invite-form input {
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.85rem;
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+
+.family-invite-form button,
+.invite-result button {
+  min-height: 3.25rem;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: 0.85rem;
+  color: var(--surface);
+  background: var(--sage);
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.family-invite-form button:disabled {
+  opacity: 0.5;
+}
+
+.invite-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.invite-result {
+  display: grid;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border-radius: 0.9rem;
+  background: var(--surface-raised);
+  text-align: center;
+}
+
+.invite-result > span,
+.invite-result > small {
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  line-height: 1.55;
+}
+
+.invite-result > strong {
+  color: var(--ink);
+  font-size: 1.5rem;
+  letter-spacing: 0.12em;
+}
+
+.invite-result button {
+  justify-self: stretch;
+  margin-top: var(--space-xs);
+}
+
+@media (max-width: 380px) {
+  .family-invite-form {
+    grid-template-columns: 1fr;
+  }
 }
 
 .sync-detail {

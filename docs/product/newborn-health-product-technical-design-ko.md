@@ -148,7 +148,7 @@
 | 수유 세션 | 좌우를 합쳐 1회, 좌우 segment 시간은 별도 보존 | 좌우를 각 1회로 count | 수유 횟수와 interval 의미를 보존 | 높음 |
 | 초기 공개 범위 | v0.1은 부모 2명의 가족용 비공개 beta | 처음부터 공개 서비스 | 기록 UX와 동기화를 먼저 검증하고 공개 운영 의무는 공개 전 보완 | 중간 |
 | 가족 권한 | v0.1은 `owner`, `parent`만 사용 | `viewer`까지 초기 제공 | 두 부모의 실제 권한을 단순하고 명확하게 유지 | 높음 |
-| 부모 초대 | owner가 이메일 지정, 24시간 일회용 code, 로그인 이메일 일치 | 전달 가능한 무기명 link | 초대 탈취와 잘못된 계정 가입 위험 감소 | 중간 |
+| 부모 초대 | owner가 이메일 지정, 10분 일회용 code, 로그인 이메일 일치 | 전달 가능한 무기명 link | 초대 탈취와 잘못된 계정 가입 위험 감소 | 중간 |
 | 소유권 이전 | owner 1명, parent에게 이전 시 OTP 재확인 | owner 고정 또는 복수 owner | 계정 변경에 대응하면서 고위험 권한을 명확하게 유지 | 높음 |
 | 출생 시각 | 출생일 필수, 시각 선택 | 정확한 출생 instant 필수 | 시각을 모르는 경우에도 등록 가능하게 하고 시간 단위 분석만 제한 | 높음 |
 | 수면 우선순위 | 스키마는 처음부터 대비, UI는 v0.2 | v0.1 또는 v0.3 | 초기 기록 흐름은 가볍게 두되 최초 제품 목표에서 너무 늦추지 않음 | 낮음 |
@@ -779,11 +779,12 @@ owner가 이메일 계정 자체를 잃은 경우 가족 beta에서는 parent의
 |---|---|---|
 | `id` | uuid PK | |
 | `family_id` | uuid FK | |
-| `token_hash` | text unique | 24시간 일회용 code의 원문 저장 금지 |
+| `code_hash` | text | 10분 일회용 code의 원문 저장 금지 |
 | `invited_email_hmac` | text | server-side key로 정규화 이메일을 HMAC; client 임의 생성 금지 |
-| `role` | text | 기본 parent |
 | `expires_at` | timestamptz | |
 | `accepted_at` | timestamptz nullable | 1회 사용 |
+| `accepted_by` | uuid FK nullable | 수락한 parent |
+| `revoked_at` | timestamptz nullable | 새 code 발급 시 이전 code 폐기 |
 | `created_by` | uuid FK | |
 
 초대 생성·수락은 privileged Route Handler 또는 DB function을 통한다. code를 입력한 로그인 계정의 정규화 이메일 HMAC이 `invited_email_hmac`과 일치해야 하며, 만료·1회 사용·rate limit을 검사한 뒤 parent membership을 만든다.
@@ -1846,7 +1847,7 @@ Supabase 인증·부모 간 sync·backup은 계획대로 Phase 2 범위이며 �
 - Supabase schema/migrations/RLS
 - 이메일 6자리 OTP와 지속 session
 - family/baby onboarding
-- 이메일 지정 24시간 초대 code, owner 이전 OTP, 로그아웃 local purge
+- 이메일 지정 10분 초대 code, owner 이전 OTP, 로그아웃 local purge
 - push/pull queue, conflict UI
 - manifest, service worker, install guide
 - E2E offline/online test
@@ -1883,8 +1884,8 @@ Exit criteria:
 
 Phase 2 후속 항목:
 
-- 실제 owner 이메일을 beta 허용목록에 등록하고 배포 앱에서 최초 가족 생성·동기화 device test
-- 부모 초대·owner 이전, conflict 선택 UI, 암호화 backup/restore, service worker update 보호
+- 배포 앱에서 owner 가족 생성·아내 계정 초대·두 기기 동기화 device test
+- owner 이전, conflict 선택 UI, 암호화 backup/restore, service worker update 보호
 
 ### Phase 3 — 가족 dogfood v0.1 (최소 7일)
 
@@ -2045,7 +2046,7 @@ Exit criteria:
 18. **데이터 품질**: 실제 감소와 기록 누락을 동일시하지 않고 항상 기록 기준이라고 표현. 품질이 낮은 window는 개인 baseline에서 제외
 19. **수면**: 데이터 구조 확장 지점은 처음부터 마련하되 v0.1 UI에서는 제외하고 v0.2에서 구현
 20. **제공 범위**: v0.1은 부모 2명의 가족용 비공개 beta. 정식 공개 시 법률·운영·backup·hosting·삭제 절차를 보완
-21. **부모 초대**: owner가 이메일을 지정하고 상대가 로그인 후 24시간 일회용 code를 입력. 초대 이메일과 로그인 이메일이 일치해야 함
+21. **부모 초대**: owner가 이메일을 지정하고 상대가 로그인 후 10분 일회용 code를 입력. 초대 이메일과 로그인 이메일이 일치해야 하며 새 code 발급 시 이전 code는 즉시 무효화
 22. **소유권 이전**: family owner는 1명이며 parent에게 이전할 수 있음. 이전 순간 이메일 OTP를 다시 확인하고 transaction으로 role 교환
 23. **기저귀 원탭**: 소변 또는 대변 1 tap 저장 후 snackbar의 `대변도 함께`/`소변도 함께`가 방금 event의 다른 flag를 추가
 24. **로그아웃**: pending sync를 먼저 처리하거나 backup하게 하고, 완료 후 해당 사용자·가족 scope의 로컬 건강 데이터 삭제. 앱 종료는 유지

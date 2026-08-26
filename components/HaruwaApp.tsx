@@ -30,6 +30,7 @@ type EntrySheet = "breast" | "bottle" | "baby" | null;
 type Filter = "all" | "feeding" | "diaper";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
+type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
 const copy = {
   ko: {
@@ -110,7 +111,7 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   return { kind: "breast" as const, title: locale === "ko" ? "모유" : "母乳", detail };
 }
 
-export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = null, onSignOut }: { scopeId?: string; authEmail?: string; role?: "owner" | "parent" | null; onSignOut?: () => Promise<void> }) {
+export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = null, onCreateInvite, onSignOut }: { scopeId?: string; authEmail?: string; role?: "owner" | "parent" | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
   const data = useCareData(scopeId, requestSync);
@@ -130,6 +131,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [tick, setTick] = useState(0);
   const [notifiedTimerId, setNotifiedTimerId] = useState<string | null>(null);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+  const [familyInvite, setFamilyInvite] = useState<FamilyInvite | null>(null);
   const t = copy[locale];
 
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
@@ -284,6 +289,31 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
     try { await onSignOut(); } catch (cause) { showSaved(cause instanceof Error ? cause.message : (locale === "ko" ? "로그아웃하지 못했어요" : "ログアウトできませんでした")); }
   }
 
+  async function createFamilyInvite() {
+    if (!onCreateInvite) return;
+    setInviteBusy(true);
+    setInviteError("");
+    try {
+      const invite = await onCreateInvite(inviteEmail);
+      setFamilyInvite(invite);
+    } catch (cause) {
+      setFamilyInvite(null);
+      setInviteError(cause instanceof Error ? cause.message : (locale === "ko" ? "초대코드를 만들지 못했어요." : "招待コードを作成できませんでした。"));
+    } finally {
+      setInviteBusy(false);
+    }
+  }
+
+  async function copyInviteCode() {
+    if (!familyInvite) return;
+    try {
+      await navigator.clipboard.writeText(familyInvite.code);
+      showSaved(locale === "ko" ? "초대코드를 복사했어요" : "招待コードをコピーしました");
+    } catch {
+      setInviteError(locale === "ko" ? "복사하지 못했어요. 코드를 직접 전달해주세요." : "コピーできませんでした。コードを直接共有してください。");
+    }
+  }
+
   if (!data.ready) return <AppShell theme={theme}><div className="loading-state"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "기록을 준비하고 있어요" : "記録を準備しています"}</span></div></AppShell>;
 
   if (data.error && data.snapshot.babies.length === 0) {
@@ -400,7 +430,17 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>
             {data.snapshot.babies.map((baby) => <button className={`baby-setting-row${baby.id === activeBaby.id ? " active" : ""}`} key={baby.id} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>)}
           </section>
-          {remoteEnabled && <section className="account-settings"><div className="setting-copy"><strong>{locale === "ko" ? "가족 계정" : "家族アカウント"}</strong><span>{authEmail} · {role === "owner" ? (locale === "ko" ? "소유자" : "オーナー") : (locale === "ko" ? "부모" : "保護者")}</span></div><div className="sync-detail"><span>{data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span><button onClick={requestSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button></div><button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button></section>}
+          {remoteEnabled && <section className="account-settings">
+            <div className="setting-copy"><strong>{locale === "ko" ? "가족 계정" : "家族アカウント"}</strong><span>{authEmail} · {role === "owner" ? (locale === "ko" ? "소유자" : "オーナー") : (locale === "ko" ? "부모" : "保護者")}</span></div>
+            {role === "owner" && onCreateInvite && <div className="family-invite-panel">
+              <div className="setting-copy"><strong>{locale === "ko" ? "두 번째 부모 초대" : "2人目の保護者を招待"}</strong><span>{locale === "ko" ? "아내분의 로그인 이메일을 지정해 10분 초대코드를 만들어요." : "相手のログインメールを指定して、10分間有効な招待コードを発行します。"}</span></div>
+              <form className="family-invite-form" onSubmit={(event) => { event.preventDefault(); void createFamilyInvite(); }}><input type="email" inputMode="email" autoComplete="email" required value={inviteEmail} onChange={(event) => { setInviteEmail(event.target.value); setFamilyInvite(null); setInviteError(""); }} placeholder="partner@example.com" /><button disabled={inviteBusy || !inviteEmail.includes("@")} type="submit">{inviteBusy ? (locale === "ko" ? "만드는 중" : "発行中") : (locale === "ko" ? "코드 만들기" : "コードを発行")}</button></form>
+              {inviteError && <p className="invite-error" role="alert">{inviteError}</p>}
+              {familyInvite && <div className="invite-result"><span>{familyInvite.invitedEmail}</span><strong>{familyInvite.code.slice(0, 4)}-{familyInvite.code.slice(4)}</strong><small>{locale === "ko" ? "10분 이내에 아내분이 로그인한 뒤 입력해주세요. 새 코드를 만들면 이 코드는 무효가 돼요." : "10分以内に相手がログインして入力してください。新しいコードを発行すると、このコードは無効になります。"}</small><button type="button" onClick={() => void copyInviteCode()}>{locale === "ko" ? "코드 복사" : "コードをコピー"}</button></div>}
+            </div>}
+            <div className="sync-detail"><span>{data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span><button onClick={requestSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button></div>
+            <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
+          </section>}
           <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "Phase 2 · 가족 동기화" : "Phase 2 · 家族同期") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.2.0-beta" : "HARUWA 0.1.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}

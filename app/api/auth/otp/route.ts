@@ -1,5 +1,6 @@
-import { createClient } from "@supabase/supabase-js";
 import { isExistingUserError, isOtpRateLimitError, normalizeEmail, parseAllowedEmails } from "@/lib/beta-auth";
+import { hashInviteValue } from "@/lib/family-invite";
+import { createAdminClient, createPublicClient, getServerConfig } from "@/lib/supabase-server";
 
 type ErrorPayload = { ok: false; code: string };
 
@@ -21,20 +22,45 @@ export async function POST(request: Request) {
   const email = normalizeEmail((body as { email?: unknown } | null)?.email);
   if (!email) return json({ ok: false, code: "INVALID_EMAIL" }, 400);
 
-  const allowedEmails = parseAllowedEmails(process.env.HARUWA_BETA_ALLOWED_EMAILS);
-  if (!allowedEmails.has(email)) return json({ ok: false, code: "BETA_NOT_INVITED" }, 403);
+  const config = getServerConfig();
+  if (!config) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !publishableKey || !serviceRoleKey) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
+  const adminClient = createAdminClient(config);
+  const isOwner = parseAllowedEmails(process.env.HARUWA_BETA_ALLOWED_EMAILS).has(email);
+  if (!isOwner) {
+    const invitedEmailHmac = hashInviteValue(config.inviteSecret, "email", email);
+    const { data: invite, error: inviteError } = await adminClient
+      .from("family_invites")
+      .select("id")
+      .eq("invited_email_hmac", invitedEmailHmac)
+      .is("accepted_at", null)
+      .is("revoked_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .limit(1)
+      .maybeSingle();
+    if (inviteError) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
+    if (!invite) return json({ ok: false, code: "BETA_NOT_INVITED" }, 403);
+  }
 
-  const authOptions = { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } };
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, authOptions);
-  const { error: createError } = await adminClient.auth.admin.createUser({ email, email_confirm: true });
+  const onboardingRole = isOwner ? "OWNER" : "INVITED_PARENT";
+  const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    app_metadata: { haruwa_onboarding: onboardingRole },
+  });
   if (createError && !isExistingUserError(createError.code)) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
 
-  const publicClient = createClient(supabaseUrl, publishableKey, authOptions);
+  if (!created.user) {
+    const { data: users, error: listError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    const existingUser = users?.users.find((user) => user.email?.toLowerCase() === email);
+    if (listError || !existingUser) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
+    const { error: updateError } = await adminClient.auth.admin.updateUserById(existingUser.id, {
+      app_metadata: { ...existingUser.app_metadata, haruwa_onboarding: onboardingRole },
+    });
+    if (updateError) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
+  }
+
+  const publicClient = createPublicClient(config);
   const { error: otpError } = await publicClient.auth.signInWithOtp({
     email,
     options: { shouldCreateUser: false },
