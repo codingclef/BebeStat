@@ -1812,12 +1812,15 @@ button.sync-status {
 }
 
 .datetime-input-frame {
-  display: block;
+  display: flex;
   width: 100%;
-  min-height: 3.45rem;
+  height: 3rem;
+  min-height: 3rem;
+  max-height: 3rem;
+  align-items: center;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  border-radius: 1rem;
+  border-radius: 0.9rem;
   background: var(--surface);
 }
 
@@ -1828,15 +1831,29 @@ button.sync-status {
 .datetime-input-frame input {
   display: block;
   width: 100%;
+  height: 100%;
   min-inline-size: 0;
-  min-height: calc(3.45rem - 2px);
-  padding: 0 var(--space-md);
+  min-height: 0;
+  max-height: 100%;
+  padding: 0 var(--space-sm);
   border: 0;
   border-radius: inherit;
   color: var(--ink);
   background: transparent;
   font-size: 1rem;
   font-weight: 500;
+  line-height: 1.2;
+  text-align: start;
+}
+
+.datetime-input-frame input::-webkit-date-and-time-value {
+  min-height: 0;
+  margin: 0;
+  text-align: start;
+}
+
+.datetime-input-frame input::-webkit-datetime-edit {
+  padding: 0;
 }
 
 .edit-form .amount-input-wrap {
