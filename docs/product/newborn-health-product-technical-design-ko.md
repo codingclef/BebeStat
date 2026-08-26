@@ -1874,13 +1874,15 @@ Exit criteria:
 - IndexedDB mutation을 entity별 coalesce하여 push하고 `(updated_at, id)` cursor로 pull하는 foreground sync
 - 앱 시작·online·visible·local write·수동 실행 trigger, 상태·pending·conflict 표시, pending 보호 로그아웃과 scope purge
 - Supabase 환경 변수가 없을 때 기존 local-only 모드 유지
-- Supabase 공개 signup을 끄고 서버 허용목록의 부모 이메일만 최초 Auth user 생성·OTP 발송
+- Supabase 공개 signup을 끄고 서버 허용목록 owner 또는 유효한 이메일 초대가 있는 parent만 최초 Auth user 생성·OTP 발송
+- owner가 이메일을 지정해 발급하는 10분 일회용 초대 code, HMAC 이메일 일치 검증, 원자적 parent membership 수락
 
 원격 연결 완료:
 
 - HARUWA 전용 Tokyo Supabase project 생성, migration과 원격 RLS 적용 검증
 - Vercel `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` 설정
 - Gmail custom SMTP와 한국어/일본어 6자리 OTP 실메일 검증
+- Vercel Production에 server-only invite HMAC secret 설정, `family_invites` RLS와 수락 RPC 원격 적용 검증
 
 Phase 2 후속 항목:
 
