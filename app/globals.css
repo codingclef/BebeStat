@@ -1423,6 +1423,112 @@ textarea:focus-visible {
   font-size: 1rem;
 }
 
+.breast-segment-editor {
+  display: grid;
+  gap: var(--space-sm);
+  padding-block: var(--space-sm);
+  border-block: 1px solid var(--line);
+}
+
+.segment-editor-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.segment-editor-heading > div {
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.segment-editor-heading strong {
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+
+.segment-editor-heading span {
+  max-width: 30ch;
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.segment-editor-heading button,
+.segment-edit-index button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  color: var(--sage-deep);
+  background: transparent;
+  font-size: 0.68rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.segment-edit-list {
+  display: grid;
+}
+
+.segment-edit-row {
+  display: grid;
+  gap: var(--space-xs);
+  padding-block: var(--space-sm);
+  border-bottom: 1px solid var(--line);
+}
+
+.segment-edit-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.segment-edit-index {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.segment-edit-index strong {
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+}
+
+.segment-edit-index button {
+  color: var(--danger);
+}
+
+.segment-edit-controls {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: var(--space-xs);
+}
+
+.segment-edit-controls label {
+  min-width: 0;
+}
+
+.segment-edit-controls input,
+.segment-edit-controls select {
+  min-width: 0;
+  min-height: 3.15rem;
+  padding-inline: var(--space-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.form-guidance {
+  margin: 0;
+  padding: var(--space-sm);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  color: var(--ink-secondary);
+  background: var(--surface-soft);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
 .check-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

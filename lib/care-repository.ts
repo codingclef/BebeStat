@@ -299,7 +299,39 @@ export class CareRepository {
       const feedingDetail = event.eventType === "FEEDING" ? await this.db.feedingDetails.get(event.id) : null;
       const occurredDelta = new Date(input.occurredAt).getTime() - new Date(event.occurredAt).getTime();
       let shiftedEndedAt = event.endedAt;
-      if (feedingDetail?.method === "BREAST" && occurredDelta !== 0) {
+      let rebuiltBreastSegments: FeedingSegment[] | undefined;
+      if (feedingDetail?.method === "BREAST" && input.breast) {
+        if (activeTimer) throw new Error("Finish the active timer before editing feeding segments");
+        const requestedSegments = input.breast.segments
+          .map((segment) => ({ ...segment, durationSeconds: Math.round(segment.durationSeconds) }))
+          .filter((segment) => Number.isFinite(segment.durationSeconds) && segment.durationSeconds > 0);
+        if (requestedSegments.length === 0) throw new Error("A breast feeding record needs at least one timed segment");
+        const existingSegments = await this.db.feedingSegments.where("eventId").equals(event.id).sortBy("sequence");
+        const preservedGaps = existingSegments.map((segment, index) => {
+          if (index === 0) return 0;
+          const previousEnd = existingSegments[index - 1].endedAt;
+          return previousEnd ? Math.max(0, new Date(segment.startedAt).getTime() - new Date(previousEnd).getTime()) : 0;
+        });
+        let cursor = new Date(input.occurredAt).getTime();
+        rebuiltBreastSegments = requestedSegments.map((segment, index) => {
+          cursor += preservedGaps[index] ?? 0;
+          const startedAt = new Date(cursor).toISOString();
+          cursor += segment.durationSeconds * 1000;
+          return {
+            id: existingSegments[index]?.id ?? createUuidV7(),
+            eventId: event.id,
+            side: segment.side,
+            startedAt,
+            endedAt: new Date(cursor).toISOString(),
+            sequence: index + 1,
+          };
+        });
+        const retainedIds = new Set(rebuiltBreastSegments.map((segment) => segment.id));
+        const removedIds = existingSegments.filter((segment) => !retainedIds.has(segment.id)).map((segment) => segment.id);
+        if (removedIds.length > 0) await this.db.feedingSegments.bulkDelete(removedIds);
+        await this.db.feedingSegments.bulkPut(rebuiltBreastSegments);
+        shiftedEndedAt = new Date(cursor).toISOString();
+      } else if (feedingDetail?.method === "BREAST" && occurredDelta !== 0) {
         const segments = await this.db.feedingSegments.where("eventId").equals(event.id).toArray();
         await this.db.feedingSegments.bulkPut(segments.map((segment) => ({
           ...segment,
@@ -335,7 +367,7 @@ export class CareRepository {
           stoolConsistency: input.diaper.hasStool ? input.diaper.stoolConsistency ?? null : null,
         });
       }
-      await this.db.localMutations.add(mutation(event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, bottle: input.bottle, diaper: input.diaper }, event.version));
+      await this.db.localMutations.add(mutation(event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper }, event.version));
     });
   }
 

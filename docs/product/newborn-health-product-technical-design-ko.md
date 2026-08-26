@@ -526,6 +526,9 @@ More
 - 저전력 모드·배터리·브라우저 정책으로 거부 또는 자동 해제될 수 있으므로 실패를 기록 실패로 취급하지 않음
 - wake lock이 없어 화면이 꺼져도 timestamp segment로 elapsed를 계산하므로 타이머 데이터는 계속 정확해야 함
 - active 수유 시간이 30분에 도달하면 `30분째 수유 중이에요. 계속할까요?`를 session당 1회 표시. 자동 종료하지 않으며 pause 시간은 30분 계산에서 제외
+- 종료된 모유 기록은 타임라인의 편집 화면에서 발생 시각과 각 구간의 side·분·초를 직접 수정하고, 구간을 추가하거나 삭제할 수 있음
+- 타이머를 늦게 시작한 경우 발생 시각과 구간 시간을 함께 고친다. 기존 pause 간격은 구간 순서에 맞춰 유지하고 좌우·전체 합계는 수정된 segment에서 다시 계산
+- 진행 중인 타이머의 구간 시간은 수정하지 못하며, 먼저 종료한 뒤 편집
 
 타이머 상태는 `segments[{side, startedAt, endedAt}]`, `pausedAt`, `status`로 저장한다. 화면 tick은 표시용일 뿐 실제 elapsed 계산의 원본이 아니다.
 
@@ -1824,7 +1827,7 @@ Exit criteria:
 - Dexie schema v1: babies, care events, feeding details/segments, diaper details, app state, 향후 sync용 local mutations
 - 첫 아이 등록과 여러 아이 추가·전환, 아이별 기록 query 분리
 - 분유 `0ml`/`양 모름` 구분, 기저귀 소변·대변 결합, 소변·대변 양 분리와 대변 색상·상태 수정
-- timestamp segment 기반 모유 timer, 좌우 전환·pause·resume·finish와 reload 후 active timer 복구
+- timestamp segment 기반 모유 timer, 좌우 전환·pause·resume·finish, reload 후 active timer 복구, 종료 기록의 side·분·초·구간 수동 보정
 - Screen Wake Lock progressive enhancement와 실패 시에도 timestamp 원본 유지
 - timeline 수정, 다른 아이로 이동 재확인, soft delete와 snackbar restore
 - 실제 local event 기반 최근 24시간 수유·소변·대변 집계
@@ -2039,6 +2042,7 @@ Exit criteria:
 40. **공개 서비스 면책**: 일반 정보·비의료 목적을 화면과 약관에 명확히 하되 포괄적 무책임 조항에 의존하지 않음. 실제 기능·광고 문구를 기준으로 일본 소비자계약법과 프로그램 의료기기 해당성을 전문가가 공개 전에 검토
 41. **모유 타이머 시작 side**: 홈의 `모유 시작`은 좌/우 선택 sheet를 열고, 부모가 선택한 side로만 타이머를 시작. 임의의 왼쪽 기본 시작 금지
 42. **분유 빠른 기록 경계**: 홈의 `분유 기록`은 섭취량 입력 sheet를 열며 `consumed_ml` 또는 `양 모름`의 명시적 선택 전에는 event를 생성하지 않음. 예시값·최근값의 무확인 자동 저장 금지
+43. **모유 타이머 사후 보정**: 종료된 기록은 발생 시각과 각 timestamp segment의 side·분·초를 수정하고 구간을 추가·삭제 가능. 합계 field는 따로 저장하지 않고 segment에서 다시 계산하며, 기존 pause 간격은 순서 기준으로 유지. 진행 중 timer는 종료 후 편집
 
 ### 로그인 방식 — 확정 결정과 근거
 

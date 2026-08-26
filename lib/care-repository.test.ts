@@ -92,4 +92,35 @@ describe("CareRepository", () => {
     expect(snapshot.events[0].endedAt).toBe("2026-08-25T01:05:00.000Z");
     expect(snapshot.feedingSegments[0]).toMatchObject({ startedAt: "2026-08-25T01:00:00.000Z", endedAt: "2026-08-25T01:05:00.000Z" });
   });
+
+  it("rebuilds editable breast feeding segments from manual durations", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "RIGHT", "2026-08-25T00:05:00.000Z");
+    await repository.switchBreastSide(eventId, "LEFT", "2026-08-25T00:10:00.000Z");
+    await repository.pauseBreastFeeding(eventId, "2026-08-25T00:12:00.000Z");
+    await repository.resumeBreastFeeding(eventId, "2026-08-25T00:14:00.000Z");
+    await repository.finishBreastFeeding(eventId, "2026-08-25T00:16:00.000Z");
+
+    await repository.updateEvent({
+      eventId,
+      babyId: baby.id,
+      occurredAt: "2026-08-25T00:00:00.000Z",
+      note: "타이머를 늦게 시작함",
+      breast: {
+        segments: [
+          { side: "RIGHT", durationSeconds: 510 },
+          { side: "LEFT", durationSeconds: 120 },
+          { side: "LEFT", durationSeconds: 60 },
+        ],
+      },
+    });
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events[0]).toMatchObject({ occurredAt: "2026-08-25T00:00:00.000Z", endedAt: "2026-08-25T00:13:30.000Z" });
+    expect(snapshot.feedingSegments.map((segment) => [segment.side, segment.startedAt, segment.endedAt])).toEqual([
+      ["RIGHT", "2026-08-25T00:00:00.000Z", "2026-08-25T00:08:30.000Z"],
+      ["LEFT", "2026-08-25T00:08:30.000Z", "2026-08-25T00:10:30.000Z"],
+      ["LEFT", "2026-08-25T00:12:30.000Z", "2026-08-25T00:13:30.000Z"],
+    ]);
+  });
 });

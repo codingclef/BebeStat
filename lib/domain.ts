@@ -132,6 +132,9 @@ export type UpdateEventInput = {
   babyId: string;
   occurredAt: string;
   note: string | null;
+  breast?: {
+    segments: Array<{ side: FeedingSide; durationSeconds: number }>;
+  };
   bottle?: Omit<RecordBottleInput, "babyId" | "occurredAt">;
   diaper?: Omit<RecordDiaperInput, "babyId" | "occurredAt">;
 };
