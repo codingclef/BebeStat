@@ -18,11 +18,15 @@ HARUWA는 네트워크가 불안정한 새벽에도 기록 tap이 즉시 완료�
 6. 앱 시작, session 복구, online 복귀, visible 복귀, 로컬 write 직후, 사용자의 `지금 동기화`에서 push 후 incremental pull한다. v0.1에는 polling과 Realtime을 넣지 않는다.
 7. 로그아웃 전에 pending mutation이 없어야 하며, 로그아웃 시 현재 가족 scope의 로컬 건강정보를 제거한다.
 8. Supabase 환경 변수가 없는 빌드는 기존 local-only 모드로 동작한다. 브라우저에는 URL과 publishable key만 제공한다. `service_role`은 서버 Route Handler에서 허용된 beta user의 최초 Auth 계정 생성에만 사용하고 client component, browser bundle, 응답·로그에는 절대 포함하지 않는다.
+9. version conflict는 재시도 대기열에서 즉시 제거하고 `localConflicts.localPayload`에 격리한다. 같은 entity의 미해결 conflict가 있으면 이후 변경도 원격 RPC를 호출하지 않고 해당 conflict에 병합한다. 일시적인 네트워크·서버 오류만 대기열에 남기며 실패 후 30초 동안 자동 동기화를 차단한다.
+10. 동일 브라우저의 탭과 설치형 PWA가 동시에 동기화하지 않도록 family scope별 Web Lock을 사용한다. IndexedDB mutation의 성공 삭제와 실패 갱신은 현재 row가 여전히 존재하는지 transaction 안에서 확인하여, 다른 context가 삭제한 mutation을 오래된 snapshot으로 되살리지 않는다.
+11. RPC의 version mismatch는 PostgreSQL serialization failure인 `40001`을 사용하지 않고 application exception `P0001 / SYNC_CONFLICT`로 반환한다. 새 client는 이를 conflict로 격리하고, 구 client는 일반 실패로 중단되어 한 번의 sync에서 conflict 호출을 계속 진행하지 않는다.
 
 ## 결과
 
 - 기록 성공 여부는 계속 로컬 transaction으로 결정되며 네트워크 실패는 `동기화 대기`가 된다.
 - 서로 무관한 가족은 RLS로 분리되고, 같은 event의 동시 수정은 local conflict로 보존된다.
+- 영구 conflict는 자동 재전송되지 않으며 동일 브라우저의 중복 실행과 stale mutation 부활이 차단된다.
 - IndexedDB schema v2는 sync state와 conflict를 추가하며 기존 아기 row의 version을 forward migration으로 채운다.
 - 원격 Supabase project, custom SMTP, migration 배포가 완료되기 전에는 배포 앱이 local-only 모드를 유지한다.
 - 가족 beta 허용목록은 Auth 계정 생성 경계일 뿐 family membership 초대를 대체하지 않는다. 두 번째 부모를 같은 가족에 연결하는 기능은 `family_invites` 흐름으로 구현한다.

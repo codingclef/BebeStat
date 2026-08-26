@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, LocalMutation } from "./domain";
+import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, LocalMutation } from "./domain";
 import { createUuidV7, nowIso } from "./domain";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
 import { getSupabaseClient } from "./supabase-client";
@@ -74,45 +74,76 @@ async function currentCarePayload(db: HaruwaDatabase, event: CareEvent) {
   return { event, feeding: feeding ?? null, segments, diaper: diaper ?? null, deviceId: state?.deviceId };
 }
 
-async function registerConflict(db: HaruwaDatabase, scopeId: string, mutation: LocalMutation, remotePayload: unknown) {
-  const duplicate = await db.localConflicts.where("scopeId").equals(scopeId)
-    .filter((item) => item.entityId === mutation.entityId && !item.resolvedAt).first();
-  if (duplicate) return;
-  await db.localConflicts.add({
-    id: createUuidV7(),
-    scopeId,
-    entityId: mutation.entityId,
-    entityType: mutation.entityType,
-    localPayload: mutation.payload,
-    remotePayload,
-    createdAt: nowIso(),
-    resolvedAt: null,
+async function currentMutationPayload(db: HaruwaDatabase, mutation: LocalMutation) {
+  if (mutation.entityType === "BABY") return (await db.babies.get(mutation.entityId)) ?? null;
+  const event = await db.careEvents.get(mutation.entityId);
+  return event ? currentCarePayload(db, event) : null;
+}
+
+async function quarantineConflict(db: HaruwaDatabase, scopeId: string, group: LocalMutation[], localPayload: unknown) {
+  return db.transaction("rw", [db.localMutations, db.localConflicts], async () => {
+    const mutationIds = group.map((item) => item.id);
+    const stillPending = (await db.localMutations.bulkGet(mutationIds)).filter((item): item is LocalMutation => Boolean(item));
+    if (stillPending.length === 0) return false;
+
+    const existing = await db.localConflicts.where("entityId").equals(group[0].entityId)
+      .filter((item) => item.scopeId === scopeId && !item.resolvedAt).first();
+    const conflict: LocalConflict = existing
+      ? { ...existing, localPayload }
+      : {
+          id: createUuidV7(),
+          scopeId,
+          entityId: group[0].entityId,
+          entityType: group[0].entityType,
+          localPayload,
+          remotePayload: null,
+          createdAt: nowIso(),
+          resolvedAt: null,
+        };
+    await db.localConflicts.put(conflict);
+    await db.localMutations.bulkDelete(stillPending.map((item) => item.id));
+    return true;
   });
 }
 
-async function fetchRemoteEntity(client: SupabaseClient, mutation: LocalMutation) {
-  const table = mutation.entityType === "BABY" ? "babies" : "care_events";
-  const { data } = await client.from(table).select("*").eq("id", mutation.entityId).maybeSingle();
-  return data;
+async function markMutationFailure(db: HaruwaDatabase, group: LocalMutation[], message: string) {
+  await db.transaction("rw", db.localMutations, async () => {
+    const current = (await db.localMutations.bulkGet(group.map((item) => item.id)))
+      .filter((item): item is LocalMutation => Boolean(item));
+    if (current.length === 0) return;
+    await db.localMutations.bulkPut(current.map((item) => ({ ...item, attempts: item.attempts + 1, lastError: message })));
+  });
 }
 
-async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {
+function isVersionConflict(error: { code?: string; message?: string }) {
+  return error.code === "40001" || error.code === "55000"
+    || error.message?.includes("VERSION_CONFLICT") || error.message?.includes("SYNC_CONFLICT");
+}
+
+export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {
   const mutations = await db.localMutations.where("scopeId").equals(scopeId).sortBy("createdAt");
   const groups = new Map<string, LocalMutation[]>();
   for (const item of mutations) groups.set(`${item.entityType}:${item.entityId}`, [...(groups.get(`${item.entityType}:${item.entityId}`) ?? []), item]);
 
   for (const group of groups.values()) {
     const first = group[0];
+    const localPayload = await currentMutationPayload(db, first);
+    if (!localPayload) {
+      await db.localMutations.bulkDelete(group.map((item) => item.id));
+      continue;
+    }
+    const existingConflict = await db.localConflicts.where("entityId").equals(first.entityId)
+      .filter((item) => item.scopeId === scopeId && !item.resolvedAt).first();
+    if (existingConflict) {
+      await quarantineConflict(db, scopeId, group, localPayload);
+      continue;
+    }
     try {
       if (first.entityType === "BABY") {
-        const baby = await db.babies.get(first.entityId);
-        if (!baby) continue;
-        const { error } = await client.rpc("sync_baby", { p_baby: baby, p_expected_version: first.baseVersion });
+        const { error } = await client.rpc("sync_baby", { p_baby: localPayload, p_expected_version: first.baseVersion });
         if (error) throw error;
       } else {
-        const event = await db.careEvents.get(first.entityId);
-        if (!event) continue;
-        const payload = await currentCarePayload(db, event);
+        const payload = localPayload as Awaited<ReturnType<typeof currentCarePayload>>;
         if (!payload.deviceId) throw new Error("동기화할 기기 ID가 없어요");
         const { error } = await client.rpc("sync_care_event", { p_payload: payload, p_expected_version: first.baseVersion });
         if (error) throw error;
@@ -121,11 +152,11 @@ async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId
     } catch (cause) {
       const error = cause as { code?: string; message?: string };
       const message = error.message ?? "원격 저장에 실패했어요";
-      await db.localMutations.bulkPut(group.map((item) => ({ ...item, attempts: item.attempts + 1, lastError: message })));
-      if (error.code === "40001" || message.includes("VERSION_CONFLICT")) {
-        await registerConflict(db, scopeId, first, await fetchRemoteEntity(client, first));
+      if (isVersionConflict(error)) {
+        await quarantineConflict(db, scopeId, group, localPayload);
         continue;
       }
+      await markMutationFailure(db, group, message);
       throw cause;
     }
   }
@@ -222,10 +253,23 @@ export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClien
 
 export function useRemoteSync(scopeId: string | null) {
   const running = useRef<Promise<void> | null>(null);
+  const retryAfter = useRef(0);
   const syncNow = useCallback(() => {
     const client = getSupabaseClient();
     if (!scopeId || !client) return Promise.resolve();
-    running.current ??= synchronizeScope(getHaruwaDatabase(), client, scopeId).finally(() => { running.current = null; });
+    if (running.current) return running.current;
+    if (Date.now() < retryAfter.current) return Promise.resolve();
+    const synchronize = () => synchronizeScope(getHaruwaDatabase(), client, scopeId);
+    const lockedSync = typeof navigator !== "undefined" && navigator.locks
+      ? navigator.locks.request(`haruwa-sync:${scopeId}`, { mode: "exclusive" }, synchronize)
+      : synchronize();
+    running.current = lockedSync
+      .then(() => { retryAfter.current = 0; })
+      .catch((cause) => {
+        retryAfter.current = Date.now() + 30_000;
+        throw cause;
+      })
+      .finally(() => { running.current = null; });
     return running.current;
   }, [scopeId]);
 
