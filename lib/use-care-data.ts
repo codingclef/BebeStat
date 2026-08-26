@@ -4,6 +4,7 @@ import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CareRepository } from "./care-repository";
 import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, UpdateEventInput } from "./domain";
+import { LOCAL_SCOPE_ID } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
 
 const emptySnapshot: CareSnapshot = {
@@ -14,16 +15,19 @@ const emptySnapshot: CareSnapshot = {
   feedingDetails: [],
   feedingSegments: [],
   diaperDetails: [],
+  syncState: null,
+  pendingCount: 0,
+  conflictCount: 0,
 };
 
-export function useCareData() {
+export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void) {
   const repositoryRef = useRef<CareRepository | null>(null);
   const [snapshot, setSnapshot] = useState<CareSnapshot>(emptySnapshot);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const repository = new CareRepository(getHaruwaDatabase());
+    const repository = new CareRepository(getHaruwaDatabase(), scopeId);
     repositoryRef.current = repository;
     let cancelled = false;
     let subscription: { unsubscribe: () => void } | null = null;
@@ -51,20 +55,22 @@ export function useCareData() {
       subscription?.unsubscribe();
       repositoryRef.current = null;
     };
-  }, []);
+  }, [scopeId]);
 
   const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>) => {
     const repository = repositoryRef.current;
     if (!repository) throw new Error("로컬 저장소를 준비하고 있어요");
     try {
       setError(null);
-      return await action(repository);
+      const result = await action(repository);
+      afterWrite?.();
+      return result;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "기록을 저장하지 못했어요";
       setError(message);
       throw cause;
     }
-  }, []);
+  }, [afterWrite]);
 
   return {
     snapshot,

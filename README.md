@@ -2,7 +2,7 @@
 
 HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 함께 쓰는 신생아 건강 기록 PWA입니다.
 
-현재 저장소는 **Phase 1 로컬 기록 코어**를 구현한 가족용 beta 전 단계입니다.
+현재 저장소는 **Phase 1 로컬 기록 코어**와 **Phase 2 인증·가족 동기화 기반**을 구현한 가족용 beta 전 단계입니다.
 
 - Live prototype: https://haruwa.vercel.app
 
@@ -17,11 +17,16 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - 타임라인 수정·soft delete·실행 취소 복구
 - 실제 기록 기반 최근 24시간 수유·소변·대변 집계
 - 한국어/일본어와 밝은/어두운 화면
+- Supabase 이메일 6자리 OTP와 지속 session
+- 가족별 RLS schema, 원자적 version 비교 sync RPC, pgTAP 격리 test
+- IndexedDB mutation queue의 앱 시작·온라인 복귀·화면 복귀·수동 push/pull
+- 동기화 상태·대기 건수·충돌 보존, pending 기록 보호 로그아웃
 
 ## 실행
 
 ```bash
 npm install
+npm run supabase:start
 npm run dev
 ```
 
@@ -32,11 +37,15 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run db:test
 ```
+
+Supabase client 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 publishable key만 노출하며 `service_role` key는 사용하지 않습니다.
 
 ## 상태
 
-- 데이터는 현재 브라우저의 IndexedDB에 저장되며 새로고침과 앱 재실행 뒤에도 유지됩니다.
-- 브라우저 데이터 삭제·기기 분실에는 아직 복구할 수 없습니다.
-- Supabase, 인증, 부모 간 원격 동기화, 암호화 백업은 Phase 2에서 추가합니다.
+- 기록은 먼저 IndexedDB에 저장되고, Supabase가 설정된 환경에서는 로그인한 가족 DB로 push/pull 됩니다.
+- Supabase 환경 변수가 없는 개발·배포 환경은 기존 local-only 모드로 안전하게 동작합니다.
+- 원격 프로젝트에 migration을 적용하기 전에는 인증·원격 복구가 활성화되지 않습니다.
+- 암호화 backup, 초대·소유권 이전, 공개 서비스 운영 기능은 이후 Phase 2 작업입니다.
 - 주요 대상 기기는 iPhone 17과 Galaxy Z Flip7입니다.

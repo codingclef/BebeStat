@@ -17,6 +17,7 @@ import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
 import { HaruwaDatabase } from "./local-db";
 
 function mutation(
+  scopeId: string,
   entityId: string,
   operation: LocalMutation["operation"],
   entityType: LocalMutation["entityType"],
@@ -25,7 +26,7 @@ function mutation(
 ): LocalMutation {
   return {
     id: createUuidV7(),
-    scopeId: LOCAL_SCOPE_ID,
+    scopeId,
     entityId,
     operation,
     entityType,
@@ -43,18 +44,58 @@ async function nextSequence(table: EntityTable<FeedingSegment, "id">, eventId: s
 }
 
 export class CareRepository {
-  constructor(private readonly db: HaruwaDatabase) {}
+  constructor(private readonly db: HaruwaDatabase, private readonly scopeId = LOCAL_SCOPE_ID) {}
+
+  static async adoptLocalScope(db: HaruwaDatabase, targetScopeId: string) {
+    if (targetScopeId === LOCAL_SCOPE_ID) return;
+    await db.transaction("rw", [db.babies, db.careEvents, db.appState, db.localMutations], async () => {
+      const targetState = await db.appState.get(targetScopeId);
+      if (targetState) return;
+      const sourceState = await db.appState.get(LOCAL_SCOPE_ID);
+      if (!sourceState) return;
+      const [babies, events, mutations] = await Promise.all([
+        db.babies.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+        db.careEvents.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+        db.localMutations.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+      ]);
+      await db.babies.bulkPut(babies.map((baby) => ({ ...baby, scopeId: targetScopeId })));
+      await db.careEvents.bulkPut(events.map((event) => ({ ...event, scopeId: targetScopeId })));
+      await db.localMutations.bulkPut(mutations.map((item) => ({ ...item, scopeId: targetScopeId })));
+      await db.appState.put({ ...sourceState, scopeId: targetScopeId });
+      await db.appState.delete(LOCAL_SCOPE_ID);
+    });
+  }
+
+  static async purgeScope(db: HaruwaDatabase, scopeId: string) {
+    const pending = await db.localMutations.where("scopeId").equals(scopeId).count();
+    if (pending > 0) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
+    const events = await db.careEvents.where("scopeId").equals(scopeId).toArray();
+    const eventIds = events.map((event) => event.id);
+    await db.transaction("rw", [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.appState, db.localMutations, db.syncStates, db.localConflicts], async () => {
+      if (eventIds.length > 0) {
+        await db.feedingDetails.where("eventId").anyOf(eventIds).delete();
+        await db.feedingSegments.where("eventId").anyOf(eventIds).delete();
+        await db.diaperDetails.where("eventId").anyOf(eventIds).delete();
+      }
+      await db.careEvents.where("scopeId").equals(scopeId).delete();
+      await db.babies.where("scopeId").equals(scopeId).delete();
+      await db.localMutations.where("scopeId").equals(scopeId).delete();
+      await db.localConflicts.where("scopeId").equals(scopeId).delete();
+      await db.syncStates.delete(scopeId);
+      await db.appState.delete(scopeId);
+    });
+  }
 
   async initialize() {
     await this.appState();
   }
 
   private async appState(): Promise<LocalAppState> {
-    const existing = await this.db.appState.get(LOCAL_SCOPE_ID);
+    const existing = await this.db.appState.get(this.scopeId);
     if (existing) return existing;
     const timestamp = nowIso();
     const state: LocalAppState = {
-      scopeId: LOCAL_SCOPE_ID,
+      scopeId: this.scopeId,
       activeBabyId: null,
       activeTimers: [],
       deviceId: createUuidV7(),
@@ -65,10 +106,13 @@ export class CareRepository {
   }
 
   async snapshot(): Promise<CareSnapshot> {
-    const [babies, storedState, events] = await Promise.all([
-      this.db.babies.where("scopeId").equals(LOCAL_SCOPE_ID).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
-      this.db.appState.get(LOCAL_SCOPE_ID),
-      this.db.careEvents.where("scopeId").equals(LOCAL_SCOPE_ID).filter((event) => !event.deletedAt).toArray(),
+    const [babies, storedState, events, syncState, pendingCount, conflictCount] = await Promise.all([
+      this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
+      this.db.appState.get(this.scopeId),
+      this.db.careEvents.where("scopeId").equals(this.scopeId).filter((event) => !event.deletedAt).toArray(),
+      this.db.syncStates.get(this.scopeId),
+      this.db.localMutations.where("scopeId").equals(this.scopeId).count(),
+      this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
     ]);
     if (!storedState) throw new Error("Local app state is not initialized");
     const state = storedState;
@@ -93,6 +137,9 @@ export class CareRepository {
       feedingDetails,
       feedingSegments,
       diaperDetails,
+      syncState: syncState ?? null,
+      pendingCount,
+      conflictCount,
     };
   }
 
@@ -100,11 +147,12 @@ export class CareRepository {
     const timestamp = nowIso();
     const baby: Baby = {
       id: createUuidV7(),
-      scopeId: LOCAL_SCOPE_ID,
+      scopeId: this.scopeId,
       displayName: input.displayName.trim() || "아기 1",
       birthDate: input.birthDate,
       birthTime: input.birthTime || null,
       birthTimezone: "Asia/Tokyo",
+      version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
       archivedAt: null,
@@ -113,14 +161,14 @@ export class CareRepository {
       const state = await this.appState();
       await this.db.babies.add(baby);
       await this.db.appState.put({ ...state, activeBabyId: baby.id, updatedAt: timestamp });
-      await this.db.localMutations.add(mutation(baby.id, "CREATE", "BABY", baby, null));
+      await this.db.localMutations.add(mutation(this.scopeId, baby.id, "CREATE", "BABY", baby, null));
     });
     return baby;
   }
 
   async setActiveBaby(babyId: string) {
     const baby = await this.db.babies.get(babyId);
-    if (!baby || baby.scopeId !== LOCAL_SCOPE_ID || baby.archivedAt) throw new Error("Baby not found");
+    if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Baby not found");
     const state = await this.appState();
     await this.db.appState.put({ ...state, activeBabyId: babyId, updatedAt: nowIso() });
   }
@@ -130,7 +178,7 @@ export class CareRepository {
     const timestamp = nowIso();
     const event: CareEvent = {
       id: createUuidV7(),
-      scopeId: LOCAL_SCOPE_ID,
+      scopeId: this.scopeId,
       babyId: input.babyId,
       eventType: "FEEDING",
       occurredAt: input.occurredAt,
@@ -152,7 +200,7 @@ export class CareRepository {
     await this.db.transaction("rw", this.db.careEvents, this.db.feedingDetails, this.db.localMutations, async () => {
       await this.db.careEvents.add(event);
       await this.db.feedingDetails.add(detail);
-      await this.db.localMutations.add(mutation(event.id, "CREATE", "CARE_EVENT", { event, detail }, null));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event, detail }, null));
     });
     return event.id;
   }
@@ -162,7 +210,7 @@ export class CareRepository {
     const timestamp = nowIso();
     const event: CareEvent = {
       id: createUuidV7(),
-      scopeId: LOCAL_SCOPE_ID,
+      scopeId: this.scopeId,
       babyId: input.babyId,
       eventType: "DIAPER",
       occurredAt: input.occurredAt,
@@ -185,7 +233,7 @@ export class CareRepository {
     await this.db.transaction("rw", this.db.careEvents, this.db.diaperDetails, this.db.localMutations, async () => {
       await this.db.careEvents.add(event);
       await this.db.diaperDetails.add(detail);
-      await this.db.localMutations.add(mutation(event.id, "CREATE", "CARE_EVENT", { event, detail }, null));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event, detail }, null));
     });
     return event.id;
   }
@@ -199,7 +247,7 @@ export class CareRepository {
       const updatedDetail = { ...detail, hasUrine: detail.hasUrine || kind === "urine", hasStool: detail.hasStool || kind === "stool" };
       await this.db.careEvents.put(updatedEvent);
       await this.db.diaperDetails.put(updatedDetail);
-      await this.db.localMutations.add(mutation(event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, detail: updatedDetail }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, detail: updatedDetail }, event.version));
     });
   }
 
@@ -208,7 +256,7 @@ export class CareRepository {
     if (state.activeTimers.some((timer) => timer.babyId === babyId)) throw new Error("A timer is already active for this baby");
     const timestamp = nowIso();
     const event: CareEvent = {
-      id: createUuidV7(), scopeId: LOCAL_SCOPE_ID, babyId, eventType: "FEEDING", occurredAt: startedAt,
+      id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: "FEEDING", occurredAt: startedAt,
       endedAt: null, note: null, version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
     const detail = { eventId: event.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false };
@@ -219,7 +267,7 @@ export class CareRepository {
       await this.db.feedingDetails.add(detail);
       await this.db.feedingSegments.add(segment);
       await this.db.appState.put({ ...state, activeBabyId: babyId, activeTimers: [...state.activeTimers, timer], updatedAt: timestamp });
-      await this.db.localMutations.add(mutation(event.id, "CREATE", "CARE_EVENT", { event, detail, segments: [segment] }, null));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event, detail, segments: [segment] }, null));
     });
     return event.id;
   }
@@ -240,7 +288,7 @@ export class CareRepository {
       const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
       await this.db.careEvents.put(updatedEvent);
       await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? updatedTimer : item), updatedAt: at });
-      await this.db.localMutations.add(mutation(eventId, "UPDATE", "CARE_EVENT", { activeSide: side }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { activeSide: side }, event.version));
     });
   }
 
@@ -255,7 +303,7 @@ export class CareRepository {
       const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
       await this.db.careEvents.put(updatedEvent);
       await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: true } : item), updatedAt: at });
-      await this.db.localMutations.add(mutation(eventId, "UPDATE", "CARE_EVENT", { paused: true }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: true }, event.version));
     });
   }
 
@@ -268,7 +316,7 @@ export class CareRepository {
       const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
       await this.db.careEvents.put(updatedEvent);
       await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: false } : item), updatedAt: at });
-      await this.db.localMutations.add(mutation(eventId, "UPDATE", "CARE_EVENT", { paused: false }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: false }, event.version));
     });
   }
 
@@ -282,7 +330,7 @@ export class CareRepository {
       const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: endedAt };
       await this.db.careEvents.put(updatedEvent);
       await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((item) => item.eventId !== eventId), updatedAt: endedAt });
-      await this.db.localMutations.add(mutation(eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
     });
   }
 
@@ -367,7 +415,7 @@ export class CareRepository {
           stoolConsistency: input.diaper.hasStool ? input.diaper.stoolConsistency ?? null : null,
         });
       }
-      await this.db.localMutations.add(mutation(event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper }, event.version));
     });
   }
 
@@ -389,7 +437,7 @@ export class CareRepository {
       if (operation === "DELETE") {
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((timer) => timer.eventId !== eventId), updatedAt: timestamp });
       }
-      await this.db.localMutations.add(mutation(event.id, operation, "CARE_EVENT", { deletedAt: updatedEvent.deletedAt }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, operation, "CARE_EVENT", { deletedAt: updatedEvent.deletedAt }, event.version));
     });
   }
 }

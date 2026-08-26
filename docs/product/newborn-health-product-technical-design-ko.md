@@ -1861,6 +1861,27 @@ Exit criteria:
 - export한 JSON을 빈 test family에 복원했을 때 event 수와 checksum 일치
 - 새 배포 후 pending data 손실 없이 SW update
 
+#### Phase 2 구현 상태 — 2026-08-26
+
+코드·migration 완료:
+
+- 이메일 6자리 OTP 입력 화면, Supabase 지속 session, 최초 owner 가족 생성
+- 로그인 전 `local-family` 기록을 실제 family UUID scope로 한 번만 이전하는 IndexedDB v2 forward migration 경계
+- profiles, families, family_members, babies, care events, feeding/diaper detail·segment schema와 constraint·index
+- public health table 전체 RLS, anon 권한 회수, 가족 membership과 version을 확인하는 원자적 sync RPC
+- pgTAP의 unrelated family read/write 차단 test
+- IndexedDB mutation을 entity별 coalesce하여 push하고 `(updated_at, id)` cursor로 pull하는 foreground sync
+- 앱 시작·online·visible·local write·수동 실행 trigger, 상태·pending·conflict 표시, pending 보호 로그아웃과 scope purge
+- Supabase 환경 변수가 없을 때 기존 local-only 모드 유지
+
+원격 연결 전 남은 항목:
+
+- Supabase 계정의 활성 무료 project 2개 한도 해결 후 HARUWA 전용 Tokyo project 생성
+- migration push와 원격 pgTAP/RLS integration test
+- Vercel `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` 설정
+- custom SMTP와 한국어/일본어 OTP 실메일 검증
+- 부모 초대·owner 이전, conflict 선택 UI, 암호화 backup/restore, service worker update 보호
+
 ### Phase 3 — 가족 dogfood v0.1 (최소 7일)
 
 - 실제 부모 2명이 매일 사용

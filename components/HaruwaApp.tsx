@@ -1,8 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Baby, CareEvent, DiaperAmount, DiaperDetail, FeedingDetail, FeedingSegment, Locale, StoolColor, StoolConsistency } from "@/lib/domain";
+import { LOCAL_SCOPE_ID } from "@/lib/domain";
+import { useRemoteSync } from "@/lib/remote-sync";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, segmentSeconds, sideTotals, toDateTimeLocal } from "@/lib/time";
@@ -108,8 +110,10 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   return { kind: "breast" as const, title: locale === "ko" ? "모유" : "母乳", detail };
 }
 
-export function HaruwaApp() {
-  const data = useCareData();
+export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = null, onSignOut }: { scopeId?: string; authEmail?: string; role?: "owner" | "parent" | null; onSignOut?: () => Promise<void> }) {
+  const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
+  const requestSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
+  const data = useCareData(scopeId, requestSync);
   const [locale, setLocale] = useState<Locale>("ko");
   const [theme, setTheme] = useState<Theme>("light");
   const [view, setView] = useState<View>("home");
@@ -125,6 +129,7 @@ export function HaruwaApp() {
   const [birthTime, setBirthTime] = useState("");
   const [tick, setTick] = useState(0);
   const [notifiedTimerId, setNotifiedTimerId] = useState<string | null>(null);
+  const [logoutConfirm, setLogoutConfirm] = useState(false);
   const t = copy[locale];
 
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
@@ -135,6 +140,14 @@ export function HaruwaApp() {
   const timerTotals = sideTotals(timerSegments, tick);
   const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
   const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
+  const remoteEnabled = scopeId !== LOCAL_SCOPE_ID;
+  const syncLabel = !remoteEnabled ? t.savedLocal
+    : data.snapshot.conflictCount > 0 ? (locale === "ko" ? `충돌 ${data.snapshot.conflictCount}건` : `競合 ${data.snapshot.conflictCount}件`)
+    : data.snapshot.syncState?.status === "SYNCING" ? (locale === "ko" ? "동기화 중" : "同期中")
+    : data.snapshot.syncState?.status === "OFFLINE" ? (locale === "ko" ? "오프라인 저장" : "オフライン保存")
+    : data.snapshot.syncState?.status === "ERROR" ? (locale === "ko" ? "동기화 확인" : "同期を確認")
+    : data.snapshot.pendingCount > 0 ? (locale === "ko" ? `대기 ${data.snapshot.pendingCount}건` : `待機 ${data.snapshot.pendingCount}件`)
+    : (locale === "ko" ? "동기화됨" : "同期済み");
 
   const metrics = useMemo(() => {
     const cutoff = tick - 86_400_000;
@@ -261,6 +274,16 @@ export function HaruwaApp() {
     setExpandedRecord(null);
   }
 
+  async function signOut() {
+    if (!onSignOut) return;
+    if (data.snapshot.pendingCount > 0) {
+      showSaved(locale === "ko" ? "동기화 대기 기록이 있어요. 먼저 서버에 저장해주세요." : "同期待ちの記録があります。先にサーバーへ保存してください。", locale === "ko" ? "지금 동기화" : "今すぐ同期", requestSync);
+      return;
+    }
+    if (!logoutConfirm) { setLogoutConfirm(true); return; }
+    try { await onSignOut(); } catch (cause) { showSaved(cause instanceof Error ? cause.message : (locale === "ko" ? "로그아웃하지 못했어요" : "ログアウトできませんでした")); }
+  }
+
   if (!data.ready) return <AppShell theme={theme}><div className="loading-state"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "기록을 준비하고 있어요" : "記録を準備しています"}</span></div></AppShell>;
 
   if (data.error && data.snapshot.babies.length === 0) {
@@ -288,7 +311,7 @@ export function HaruwaApp() {
               </select>
               <ChevronIcon />
             </label>
-            <span className="sync-status"><i><CheckIcon /></i>{t.savedLocal}</span>
+            <button className="sync-status" type="button" onClick={remoteEnabled ? requestSync : undefined} aria-label={remoteEnabled ? (locale === "ko" ? "지금 동기화" : "今すぐ同期") : undefined}><i><CheckIcon /></i>{syncLabel}</button>
           </header>
           <p className="baby-age">{babyAgeLabel(activeBaby, locale)}</p>
 
@@ -377,7 +400,8 @@ export function HaruwaApp() {
             <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>
             {data.snapshot.babies.map((baby) => <button className={`baby-setting-row${baby.id === activeBaby.id ? " active" : ""}`} key={baby.id} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>)}
           </section>
-          <section className="about-prototype"><span>{t.prototype}</span><strong>HARUWA 0.1.0-local</strong><p>{t.localOnly}</p></section>
+          {remoteEnabled && <section className="account-settings"><div className="setting-copy"><strong>{locale === "ko" ? "가족 계정" : "家族アカウント"}</strong><span>{authEmail} · {role === "owner" ? (locale === "ko" ? "소유자" : "オーナー") : (locale === "ko" ? "부모" : "保護者")}</span></div><div className="sync-detail"><span>{data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span><button onClick={requestSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button></div><button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button></section>}
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "Phase 2 · 가족 동기화" : "Phase 2 · 家族同期") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.2.0-beta" : "HARUWA 0.1.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 

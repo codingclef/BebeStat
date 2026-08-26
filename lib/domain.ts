@@ -16,9 +16,33 @@ export type Baby = {
   birthDate: string;
   birthTime: string | null;
   birthTimezone: string;
+  version: number;
   createdAt: string;
   updatedAt: string;
   archivedAt: string | null;
+};
+
+export type SyncStatus = "IDLE" | "SYNCING" | "OFFLINE" | "ERROR";
+
+export type LocalSyncState = {
+  scopeId: string;
+  status: SyncStatus;
+  lastPulledUpdatedAt: string | null;
+  lastPulledId: string | null;
+  lastSuccessfulSyncAt: string | null;
+  lastAttemptedAt: string | null;
+  lastError: string | null;
+};
+
+export type LocalConflict = {
+  id: string;
+  scopeId: string;
+  entityId: string;
+  entityType: LocalMutation["entityType"];
+  localPayload: unknown;
+  remotePayload: unknown;
+  createdAt: string;
+  resolvedAt: string | null;
 };
 
 export type CareEvent = {
@@ -99,6 +123,9 @@ export type CareSnapshot = {
   feedingDetails: FeedingDetail[];
   feedingSegments: FeedingSegment[];
   diaperDetails: DiaperDetail[];
+  syncState: LocalSyncState | null;
+  pendingCount: number;
+  conflictCount: number;
 };
 
 export type CreateBabyInput = {

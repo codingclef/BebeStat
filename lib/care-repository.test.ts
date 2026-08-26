@@ -123,4 +123,35 @@ describe("CareRepository", () => {
       ["LEFT", "2026-08-25T00:12:30.000Z", "2026-08-25T00:13:30.000Z"],
     ]);
   });
+
+  it("adopts pre-login local records into the authenticated family scope", async () => {
+    const baby = await createBaby();
+    await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: true, hasStool: false });
+    const familyId = "33333333-3333-4333-8333-333333333333";
+
+    await CareRepository.adoptLocalScope(db, familyId);
+    const familyRepository = new CareRepository(db, familyId);
+    await familyRepository.initialize();
+    const snapshot = await familyRepository.snapshot();
+
+    expect(snapshot.babies).toHaveLength(1);
+    expect(snapshot.events).toHaveLength(1);
+    expect(snapshot.babies[0]).toMatchObject({ scopeId: familyId, version: 1 });
+    expect(snapshot.events[0].scopeId).toBe(familyId);
+    expect(snapshot.pendingCount).toBe(2);
+    expect(await db.appState.get("local-family")).toBeUndefined();
+  });
+
+  it("blocks logout purge until pending records are acknowledged", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, amountKnown: true });
+
+    await expect(CareRepository.purgeScope(db, "local-family")).rejects.toThrow("동기화 대기");
+    await db.localMutations.clear();
+    await CareRepository.purgeScope(db, "local-family");
+
+    expect(await db.babies.count()).toBe(0);
+    expect(await db.careEvents.count()).toBe(0);
+    expect(await db.feedingDetails.get(eventId)).toBeUndefined();
+  });
 });

@@ -189,6 +189,13 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
+button.sync-status {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .sync-status i {
   display: grid;
   width: 1.35rem;
@@ -202,6 +209,155 @@ textarea:focus-visible {
 .sync-status svg {
   width: 0.82rem;
   height: 0.82rem;
+}
+
+.auth-screen {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: auto 1fr auto;
+  gap: var(--space-lg);
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  background: var(--surface);
+}
+
+.auth-language {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2xs);
+}
+
+.auth-language button {
+  min-height: 2.75rem;
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink-faint);
+  background: transparent;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.auth-language button.active {
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+}
+
+.auth-panel {
+  display: grid;
+  align-content: center;
+  gap: var(--space-md);
+  width: min(100%, 28rem);
+  margin-inline: auto;
+}
+
+.auth-panel > img {
+  margin-bottom: var(--space-xs);
+}
+
+.auth-brand {
+  margin: 0;
+  color: var(--sage-deep);
+  font-family: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.auth-panel h1 {
+  max-width: 11ch;
+  margin: 0;
+  color: var(--ink);
+  font-family: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.045em;
+}
+
+.auth-description {
+  max-width: 34ch;
+  margin: 0 0 var(--space-sm);
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  line-height: 1.7;
+}
+
+.auth-field {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.auth-field > span {
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.auth-field input {
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--line-strong);
+  border-radius: 1rem;
+  color: var(--ink);
+  background: var(--surface-raised);
+}
+
+.auth-field .otp-input {
+  font-size: 1.45rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.28em;
+  text-align: center;
+}
+
+.auth-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.auth-submit {
+  min-height: 3.75rem;
+  border: 0;
+  border-radius: 1rem;
+  color: var(--surface);
+  background: var(--sage);
+  font-weight: 800;
+}
+
+.auth-submit:disabled {
+  color: var(--ink-faint);
+  background: var(--surface-soft);
+}
+
+.auth-secondary {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.auth-secondary button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  color: var(--sage-deep);
+  background: transparent;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.auth-footnote {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 0.68rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.auth-loading {
+  min-height: 100dvh;
 }
 
 .baby-age {
@@ -1092,6 +1248,47 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 1.1rem;
   background: var(--surface-soft);
+}
+
+.account-settings {
+  display: grid;
+  gap: var(--space-md);
+  padding-block: var(--space-lg);
+  border-block: 1px solid var(--line);
+}
+
+.sync-detail {
+  display: flex;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md);
+  border-radius: 0.9rem;
+  color: var(--ink-secondary);
+  background: var(--surface-soft);
+  font-size: 0.68rem;
+}
+
+.sync-detail button,
+.sign-out-button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  color: var(--sage-deep);
+  background: transparent;
+  font-size: 0.7rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.sign-out-button {
+  justify-self: start;
+  color: var(--ink-secondary);
+}
+
+.sign-out-button.confirm {
+  color: var(--danger);
 }
 
 .about-prototype span {

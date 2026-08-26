@@ -1,5 +1,5 @@
-import { HaruwaApp } from "@/components/HaruwaApp";
+import { HaruwaRoot } from "@/components/HaruwaRoot";
 
 export default function Home() {
-  return <HaruwaApp />;
+  return <HaruwaRoot />;
 }
