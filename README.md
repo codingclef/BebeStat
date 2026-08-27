@@ -22,6 +22,7 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - 가족별 RLS schema, 원자적 version 비교 sync RPC, pgTAP 격리 test
 - IndexedDB mutation queue의 앱 시작·온라인 복귀·화면 복귀·수동 push/pull
 - 동기화 상태·대기 건수·충돌 보존, pending 기록 보호 로그아웃
+- Supabase 장애 중에도 `/rescue`에서 모든 로컬 범위를 암호화해 내보내는 긴급 기기 백업
 
 ## 실행
 

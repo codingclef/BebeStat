@@ -1878,6 +1878,13 @@ Exit criteria:
 - Supabase 공개 signup을 끄고 서버 허용목록 owner 또는 유효한 이메일 초대가 있는 parent만 최초 Auth user 생성·OTP 발송
 - owner가 이메일을 지정해 발급하는 1시간 일회용 초대 code, HMAC 이메일 일치 검증, 원자적 parent membership 수락
 
+#### 장애 복구 보강 — 2026-08-27
+
+- Supabase 장애로 Auth와 family 조회가 불가능해도 `/rescue`에서 Dexie의 모든 scope와 관련 table을 직접 읽을 수 있다.
+- 기기 구출 파일은 PBKDF2-SHA-256으로 비밀번호 key를 만들고 AES-256-GCM으로 암호화한 version 1 `.haruwa-backup`이다. 로그인 session, Supabase key와 SMTP secret은 포함하지 않는다.
+- 아이폰 Web Share와 일반 browser download를 모두 지원하며, iPhone 17·Galaxy Z Flip7에서 각각 파일을 확보한 뒤 기존 remote project를 폐기하는 운영 순서를 적용한다.
+- 이번 경로는 **긴급 raw local export**다. family ID 변환, 두 기기 중복 병합, checksum 검증, 빈 family restore UI/fixture를 완료하기 전에는 정식 backup/restore exit criteria를 충족한 것으로 보지 않는다.
+
 원격 연결 완료:
 
 - HARUWA 전용 Tokyo Supabase project 생성, migration과 원격 RLS 적용 검증

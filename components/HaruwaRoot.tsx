@@ -83,7 +83,7 @@ function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: L
         </button>
         {step === "otp" && <div className="auth-secondary"><button onClick={() => { setStep("email"); setToken(""); setError(""); }}>{locale === "ko" ? "이메일 변경" : "メールを変更"}</button><button disabled={busy} onClick={() => void sendOtp()}>{locale === "ko" ? "번호 다시 받기" : "再送信"}</button></div>}
       </section>
-      <p className="auth-footnote">{locale === "ko" ? "현재는 초대한 가족만 사용하는 비공개 베타예요." : "現在は招待された家族向けの非公開ベータです。"}</p>
+      <div className="auth-footnote"><p>{locale === "ko" ? "현재는 초대한 가족만 사용하는 비공개 베타예요." : "現在は招待された家族向けの非公開ベータです。"}</p><a href="/rescue">{locale === "ko" ? "이 기기 기록 백업" : "この端末の記録をバックアップ"}</a></div>
     </main>
   );
 }
@@ -102,7 +102,7 @@ function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }:
         <button className="auth-submit" disabled={busy || code.replace(/-/g, "").length !== 8} onClick={() => void onAccept(code)}>{busy ? (locale === "ko" ? "연결 중이에요" : "接続中です") : (locale === "ko" ? "가족에 참여하기" : "家族に参加する")}</button>
         <div className="auth-secondary"><button onClick={() => void onSignOut()}>{locale === "ko" ? "다른 이메일로 로그인" : "別のメールでログイン"}</button></div>
       </section>
-      <p className="auth-footnote">{locale === "ko" ? "코드는 생성 후 1시간 동안 한 번만 사용할 수 있어요." : "コードは発行後1時間以内に一度だけ使用できます。"}</p>
+      <div className="auth-footnote"><p>{locale === "ko" ? "코드는 생성 후 1시간 동안 한 번만 사용할 수 있어요." : "コードは発行後1時間以内に一度だけ使用できます。"}</p><a href="/rescue">{locale === "ko" ? "이 기기 기록 백업" : "この端末の記録をバックアップ"}</a></div>
     </main>
   );
 }
@@ -216,9 +216,9 @@ export function HaruwaRoot() {
   }
 
   if (!configured) return <HaruwaApp />;
-  if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span></div></div></div>;
+  if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   if (!session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={setLocale} /></div></div>;
   if (needsInvite) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
-  if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button></div></div></div>;
+  if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   return <HaruwaApp scopeId={family.familyId} authEmail={session.user.email ?? ""} role={family.role} onCreateInvite={createInvite} onSignOut={signOut} />;
 }
