@@ -9,6 +9,15 @@ import { getSupabaseClient } from "./supabase-client";
 
 type RemoteRow = Record<string, unknown>;
 
+export const MAX_MUTATION_GROUPS_PER_SYNC = 25;
+export const MANUAL_SYNC_MIN_INTERVAL_MS = 10_000;
+const AUTOMATIC_SYNC_BACKOFF_MS = [30_000, 120_000, 300_000, 900_000, 1_800_000] as const;
+
+export function automaticSyncBackoffMs(consecutiveFailures: number) {
+  const index = Math.min(Math.max(consecutiveFailures, 1), AUTOMATIC_SYNC_BACKOFF_MS.length) - 1;
+  return AUTOMATIC_SYNC_BACKOFF_MS[index];
+}
+
 function remoteBaby(row: RemoteRow): Baby {
   return {
     id: String(row.id),
@@ -59,6 +68,8 @@ async function markSyncState(db: HaruwaDatabase, scopeId: string, patch: Partial
     lastSuccessfulSyncAt: null,
     lastAttemptedAt: null,
     lastError: null,
+    consecutiveFailures: 0,
+    nextAutomaticSyncAt: null,
     ...current,
     ...patch,
   });
@@ -125,7 +136,7 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
   const groups = new Map<string, LocalMutation[]>();
   for (const item of mutations) groups.set(`${item.entityType}:${item.entityId}`, [...(groups.get(`${item.entityType}:${item.entityId}`) ?? []), item]);
 
-  for (const group of groups.values()) {
+  for (const group of Array.from(groups.values()).slice(0, MAX_MUTATION_GROUPS_PER_SYNC)) {
     const first = group[0];
     const localPayload = await currentMutationPayload(db, first);
     if (!localPayload) {
@@ -243,34 +254,53 @@ export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClien
   try {
     await pushMutations(db, client, scopeId);
     await pullChanges(db, client, scopeId);
-    await markSyncState(db, scopeId, { status: "IDLE", lastSuccessfulSyncAt: nowIso(), lastError: null });
+    await markSyncState(db, scopeId, {
+      status: "IDLE",
+      lastSuccessfulSyncAt: nowIso(),
+      lastError: null,
+      consecutiveFailures: 0,
+      nextAutomaticSyncAt: null,
+    });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "동기화에 실패했어요";
-    await markSyncState(db, scopeId, { status: "ERROR", lastError: message });
+    const current = await db.syncStates.get(scopeId);
+    const consecutiveFailures = (current?.consecutiveFailures ?? 0) + 1;
+    const nextAutomaticSyncAt = new Date(Date.now() + automaticSyncBackoffMs(consecutiveFailures)).toISOString();
+    await markSyncState(db, scopeId, { status: "ERROR", lastError: message, consecutiveFailures, nextAutomaticSyncAt });
     throw cause;
   }
 }
 
 export function useRemoteSync(scopeId: string | null) {
   const running = useRef<Promise<void> | null>(null);
-  const retryAfter = useRef(0);
-  const syncNow = useCallback(() => {
+  const syncNow = useCallback((options: { manual?: boolean } = {}): Promise<void> => {
     const client = getSupabaseClient();
     if (!scopeId || !client) return Promise.resolve();
-    if (running.current) return running.current;
-    if (Date.now() < retryAfter.current) return Promise.resolve();
-    const synchronize = () => synchronizeScope(getHaruwaDatabase(), client, scopeId);
-    const lockedSync = typeof navigator !== "undefined" && navigator.locks
-      ? navigator.locks.request(`haruwa-sync:${scopeId}`, { mode: "exclusive" }, synchronize)
+    const activeSync = running.current;
+    if (activeSync) return activeSync;
+
+    const synchronize = async () => {
+      const db = getHaruwaDatabase();
+      const state = await db.syncStates.get(scopeId);
+      const now = Date.now();
+      if (options.manual) {
+        const lastAttemptedAt = state?.lastAttemptedAt ? new Date(state.lastAttemptedAt).getTime() : 0;
+        if (now - lastAttemptedAt < MANUAL_SYNC_MIN_INTERVAL_MS) return;
+      } else {
+        const nextAutomaticSyncAt = state?.nextAutomaticSyncAt ? new Date(state.nextAutomaticSyncAt).getTime() : 0;
+        if (now < nextAutomaticSyncAt) return;
+      }
+      await synchronizeScope(db, client, scopeId);
+    };
+    const lockRequest = typeof navigator !== "undefined" && navigator.locks
+      ? navigator.locks.request(`haruwa-sync:${scopeId}`, { mode: "exclusive", ifAvailable: true }, async (lock) => {
+          if (lock) await synchronize();
+        })
       : synchronize();
-    running.current = lockedSync
-      .then(() => { retryAfter.current = 0; })
-      .catch((cause) => {
-        retryAfter.current = Date.now() + 30_000;
-        throw cause;
-      })
-      .finally(() => { running.current = null; });
-    return running.current;
+    const lockedSync: Promise<void> = lockRequest.then(() => undefined);
+    const trackedSync = lockedSync.finally(() => { running.current = null; });
+    running.current = trackedSync;
+    return trackedSync;
   }, [scopeId]);
 
   useEffect(() => {

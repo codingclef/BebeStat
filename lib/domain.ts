@@ -32,6 +32,8 @@ export type LocalSyncState = {
   lastSuccessfulSyncAt: string | null;
   lastAttemptedAt: string | null;
   lastError: string | null;
+  consecutiveFailures: number;
+  nextAutomaticSyncAt: string | null;
 };
 
 export type LocalConflict = {

@@ -119,8 +119,9 @@ function editableDateTimeLabel(value: string) {
 
 export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = null, onCreateInvite, onSignOut }: { scopeId?: string; authEmail?: string; role?: "owner" | "parent" | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
-  const requestSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
-  const data = useCareData(scopeId, requestSync);
+  const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
+  const requestManualSync = useCallback(() => { void syncNow({ manual: true }).catch(() => undefined); }, [syncNow]);
+  const data = useCareData(scopeId, requestAutomaticSync);
   const [locale, setLocale] = useState<Locale>("ko");
   const [theme, setTheme] = useState<Theme>("light");
   const [view, setView] = useState<View>("home");
@@ -301,7 +302,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   async function signOut() {
     if (!onSignOut) return;
     if (data.snapshot.pendingCount > 0) {
-      showSaved(locale === "ko" ? "동기화 대기 기록이 있어요. 먼저 서버에 저장해주세요." : "同期待ちの記録があります。先にサーバーへ保存してください。", locale === "ko" ? "지금 동기화" : "今すぐ同期", requestSync);
+      showSaved(locale === "ko" ? "동기화 대기 기록이 있어요. 먼저 서버에 저장해주세요." : "同期待ちの記録があります。先にサーバーへ保存してください。", locale === "ko" ? "지금 동기화" : "今すぐ同期", requestManualSync);
       return;
     }
     if (!logoutConfirm) { setLogoutConfirm(true); return; }
@@ -360,7 +361,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
               </select>
               <ChevronIcon />
             </label>
-            <button className="sync-status" type="button" onClick={remoteEnabled ? requestSync : undefined} aria-label={remoteEnabled ? (locale === "ko" ? "지금 동기화" : "今すぐ同期") : undefined}><i><CheckIcon /></i>{syncLabel}</button>
+            <button className="sync-status" type="button" onClick={remoteEnabled ? requestManualSync : undefined} aria-label={remoteEnabled ? (locale === "ko" ? "지금 동기화" : "今すぐ同期") : undefined}><i><CheckIcon /></i>{syncLabel}</button>
           </header>
           <p className="baby-age">{babyAgeLabel(activeBaby, locale)}</p>
 
@@ -470,7 +471,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
               {inviteError && <p className="invite-error" role="alert">{inviteError}</p>}
               {familyInvite && <div className="invite-result"><span>{familyInvite.invitedEmail}</span><strong>{familyInvite.code.slice(0, 4)}-{familyInvite.code.slice(4)}</strong><small>{locale === "ko" ? "1시간 이내에 아내분이 로그인한 뒤 입력해주세요. 새 코드를 만들면 이 코드는 무효가 돼요." : "1時間以内に相手がログインして入力してください。新しいコードを発行すると、このコードは無効になります。"}</small><button type="button" onClick={() => void copyInviteCode()}>{locale === "ko" ? "코드 복사" : "コードをコピー"}</button></div>}
             </div>}
-            <div className="sync-detail"><span>{data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span><button onClick={requestSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button></div>
+            <div className="sync-detail"><span>{data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span><button onClick={requestManualSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button></div>
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
           <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "Phase 2 · 가족 동기화" : "Phase 2 · 家族同期") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.2.0-beta" : "HARUWA 0.1.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>

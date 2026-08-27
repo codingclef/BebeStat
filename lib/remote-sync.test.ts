@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
 import { HaruwaDatabase } from "./local-db";
-import { pushMutations } from "./remote-sync";
+import { automaticSyncBackoffMs, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, synchronizeScope } from "./remote-sync";
 
 const scopeId = "local-family";
 let db: HaruwaDatabase;
@@ -16,6 +16,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   db.close();
   await db.delete();
 });
@@ -32,6 +33,12 @@ function clientWithRpc(rpc: ReturnType<typeof vi.fn>) {
 }
 
 describe("pushMutations conflict safety", () => {
+  it("uses bounded exponential backoff", () => {
+    expect([1, 2, 3, 4, 5, 6, 100].map(automaticSyncBackoffMs)).toEqual([
+      30_000, 120_000, 300_000, 900_000, 1_800_000, 1_800_000, 1_800_000,
+    ]);
+  });
+
   it("quarantines a version conflict and never sends it again", async () => {
     const { eventId } = await pendingBottle();
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });
@@ -119,5 +126,33 @@ describe("pushMutations conflict safety", () => {
     const pending = await db.localMutations.where("entityId").equals(eventId).toArray();
     expect(pending).toHaveLength(1);
     expect(pending[0]).toMatchObject({ attempts: 1, lastError: "temporarily unavailable" });
+  });
+
+  it("persists the failure backoff so reloads and other tabs cannot reset it", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    await pendingBottle();
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "503", message: "temporarily unavailable" } });
+    const startedAt = Date.now();
+
+    await expect(synchronizeScope(db, clientWithRpc(rpc), scopeId)).rejects.toMatchObject({ code: "503" });
+
+    const state = await db.syncStates.get(scopeId);
+    expect(state).toMatchObject({ status: "ERROR", consecutiveFailures: 1, lastError: "동기화에 실패했어요" });
+    expect(new Date(state!.nextAutomaticSyncAt!).getTime()).toBeGreaterThanOrEqual(startedAt + 30_000);
+    expect(new Date(state!.nextAutomaticSyncAt!).getTime()).toBeLessThanOrEqual(Date.now() + 30_000);
+  });
+
+  it("caps one sync pass to protect the remote database from a large local backlog", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.where("entityType").equals("BABY").delete();
+    for (let index = 0; index < MAX_MUTATION_GROUPS_PER_SYNC + 5; index += 1) {
+      await repository.recordBottle({ babyId: baby.id, occurredAt: new Date(1_788_000_000_000 + index * 60_000).toISOString(), consumedMl: 60, amountKnown: true });
+    }
+    const rpc = vi.fn().mockResolvedValue({ data: {}, error: null });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    expect(rpc).toHaveBeenCalledTimes(MAX_MUTATION_GROUPS_PER_SYNC);
+    expect(await db.localMutations.where("scopeId").equals(scopeId).count()).toBe(5);
   });
 });
