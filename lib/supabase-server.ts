@@ -1,6 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
 
-const authOptions = { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } };
+const serverClientOptions = {
+  db: { retry: false, timeout: 10_000 },
+  auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+};
 
 export function getServerConfig() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -12,16 +15,16 @@ export function getServerConfig() {
 }
 
 export function createAdminClient(config: NonNullable<ReturnType<typeof getServerConfig>>) {
-  return createClient(config.supabaseUrl, config.serviceRoleKey, authOptions);
+  return createClient(config.supabaseUrl, config.serviceRoleKey, serverClientOptions);
 }
 
 export function createPublicClient(config: NonNullable<ReturnType<typeof getServerConfig>>) {
-  return createClient(config.supabaseUrl, config.publishableKey, authOptions);
+  return createClient(config.supabaseUrl, config.publishableKey, serverClientOptions);
 }
 
 export function createUserClient(config: NonNullable<ReturnType<typeof getServerConfig>>, accessToken: string) {
   return createClient(config.supabaseUrl, config.publishableKey, {
-    ...authOptions,
+    ...serverClientOptions,
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
   });
 }

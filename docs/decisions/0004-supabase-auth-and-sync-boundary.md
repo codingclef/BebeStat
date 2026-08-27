@@ -23,7 +23,7 @@ HARUWA는 네트워크가 불안정한 새벽에도 기록 tap이 즉시 완료�
 11. RPC의 version mismatch는 PostgreSQL serialization failure인 `40001`을 사용하지 않고 application exception `P0001 / SYNC_CONFLICT`로 반환한다. 새 client는 이를 conflict로 격리하고, 구 client는 일반 실패로 중단되어 한 번의 sync에서 conflict 호출을 계속 진행하지 않는다.
 12. 자동 sync 실패는 IndexedDB에 연속 실패 횟수와 다음 허용 시각을 기록하고 30초, 2분, 5분, 15분, 30분의 상한 있는 지수 backoff를 적용한다. 앱 재실행·다른 탭도 이 제한을 공유한다.
 13. 한 sync pass는 entity group 25개까지만 push한다. 같은 origin의 중복 탭은 Web Lock을 기다렸다가 재실행하지 않고, 이미 실행 중이면 해당 trigger를 생략한다.
-14. 수동 sync도 최근 요청 후 10초 동안 다시 실행하지 않는다. `sync_baby`, `sync_care_event`에는 각각 5초 statement timeout과 2초 lock timeout을 적용한다.
+14. 수동 sync도 최근 요청 후 10초 동안 다시 실행하지 않는다. Supabase SDK의 520·503 GET 자동 재시도는 끄고 모든 PostgREST 요청을 10초 안에 중단한다. `sync_baby`, `sync_care_event`에는 각각 5초 statement timeout과 2초 lock timeout을 적용한다.
 
 ## 결과
 

@@ -14,6 +14,10 @@ export function isSupabaseConfigured() {
 export function getSupabaseClient() {
   if (!supabaseUrl || !supabasePublishableKey) return null;
   client ??= createClient(supabaseUrl, supabasePublishableKey, {
+    db: {
+      retry: false,
+      timeout: 10_000,
+    },
     auth: {
       persistSession: true,
       autoRefreshToken: true,
