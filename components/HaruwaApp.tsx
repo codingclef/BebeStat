@@ -4,7 +4,8 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Baby, CareEvent, DiaperAmount, DiaperDetail, FeedingDetail, FeedingSegment, Locale, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
-import { useRemoteSync } from "@/lib/remote-sync";
+import { MAX_MUTATION_GROUPS_PER_SYNC, useRemoteSync } from "@/lib/remote-sync";
+import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, segmentSeconds, sideTotals, toDateTimeLocal } from "@/lib/time";
@@ -23,6 +24,7 @@ import {
   SunIcon,
   TimelineIcon,
 } from "./Icons";
+import { BackupRestorePanel } from "./BackupRestorePanel";
 
 type Theme = "light" | "dark";
 type View = "home" | "timer" | "timeline" | "settings";
@@ -121,6 +123,12 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
   const requestManualSync = useCallback(() => { void syncNow({ manual: true }).catch(() => undefined); }, [syncNow]);
+  const syncRestoredBackup = useCallback((result: RestoreLocalBackupResult) => {
+    void (async () => {
+      const batches = Math.ceil(result.mutationCount / MAX_MUTATION_GROUPS_PER_SYNC);
+      for (let index = 0; index <= batches; index += 1) await syncNow();
+    })().catch(() => undefined);
+  }, [syncNow]);
   const data = useCareData(scopeId, requestAutomaticSync);
   const [locale, setLocale] = useState<Locale>("ko");
   const [theme, setTheme] = useState<Theme>("light");
@@ -341,7 +349,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   }
 
   if (!activeBaby) {
-    return <AppShell theme={theme}><Onboarding locale={locale} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onSubmit={createBaby} onLocale={changeLocale} /></AppShell>;
+    return <AppShell theme={theme}><Onboarding locale={locale} scopeId={scopeId} canRestore={role === "owner"} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onSubmit={createBaby} onRestored={syncRestoredBackup} onLocale={changeLocale} /></AppShell>;
   }
 
   const filteredRecords = babyEvents.filter((event) => filter === "all" || (filter === "feeding" ? event.eventType === "FEEDING" : event.eventType === "DIAPER"));
@@ -498,7 +506,7 @@ function AppShell({ theme, children }: { theme: Theme; children: React.ReactNode
   );
 }
 
-function Onboarding({ locale, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onSubmit, onLocale }: { locale: Locale; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onSubmit: () => Promise<void>; onLocale: (locale: Locale) => void }) {
+function Onboarding({ locale, scopeId, canRestore, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onSubmit, onRestored, onLocale }: { locale: Locale; scopeId: string; canRestore: boolean; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onSubmit: () => Promise<void>; onRestored: (result: RestoreLocalBackupResult) => void; onLocale: (locale: Locale) => void }) {
   return (
     <div className="onboarding-screen">
       <div className="onboarding-brand"><Image src="/icon.svg" alt="" width="56" height="56" priority /><span>HARUWA</span></div>
@@ -509,6 +517,7 @@ function Onboarding({ locale, babyName, setBabyName, birthDate, setBirthDate, bi
         <label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label>
         <button className="onboarding-submit" disabled={!birthDate}>{locale === "ko" ? "기록 시작하기" : "記録を始める"}</button>
       </form>
+      {scopeId !== LOCAL_SCOPE_ID && canRestore && <BackupRestorePanel locale={locale} scopeId={scopeId} onRestored={onRestored} />}
       <div className="onboarding-language"><button className={locale === "ko" ? "active" : ""} onClick={() => onLocale("ko")}>한국어</button><button className={locale === "ja" ? "active" : ""} onClick={() => onLocale("ja")}>日本語</button></div>
     </div>
   );

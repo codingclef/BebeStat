@@ -23,6 +23,7 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - IndexedDB mutation queue의 앱 시작·온라인 복귀·화면 복귀·수동 push/pull
 - 동기화 상태·대기 건수·충돌 보존, pending 기록 보호 로그아웃
 - Supabase 장애 중에도 `/rescue`에서 모든 로컬 범위를 암호화해 내보내는 긴급 기기 백업
+- 빈 owner 가족에서 백업 내용을 아이별 기록 수로 미리 확인하고 선택 복원하는 암호화 backup 복구
 
 ## 실행
 
@@ -51,5 +52,5 @@ Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우
 - 기록은 먼저 IndexedDB에 저장되고, Supabase가 설정된 환경에서는 로그인한 가족 DB로 push/pull 됩니다.
 - Supabase 환경 변수가 없는 개발·배포 환경은 기존 local-only 모드로 안전하게 동작합니다.
 - 원격 프로젝트에 migration을 적용하기 전에는 인증·원격 복구가 활성화되지 않습니다.
-- 암호화 backup, 소유권 이전, 공개 서비스 운영 기능은 이후 Phase 2 작업입니다.
+- 소유권 이전, cross-device backup 병합, 공개 서비스 운영 기능은 이후 Phase 2 작업입니다.
 - 주요 대상 기기는 iPhone 17과 Galaxy Z Flip7입니다.

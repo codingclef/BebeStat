@@ -1846,6 +1846,142 @@ button.sync-status {
   background: var(--surface-soft);
 }
 
+.backup-restore-panel {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--surface-soft) 70%, transparent);
+}
+
+.backup-restore-panel > summary {
+  min-height: 3.25rem;
+  padding: 1rem;
+  color: var(--sage-deep);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.backup-restore-body {
+  display: grid;
+  gap: var(--space-sm);
+  padding: 0 1rem 1rem;
+}
+
+.backup-restore-body > p,
+.backup-restore-body > small {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  line-height: 1.6;
+}
+
+.backup-restore-body > label {
+  display: grid;
+  gap: var(--space-xs);
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.backup-restore-body > label > input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.8rem;
+  color: var(--ink);
+  background: var(--surface);
+  font-size: 0.78rem;
+}
+
+.backup-restore-action {
+  min-height: 3.15rem;
+  border: 1px solid var(--sage);
+  border-radius: 0.85rem;
+  color: var(--surface);
+  background: var(--sage);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.backup-restore-action:disabled {
+  border-color: var(--line);
+  color: var(--ink-faint);
+  background: var(--surface-soft);
+}
+
+.backup-restore-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  font-size: 0.76rem;
+}
+
+.backup-restore-heading button {
+  border: 0;
+  color: var(--sage-deep);
+  background: transparent;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.backup-baby-list {
+  display: grid;
+  gap: var(--space-xs);
+}
+
+.backup-baby-list label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+
+.backup-baby-list label.selected {
+  border-color: var(--sage);
+  background: var(--sage-soft);
+}
+
+.backup-baby-list input,
+.backup-restore-confirm input {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: 0 0 auto;
+  accent-color: var(--sage);
+}
+
+.backup-baby-list span {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.backup-baby-list strong {
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.backup-baby-list small {
+  color: var(--ink-secondary);
+  font-size: 0.64rem;
+  line-height: 1.45;
+}
+
+.backup-restore-confirm {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  padding: 0.7rem 0;
+  line-height: 1.55;
+}
+
+.backup-restore-error {
+  color: var(--danger) !important;
+  font-weight: 700;
+}
+
 .onboarding-language {
   display: flex;
   justify-content: center;

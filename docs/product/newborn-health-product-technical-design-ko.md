@@ -1883,7 +1883,8 @@ Exit criteria:
 - Supabase 장애로 Auth와 family 조회가 불가능해도 `/rescue`에서 Dexie의 모든 scope와 관련 table을 직접 읽을 수 있다.
 - 기기 구출 파일은 PBKDF2-SHA-256으로 비밀번호 key를 만들고 AES-256-GCM으로 암호화한 version 1 `.haruwa-backup`이다. 로그인 session, Supabase key와 SMTP secret은 포함하지 않는다.
 - 아이폰 Web Share와 일반 browser download를 모두 지원하며, iPhone 17·Galaxy Z Flip7에서 각각 파일을 확보한 뒤 기존 remote project를 폐기하는 운영 순서를 적용한다.
-- 이번 경로는 **긴급 raw local export**다. family ID 변환, 두 기기 중복 병합, checksum 검증, 빈 family restore UI/fixture를 완료하기 전에는 정식 backup/restore exit criteria를 충족한 것으로 보지 않는다.
+- 빈 owner family에서 암호화 파일을 기기 안에서 복호화하고 아이별 기록 수를 preview한 뒤 선택 복원할 수 있다. 예전 family ID·mutation·sync state·conflict는 복사하지 않고 새 family scope와 `CREATE` queue로 재구성하며, 오래된 진행 중 타이머는 backup 시각에 종료한다.
+- restore queue는 25개 entity 단위의 순차 batch로 동기화하고, 빈 대상 검증과 선택 복원 fixture를 자동 test한다. 두 기기 backup 사이의 중복 병합과 별도 checksum manifest는 후속 항목이므로 이 경로는 현재 **빈 family 단일 backup 복원**으로 한정한다.
 
 원격 연결 완료:
 
@@ -1895,7 +1896,7 @@ Exit criteria:
 Phase 2 후속 항목:
 
 - 배포 앱에서 owner 가족 생성·아내 계정 초대·두 기기 동기화 device test
-- owner 이전, conflict 선택 UI, 암호화 backup/restore, service worker update 보호
+- owner 이전, conflict 선택 UI, cross-device backup 병합·checksum manifest, service worker update 보호
 
 ### Phase 3 — 가족 dogfood v0.1 (최소 7일)
 
