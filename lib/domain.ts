@@ -34,6 +34,8 @@ export type LocalSyncState = {
   lastError: string | null;
   consecutiveFailures: number;
   nextAutomaticSyncAt: string | null;
+  serverClockOffsetMs?: number;
+  serverClockCheckedAt?: string | null;
 };
 
 export type LocalConflict = {

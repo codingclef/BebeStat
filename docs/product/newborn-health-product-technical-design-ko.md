@@ -39,7 +39,7 @@
 
 - 일반 참고 정보, 우리 아기의 개인 패턴, 여러 변화의 동시 관찰을 분리한 점
 - 계산 가능한 판단을 LLM에 맡기지 않는 점
-- rolling 24시간을 기본으로 삼은 점
+- 홈은 오늘 자정 기준을 기본으로 하고 분석은 rolling 24시간을 유지해 날짜별 확인과 연속 관찰을 분리한 점
 - 수유 시간과 실제 섭취량을 동일시하지 않는 점
 - event 중심 도메인과 raw event 기반 초기 분석
 - 한 손 사용, optimistic UI, undo, 백그라운드에서도 유지되는 timestamp 기반 타이머
@@ -1086,11 +1086,11 @@ DB row ↔ domain mapping은 `packages/data-access` 한 곳에만 둔다. 이렇
 
 ### 13.1 공통 semantics
 
-- 기본 구간은 `[now - 24h, now)`인 반열린 rolling window
+- 분석 기본 구간은 `[now - 24h, now)`인 반열린 rolling window. 홈 기본 요약은 사용자 현지 시각의 `[오늘 00:00, now)`이며 `최근 24시간`으로 전환 가능
 - event 포함 기준은 원칙적으로 `occurred_at`
 - 사용자 timezone은 표시와 calendar grouping에만 사용. rolling duration은 실제 elapsed 24시간
 - 모든 count 명칭과 UI copy는 `recorded` 의미를 가진다
-- 삭제 event 제외, conflict event는 해결된 canonical version만 포함
+- 삭제 event 제외, 같은 ID의 수정은 실제 수정 시각 우선 canonical version만 포함
 - 계산 결과는 value 외에 `window`, `sampleSize`, `completeness`, `analyticsVersion`을 포함
 
 ### 13.2 핵심 metric 사전
@@ -1986,7 +1986,7 @@ Exit criteria:
 
 | 버전 | 이번 버전에서 제공 | 의도적으로 보류하고 다음에 대응 |
 |---|---|---|
-| **v0.1 가족 beta** | 부모 2명 이메일 지정 초대와 owner 이전, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 충돌 보존, 30일 복구, 최소 tombstone, 암호화 backup/restore, raw 24시간 기록 지표 | 30초 polling·Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
+| **v0.1 가족 beta** | 부모 2명 이메일 지정 초대와 owner 이전, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 같은 기록의 실제 수정 시각 우선 수렴과 30일 revision history, 최소 tombstone, 암호화 backup/restore, 홈 오늘/최근 24시간 기록 지표 | 30초 polling·Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
 | **v0.2 이해와 공유** | 수면, 데이터 품질 상태, metric별 개인 변화 기준, 기록 누락 표시, 체중·체온·특이사항, 일본어 기본 병원 모드, 자유 메모 opt-in, CSV/print/PDF, Realtime invalidation과 누락 복구 pull, 필요 시 저빈도 polling fallback | 정상/비정상 판정과 임상 경고 없음 |
 | **v0.3 검수 콘텐츠·임상 reference** | 일본 대상과 적용 조건을 검토한 출처·version·reviewer 기반 reference, 출처 충돌 표시, 과거 report 재현, 월령별 발달·상호작용·놀이 guide와 안전 문구 | 검토되지 않은 rule의 자동 경고와 출처 없는 월령별 조언 금지 |
 | **v0.4 AI** | ChatGPT 형태의 대화 화면, 일반 질문/우리 아기 기록 질문 mode 분리, 별도 동의, 최소·비식별 context, read-only tool, 검수 guide 검색, 답변 출처, provider별 safety eval, 기본 로컬 대화 저장 | 진단·처방·DB write action, 일반 mode의 개인 기록 전송, 임의 발달 일정 생성 금지 |
@@ -2067,7 +2067,7 @@ Exit criteria:
 28. **화면 켜두기**: active timer 화면에서 Screen Wake Lock을 요청하고 상태 표시. pause/end/숨김 시 해제하며 실패해도 timestamp 기반 timer는 계속 정확하게 기록
 29. **Supabase 지역**: project 생성 시 `Northeast Asia (Tokyo) / ap-northeast-1` 선택
 30. **아기 등록 입력**: 출생일만 사용자 필수 입력. 표시 이름은 `아기 1` 자동 생성 후 수정 가능하고 다른 프로필 값은 선택/모름
-31. **v0.1 화면 범위**: raw 최근 기록과 24시간 지표만 노출. baseline·병원 모드·수면·체중·체온은 v0.2, reference는 v0.3, AI는 v0.4까지 숨김
+31. **v0.1 화면 범위**: raw 최근 기록과 홈 `오늘` 기본 요약을 노출하고 `최근 24시간` 전환을 제공. baseline·병원 모드·수면·체중·체온은 v0.2, reference는 v0.3, AI는 v0.4까지 숨김
 32. **대변 색상**: 9개 언어 독립 code로 원자료만 저장하고 v0.1 자동 판단 없음. 소변 색상은 v0.1 제외
 33. **owner 계정 상실**: 가족 beta는 parent의 기록을 유지하고 admin 수동 복구. 공개 전 본인 확인 기반 owner recovery 추가
 34. **장시간 수유 확인**: active 수유 30분에 session당 1회 확인, 자동 종료 없음, pause 시간 제외
@@ -2080,6 +2080,8 @@ Exit criteria:
 41. **모유 타이머 시작 side**: 홈의 `모유 시작`은 좌/우 선택 sheet를 열고, 부모가 선택한 side로만 타이머를 시작. 임의의 왼쪽 기본 시작 금지
 42. **분유 빠른 기록 경계**: 홈의 `분유 기록`은 섭취량 입력 sheet를 열며 `consumed_ml` 또는 `양 모름`의 명시적 선택 전에는 event를 생성하지 않음. 예시값·최근값의 무확인 자동 저장 금지
 43. **모유 타이머 사후 보정**: 종료된 기록은 발생 시각과 각 timestamp segment의 side·분·초를 수정하고 구간을 추가·삭제 가능. 합계 field는 따로 저장하지 않고 segment에서 다시 계산하며, 기존 pause 간격은 순서 기준으로 유지. 진행 중 timer는 종료 후 편집
+44. **동시 수정 수렴**: 서로 다른 기록은 모두 보존하고 같은 ID는 서버 보정 실제 수정 시각 우선으로 수렴. 같은 시각은 mutation UUID로 결정하며 교체·무시된 값은 30일 revision history에 저장
+45. **수유 중 side 전환**: 실행 중 반대쪽을 누르면 즉시 전환하고 pause 중에는 side만 선택한 뒤 `계속하기`에서 시작. 타이머 화면에 이 동작을 한국어·일본어로 안내
 
 ### 로그인 방식 — 확정 결정과 근거
 

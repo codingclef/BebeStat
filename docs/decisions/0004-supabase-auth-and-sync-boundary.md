@@ -1,6 +1,6 @@
 # ADR 0004: Supabase는 가족 원격 원본이고 IndexedDB는 UI의 로컬 원본이다
 
-- 상태: Accepted
+- 상태: Superseded in part by ADR 0005
 - 날짜: 2026-08-26
 - 관련 범위: Phase 2 auth, remote sync, PWA
 

@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
 import { HaruwaDatabase } from "./local-db";
-import { automaticSyncBackoffMs, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, synchronizeScope } from "./remote-sync";
+import { automaticSyncBackoffMs, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeScope } from "./remote-sync";
 
 const scopeId = "local-family";
 let db: HaruwaDatabase;
@@ -67,7 +67,7 @@ describe("pushMutations conflict safety", () => {
     expect(await db.localConflicts.where("entityId").equals(eventId).count()).toBe(1);
   });
 
-  it("folds later local edits into an unresolved conflict without another RPC", async () => {
+  it("bounds every legacy conflict to one RPC per distinct local edit", async () => {
     const { baby, eventId } = await pendingBottle();
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });
     const client = clientWithRpc(rpc);
@@ -76,10 +76,53 @@ describe("pushMutations conflict safety", () => {
     await repository.updateEvent({ eventId, babyId: baby.id, occurredAt: "2026-08-26T00:10:00.000Z", note: "수정" });
     await pushMutations(db, client, scopeId);
 
-    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledTimes(2);
     expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(0);
     const conflict = await db.localConflicts.where("entityId").equals(eventId).first();
     expect(conflict?.localPayload).toMatchObject({ event: { version: 2, note: "수정" } });
+  });
+
+  it("treats a stale last-edit-wins result as completed work", async () => {
+    const { eventId } = await pendingBottle();
+    const rpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "STALE_IGNORED" }, error: null });
+    const client = clientWithRpc(rpc);
+
+    await pushMutations(db, client, scopeId);
+    await pushMutations(db, client, scopeId);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(0);
+    expect(await db.localConflicts.where("entityId").equals(eventId).count()).toBe(0);
+  });
+
+  it("releases a legacy conflict once and never recreates it on a normal LWW result", async () => {
+    const { eventId } = await pendingBottle();
+    const legacyRpc = vi.fn().mockResolvedValue({ data: null, error: { code: "P0001", message: "SYNC_CONFLICT" } });
+    await pushMutations(db, clientWithRpc(legacyRpc), scopeId);
+
+    await releaseQuarantinedConflicts(db, scopeId);
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(1);
+    expect(await db.localConflicts.where("entityId").equals(eventId).filter((item) => !item.resolvedAt).count()).toBe(0);
+
+    const lwwRpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "STALE_IGNORED" }, error: null });
+    await pushMutations(db, clientWithRpc(lwwRpc), scopeId);
+    await pushMutations(db, clientWithRpc(lwwRpc), scopeId);
+
+    expect(lwwRpc).toHaveBeenCalledTimes(1);
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(0);
+    expect(await db.localConflicts.where("entityId").equals(eventId).filter((item) => !item.resolvedAt).count()).toBe(0);
+  });
+
+  it("sends the final local edit id as the deterministic tie breaker", async () => {
+    const { baby, eventId } = await pendingBottle();
+    await repository.updateEvent({ eventId, babyId: baby.id, occurredAt: "2026-08-26T00:00:00.000Z", note: "latest" });
+    const pending = await db.localMutations.where("entityId").equals(eventId).sortBy("createdAt");
+    const rpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "APPLIED" }, error: null });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_payload: { editId: pending.at(-1)?.id } });
   });
 
   it("does not resurrect a mutation when another tab already synced it", async () => {

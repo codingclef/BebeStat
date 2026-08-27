@@ -1,5 +1,14 @@
 import type { Baby, FeedingSegment } from "./domain";
 
+export type SummaryRange = "TODAY" | "LAST_24_HOURS";
+
+export function summaryCutoff(range: SummaryRange, now: number) {
+  if (range === "LAST_24_HOURS") return now - 86_400_000;
+  const localMidnight = new Date(now);
+  localMidnight.setHours(0, 0, 0, 0);
+  return localMidnight.getTime();
+}
+
 export function toDateTimeLocal(iso: string) {
   const date = new Date(iso);
   const offset = date.getTimezoneOffset() * 60_000;

@@ -8,7 +8,8 @@ import { MAX_MUTATION_GROUPS_PER_SYNC, useRemoteSync } from "@/lib/remote-sync";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, segmentSeconds, sideTotals, toDateTimeLocal } from "@/lib/time";
+import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, segmentSeconds, sideTotals, summaryCutoff, toDateTimeLocal, type SummaryRange } from "@/lib/time";
+import styles from "./HaruwaApp.module.css";
 import {
   ArrowLeftIcon,
   BottleIcon,
@@ -36,11 +37,11 @@ type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
 const copy = {
   ko: {
-    savedLocal: "기기에 저장됨", last24: "최근 24시간", feeding: "수유 횟수", urine: "소변", stool: "대변",
+    savedLocal: "기기에 저장됨", todaySummary: "오늘", last24: "최근 24시간", feeding: "수유 횟수", urine: "소변", stool: "대변",
     quick: "빠른 기록", breastStart: "모유 시작", breastContinue: "수유 계속", bottle: "분유 기록", recent: "최근 기록",
     seeAll: "전체 보기", home: "홈", records: "기록", settings: "설정", feedingNow: "모유 수유 중", screenOn: "화면 켜짐",
     wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
-    pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "30분이 지나면 확인만 안내하고 자동으로 종료하지 않아요.",
+    pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중에 반대쪽을 누르면 바로 전환돼요. 30분이 지나면 확인만 안내하고 자동으로 종료하지 않아요.",
     timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", today: "오늘", occurredAt: "발생 시각",
     recordedBy: "기록한 사람", me: "나", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
     light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
@@ -51,11 +52,11 @@ const copy = {
     noRecords: "아직 기록이 없어요", noRecordsHelp: "홈의 빠른 기록으로 첫 기록을 남겨보세요.", edit: "기록 수정",
   },
   ja: {
-    savedLocal: "端末に保存済み", last24: "直近24時間", feeding: "授乳回数", urine: "おしっこ", stool: "うんち",
+    savedLocal: "端末に保存済み", todaySummary: "今日", last24: "直近24時間", feeding: "授乳回数", urine: "おしっこ", stool: "うんち",
     quick: "クイック記録", breastStart: "母乳を開始", breastContinue: "授乳を続ける", bottle: "ミルクを記録", recent: "最近の記録",
     seeAll: "すべて見る", home: "ホーム", records: "記録", settings: "設定", feedingNow: "授乳中", screenOn: "画面オン",
     wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
-    pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "30分後に確認を表示しますが、自動では終了しません。",
+    pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すと、すぐに切り替わります。30分後に確認を表示しますが、自動では終了しません。",
     timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", today: "今日", occurredAt: "発生時刻",
     recordedBy: "記録者", me: "自分", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
     light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
@@ -151,6 +152,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [inviteError, setInviteError] = useState("");
   const [familyInvite, setFamilyInvite] = useState<FamilyInvite | null>(null);
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
+  const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
   const t = copy[locale];
 
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
@@ -171,8 +173,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
     : (locale === "ko" ? "동기화됨" : "同期済み");
 
   const metrics = useMemo(() => {
-    const cutoff = tick - 86_400_000;
-    const recent = babyEvents.filter((event) => new Date(event.occurredAt).getTime() >= cutoff);
+    const cutoff = summaryCutoff(summaryRange, tick);
+    const recent = babyEvents.filter((event) => {
+      const occurredAt = new Date(event.occurredAt).getTime();
+      return occurredAt >= cutoff && occurredAt <= tick;
+    });
     return recent.reduce((result, event) => {
       if (event.eventType === "FEEDING") result.feeding += 1;
       else {
@@ -182,7 +187,19 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
       }
       return result;
     }, { feeding: 0, urine: 0, stool: 0 });
-  }, [babyEvents, maps.diapers, tick]);
+  }, [babyEvents, maps.diapers, summaryRange, tick]);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem("haruwa-summary-range");
+    if (stored !== "TODAY" && stored !== "LAST_24_HOURS") return;
+    const timeout = window.setTimeout(() => setSummaryRange(stored), 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  function changeSummaryRange(nextRange: SummaryRange) {
+    setSummaryRange(nextRange);
+    window.localStorage.setItem("haruwa-summary-range", nextRange);
+  }
 
   useEffect(() => {
     const update = () => setTick(Date.now());
@@ -380,7 +397,13 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
           )}
 
           <section className="summary-section" aria-labelledby="summary-title">
-            <p className="eyebrow" id="summary-title">{t.last24}</p>
+            <div className={styles.summaryHeading}>
+              <p className="eyebrow" id="summary-title">{summaryRange === "TODAY" ? t.todaySummary : t.last24}</p>
+              <div className={styles.summaryRange} role="group" aria-label={locale === "ko" ? "집계 기간" : "集計期間"}>
+                <button type="button" aria-pressed={summaryRange === "TODAY"} onClick={() => changeSummaryRange("TODAY")}>{t.todaySummary}</button>
+                <button type="button" aria-pressed={summaryRange === "LAST_24_HOURS"} onClick={() => changeSummaryRange("LAST_24_HOURS")}>{t.last24}</button>
+              </div>
+            </div>
             <div className="metric-row">
               <div><strong>{metrics.feeding}</strong><span>{t.feeding}</span></div>
               <div><strong>{metrics.urine}</strong><span>{t.urine}</span></div>

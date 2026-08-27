@@ -28,7 +28,7 @@ function remoteBaby(row: RemoteRow): Baby {
     birthTimezone: String(row.birth_timezone),
     version: Number(row.version),
     createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    updatedAt: String(row.client_edited_at ?? row.updated_at),
     archivedAt: row.archived_at ? String(row.archived_at) : null,
   };
 }
@@ -44,7 +44,7 @@ function remoteEvent(row: RemoteRow, scopeId: string): CareEvent {
     note: row.note ? String(row.note) : null,
     version: Number(row.version),
     createdAt: String(row.created_at),
-    updatedAt: String(row.updated_at),
+    updatedAt: String(row.client_edited_at ?? row.updated_at),
     deletedAt: row.deleted_at ? String(row.deleted_at) : null,
   };
 }
@@ -117,6 +117,40 @@ async function quarantineConflict(db: HaruwaDatabase, scopeId: string, group: Lo
   });
 }
 
+export async function releaseQuarantinedConflicts(db: HaruwaDatabase, scopeId: string) {
+  const conflicts = await db.localConflicts.where("scopeId").equals(scopeId)
+    .filter((item) => !item.resolvedAt).toArray();
+  if (conflicts.length === 0) return;
+
+  await db.transaction("rw", [db.babies, db.careEvents, db.localMutations, db.localConflicts], async () => {
+    for (const conflict of conflicts) {
+      const pending = await db.localMutations.where("entityId").equals(conflict.entityId)
+        .filter((item) => item.scopeId === scopeId && item.entityType === conflict.entityType).first();
+      if (!pending) {
+        const entity = conflict.entityType === "BABY"
+          ? await db.babies.get(conflict.entityId)
+          : await db.careEvents.get(conflict.entityId);
+        if (entity) {
+          const deleted = "archivedAt" in entity ? Boolean(entity.archivedAt) : Boolean(entity.deletedAt);
+          await db.localMutations.add({
+            id: createUuidV7(),
+            scopeId,
+            entityId: conflict.entityId,
+            operation: deleted ? "DELETE" : "UPDATE",
+            entityType: conflict.entityType,
+            payload: conflict.localPayload,
+            baseVersion: Math.max(0, entity.version - 1),
+            createdAt: nowIso(),
+            attempts: 0,
+            lastError: null,
+          });
+        }
+      }
+      await db.localConflicts.put({ ...conflict, resolvedAt: nowIso() });
+    }
+  });
+}
+
 async function markMutationFailure(db: HaruwaDatabase, group: LocalMutation[], message: string) {
   await db.transaction("rw", db.localMutations, async () => {
     const current = (await db.localMutations.bulkGet(group.map((item) => item.id)))
@@ -143,20 +177,19 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
       await db.localMutations.bulkDelete(group.map((item) => item.id));
       continue;
     }
-    const existingConflict = await db.localConflicts.where("entityId").equals(first.entityId)
-      .filter((item) => item.scopeId === scopeId && !item.resolvedAt).first();
-    if (existingConflict) {
-      await quarantineConflict(db, scopeId, group, localPayload);
-      continue;
-    }
     try {
+      const editId = group.at(-1)?.id ?? first.id;
       if (first.entityType === "BABY") {
-        const { error } = await client.rpc("sync_baby", { p_baby: localPayload, p_expected_version: first.baseVersion });
+        const state = await db.appState.get(scopeId);
+        const { error } = await client.rpc("sync_baby", {
+          p_baby: { ...(localPayload as Baby), deviceId: state?.deviceId, editId },
+          p_expected_version: first.baseVersion,
+        });
         if (error) throw error;
       } else {
         const payload = localPayload as Awaited<ReturnType<typeof currentCarePayload>>;
         if (!payload.deviceId) throw new Error("동기화할 기기 ID가 없어요");
-        const { error } = await client.rpc("sync_care_event", { p_payload: payload, p_expected_version: first.baseVersion });
+        const { error } = await client.rpc("sync_care_event", { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
         if (error) throw error;
       }
       await db.localMutations.bulkDelete(group.map((item) => item.id));
@@ -171,6 +204,23 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
       throw cause;
     }
   }
+}
+
+async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {
+  const current = await db.syncStates.get(scopeId);
+  const lastCheckedAt = current?.serverClockCheckedAt ? new Date(current.serverClockCheckedAt).getTime() : 0;
+  if (Date.now() - lastCheckedAt < 21_600_000) return;
+
+  const startedAt = Date.now();
+  const { data, error } = await client.rpc("haruwa_server_time");
+  const finishedAt = Date.now();
+  if (error || typeof data !== "string") return;
+  const serverTime = new Date(data).getTime();
+  if (!Number.isFinite(serverTime)) return;
+  await markSyncState(db, scopeId, {
+    serverClockOffsetMs: Math.round(serverTime - ((startedAt + finishedAt) / 2)),
+    serverClockCheckedAt: new Date(finishedAt).toISOString(),
+  });
 }
 
 async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row: RemoteRow) {
@@ -252,6 +302,8 @@ export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClien
   }
   await markSyncState(db, scopeId, { status: "SYNCING", lastAttemptedAt: nowIso(), lastError: null });
   try {
+    await refreshServerClock(db, client, scopeId);
+    await releaseQuarantinedConflicts(db, scopeId);
     await pushMutations(db, client, scopeId);
     await pullChanges(db, client, scopeId);
     await markSyncState(db, scopeId, {
