@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
 import { HaruwaDatabase } from "./local-db";
-import { automaticSyncBackoffMs, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeScope } from "./remote-sync";
+import { applyRemoteEvent, automaticSyncBackoffMs, AUTOMATIC_SYNC_INTERVAL_MS, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeScope } from "./remote-sync";
 
 const scopeId = "local-family";
 let db: HaruwaDatabase;
@@ -33,6 +33,10 @@ function clientWithRpc(rpc: ReturnType<typeof vi.fn>) {
 }
 
 describe("pushMutations conflict safety", () => {
+  it("polls visible devices at a bounded 30-second interval", () => {
+    expect(AUTOMATIC_SYNC_INTERVAL_MS).toBe(30_000);
+  });
+
   it("uses bounded exponential backoff", () => {
     expect([1, 2, 3, 4, 5, 6, 100].map(automaticSyncBackoffMs)).toEqual([
       30_000, 120_000, 300_000, 900_000, 1_800_000, 1_800_000, 1_800_000,
@@ -197,5 +201,51 @@ describe("pushMutations conflict safety", () => {
 
     expect(rpc).toHaveBeenCalledTimes(MAX_MUTATION_GROUPS_PER_SYNC);
     expect(await db.localMutations.where("scopeId").equals(scopeId).count()).toBe(5);
+  });
+});
+
+describe("remote timer reconciliation", () => {
+  it("removes a local active timer when another device has finished it", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-27T09:17:47.156Z");
+    const segment = await db.feedingSegments.where("eventId").equals(eventId).first();
+    await db.localMutations.clear();
+
+    await applyRemoteEvent(db, scopeId, {
+      id: eventId,
+      family_id: scopeId,
+      baby_id: baby.id,
+      event_type: "FEEDING",
+      occurred_at: "2026-08-27T09:17:47.156Z",
+      ended_at: "2026-08-27T09:33:42.943Z",
+      note: null,
+      version: 5,
+      created_at: "2026-08-27T09:17:47.156Z",
+      updated_at: "2026-08-27T09:34:00.000Z",
+      client_edited_at: "2026-08-27T09:33:42.943Z",
+      deleted_at: null,
+      feeding_details: [{
+        method: "BREAST",
+        milk_type: null,
+        offered_ml: null,
+        consumed_ml: null,
+        amount_known: false,
+      }],
+      feeding_segments: [{
+        id: segment!.id,
+        side: "LEFT",
+        started_at: segment!.startedAt,
+        ended_at: "2026-08-27T09:33:42.943Z",
+        sequence: 1,
+      }],
+      diaper_details: [],
+    });
+
+    const state = await db.appState.get(scopeId);
+    const event = await db.careEvents.get(eventId);
+    const segments = await db.feedingSegments.where("eventId").equals(eventId).toArray();
+    expect(state?.activeTimers).toEqual([]);
+    expect(event?.endedAt).toBe("2026-08-27T09:33:42.943Z");
+    expect(segments.every((item) => item.endedAt !== null)).toBe(true);
   });
 });

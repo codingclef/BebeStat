@@ -11,6 +11,7 @@ type RemoteRow = Record<string, unknown>;
 
 export const MAX_MUTATION_GROUPS_PER_SYNC = 25;
 export const MANUAL_SYNC_MIN_INTERVAL_MS = 10_000;
+export const AUTOMATIC_SYNC_INTERVAL_MS = 30_000;
 const AUTOMATIC_SYNC_BACKOFF_MS = [30_000, 120_000, 300_000, 900_000, 1_800_000] as const;
 
 export function automaticSyncBackoffMs(consecutiveFailures: number) {
@@ -223,7 +224,7 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
   });
 }
 
-async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row: RemoteRow) {
+export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row: RemoteRow) {
   const event = remoteEvent(row, scopeId);
   const hasPending = await db.localMutations.where("entityId").equals(event.id).count();
   if (hasPending > 0) return;
@@ -360,9 +361,13 @@ export function useRemoteSync(scopeId: string | null) {
     void syncNow().catch(() => undefined);
     const online = () => { void syncNow().catch(() => undefined); };
     const visible = () => { if (document.visibilityState === "visible") void syncNow().catch(() => undefined); };
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void syncNow().catch(() => undefined);
+    }, AUTOMATIC_SYNC_INTERVAL_MS);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visible);
     return () => {
+      window.clearInterval(interval);
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", visible);
     };

@@ -1577,18 +1577,19 @@ local_app_state
 
 ### 16.4 sync trigger
 
-v0.1은 서버 변경을 계속 감시하지 않는다. 다음 명시적 계기에서만 push/pull한다.
+v0.1은 다음 계기에서 push/pull한다.
 
 - 앱 시작 또는 로그인/session 복구 후
 - `online` event
 - `visibilityState`가 visible로 전환
 - 로컬 기록·수정·삭제 직후 즉시 push하고 ACK 뒤 incremental pull
 - 사용자의 `지금 동기화` 탭
+- 앱이 foreground/visible인 동안 30초 간격의 저부하 incremental polling
 - 실패한 요청은 앱이 visible인 동안 exponential backoff로 재시도
 
-v0.1에는 30초 주기 polling과 Realtime subscription을 넣지 않는다. 따라서 다른 부모가 만든 기록은 내 앱을 다시 열거나, 앱으로 돌아오거나, `지금 동기화`를 누른 때 반영될 수 있으며 UI에 마지막 성공 시각을 표시한다.
+가족 dogfood에서 계속 열린 기기에 다른 부모의 수유 종료가 남지 않는 문제가 확인되어 v0.1에 30초 foreground polling을 추가했다. hidden 상태에서는 polling하지 않고, in-process promise와 family Web Lock으로 중복 실행을 막으며 기존 backoff·pass당 25 entity 제한을 적용한다.
 
-v0.2에서는 Realtime을 “변경됨” 신호로 사용해 incremental pull을 실행한다. 연결 누락 복구는 앱 시작·포커스·온라인 복귀 pull이 담당하고, 실제 dogfood에서 지연 문제가 확인될 때만 저빈도 foreground polling을 fallback으로 추가한다.
+v0.2에서는 Realtime을 “변경됨” 신호로 사용해 incremental pull을 실행한다. 연결 누락 복구는 앱 시작·포커스·온라인 복귀 pull과 저빈도 foreground polling이 담당하며, 측정 결과에 따라 polling을 보조 또는 대체한다.
 
 Background Sync API는 progressive enhancement로만 사용할 수 있고 correctness의 필수 조건이 아니다.
 
@@ -1921,7 +1922,7 @@ Phase 2 후속 항목:
 - Hospital mode와 print CSS/PDF; 자유 메모 기본 숨김과 명시적 포함
 - 사람이 읽는 CSV 내보내기
 - Realtime invalidation과 missed-message incremental pull
-- dogfood에서 필요한 경우에만 저빈도 foreground polling fallback 추가
+- Realtime 적용 후 30초 foreground polling의 유지·완화·대체를 부하 측정으로 결정
 - 야간 테마와 accessibility pass
 
 Exit criteria:
@@ -1986,8 +1987,8 @@ Exit criteria:
 
 | 버전 | 이번 버전에서 제공 | 의도적으로 보류하고 다음에 대응 |
 |---|---|---|
-| **v0.1 가족 beta** | 부모 2명 이메일 지정 초대와 owner 이전, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 같은 기록의 실제 수정 시각 우선 수렴과 30일 revision history, 최소 tombstone, 암호화 backup/restore, 홈 오늘/최근 24시간 기록 지표 | 30초 polling·Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
-| **v0.2 이해와 공유** | 수면, 데이터 품질 상태, metric별 개인 변화 기준, 기록 누락 표시, 체중·체온·특이사항, 일본어 기본 병원 모드, 자유 메모 opt-in, CSV/print/PDF, Realtime invalidation과 누락 복구 pull, 필요 시 저빈도 polling fallback | 정상/비정상 판정과 임상 경고 없음 |
+| **v0.1 가족 beta** | 부모 2명 이메일 지정 초대와 owner 이전, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행과 visible 30초 polling 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 같은 기록의 실제 수정 시각 우선 수렴과 30일 revision history, 최소 tombstone, 암호화 backup/restore, 홈 오늘/최근 24시간 기록 지표 | Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
+| **v0.2 이해와 공유** | 수면, 데이터 품질 상태, metric별 개인 변화 기준, 기록 누락 표시, 체중·체온·특이사항, 일본어 기본 병원 모드, 자유 메모 opt-in, CSV/print/PDF, Realtime invalidation과 누락 복구 pull, 30초 polling 유지·완화 판단 | 정상/비정상 판정과 임상 경고 없음 |
 | **v0.3 검수 콘텐츠·임상 reference** | 일본 대상과 적용 조건을 검토한 출처·version·reviewer 기반 reference, 출처 충돌 표시, 과거 report 재현, 월령별 발달·상호작용·놀이 guide와 안전 문구 | 검토되지 않은 rule의 자동 경고와 출처 없는 월령별 조언 금지 |
 | **v0.4 AI** | ChatGPT 형태의 대화 화면, 일반 질문/우리 아기 기록 질문 mode 분리, 별도 동의, 최소·비식별 context, read-only tool, 검수 guide 검색, 답변 출처, provider별 safety eval, 기본 로컬 대화 저장 | 진단·처방·DB write action, 일반 mode의 개인 기록 전송, 임의 발달 일정 생성 금지 |
 | **공개 제공 전** | APPI/아동 데이터/해외 이전 검토, 책임 제한 조항과 프로그램 의료기기 해당성의 일본 전문가 검토, 약관·개인정보처리방침·계정 삭제, owner 계정 복구와 본인 확인, 운영자 audit와 incident response, 콘텐츠 수정·회수 절차, 자동 backup/SLA, 상업용 hosting, 장기 미접속 기기와 tombstone purge, 브랜드·일본어 의료 문구 검수 | 포괄적 면책 문구, 가족 beta의 수동 owner 복구 가정과 Hobby/Free plan을 그대로 공개 서비스에 사용하지 않음 |
@@ -2073,7 +2074,7 @@ Exit criteria:
 34. **장시간 수유 확인**: active 수유 30분에 session당 1회 확인, 자동 종료 없음, pause 시간 제외
 35. **야간 테마**: system 설정 자동 연동, 사용자가 `시스템/밝게/어둡게` override 가능
 36. **일본어 검수**: 가족 beta는 일본어 가능한 사용자가 병원 label을 1차 검수하고, 임상 reference/공개 전 일본 의료인 검수 별도 확보
-37. **v0.1 동기화 범위**: 앱 시작·session 복구·온라인 복귀·화면 복귀·로컬 변경·수동 실행 때 push/pull하고 마지막 성공 시각 표시. 30초 polling과 Realtime은 넣지 않으며, v0.2에서 Realtime invalidation과 필요 시 저빈도 fallback polling으로 대응
+37. **v0.1 동기화 범위**: 앱 시작·session 복구·온라인 복귀·화면 복귀·로컬 변경·수동 실행과 visible 상태 30초 polling으로 push/pull하고 마지막 성공 시각 표시. hidden 상태는 polling하지 않고 중복 lock·backoff·pass 상한으로 부하를 제한하며, v0.2에서 Realtime invalidation이 polling을 보조하거나 대체
 38. **AI 대화 화면**: v0.4에서 일반적인 chat UI를 제공하되 `일반 육아 질문`은 개인 기록을 보내지 않고, `우리 아기 기록 질문`을 사용자가 선택한 때만 최소 집계 context를 전송
 39. **월령별 가이드**: v0.3에서 진단·발달 평가가 아닌 선택형 `해볼 수 있어요` 콘텐츠로 제공. 출처·적용 연령·교정 연령 정책·안전 문구·검수일을 version 관리하고 AI는 ACTIVE 콘텐츠만 사용
 40. **공개 서비스 면책**: 일반 정보·비의료 목적을 화면과 약관에 명확히 하되 포괄적 무책임 조항에 의존하지 않음. 실제 기능·광고 문구를 기준으로 일본 소비자계약법과 프로그램 의료기기 해당성을 전문가가 공개 전에 검토

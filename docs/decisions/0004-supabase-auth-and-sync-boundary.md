@@ -1,6 +1,6 @@
 # ADR 0004: Supabase는 가족 원격 원본이고 IndexedDB는 UI의 로컬 원본이다
 
-- 상태: Superseded in part by ADR 0005
+- 상태: Superseded in part by ADR 0005 and ADR 0006
 - 날짜: 2026-08-26
 - 관련 범위: Phase 2 auth, remote sync, PWA
 
@@ -15,7 +15,7 @@ HARUWA는 네트워크가 불안정한 새벽에도 기록 tap이 즉시 완료�
 3. 최초 로그인 사용자는 owner 1명인 가족을 원자적으로 생성하고, 로그인 전 로컬 기록은 그 가족 scope로 한 번만 이전한다.
 4. 모든 public health table에 RLS를 켜고 익명 권한을 회수한다. 인증 사용자의 일반 write도 회수하고, 가족 membership과 version을 확인하는 `sync_baby`, `sync_care_event` RPC만 write 경계로 사용한다.
 5. care event와 detail/segment 갱신은 한 DB transaction에서 처리한다. client UUID와 version compare-and-swap으로 retry는 idempotent하게 처리하고 version 충돌은 자동 덮어쓰지 않는다.
-6. 앱 시작, session 복구, online 복귀, visible 복귀, 로컬 write 직후, 사용자의 `지금 동기화`에서 push 후 incremental pull한다. v0.1에는 polling과 Realtime을 넣지 않는다.
+6. 앱 시작, session 복구, online 복귀, visible 복귀, 로컬 write 직후, 사용자의 `지금 동기화`에서 push 후 incremental pull한다. foreground polling 추가 결정은 ADR 0006을 따른다.
 7. 로그아웃 전에 pending mutation이 없어야 하며, 로그아웃 시 현재 가족 scope의 로컬 건강정보를 제거한다.
 8. Supabase 환경 변수가 없는 빌드는 기존 local-only 모드로 동작한다. 브라우저에는 URL과 publishable key만 제공한다. `service_role`은 서버 Route Handler에서 허용된 beta user의 최초 Auth 계정 생성에만 사용하고 client component, browser bundle, 응답·로그에는 절대 포함하지 않는다.
 9. version conflict는 재시도 대기열에서 즉시 제거하고 `localConflicts.localPayload`에 격리한다. 같은 entity의 미해결 conflict가 있으면 이후 변경도 원격 RPC를 호출하지 않고 해당 conflict에 병합한다. 일시적인 네트워크·서버 오류만 대기열에 남긴다.
