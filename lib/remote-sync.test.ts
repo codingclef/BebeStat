@@ -209,9 +209,7 @@ describe("remote timer reconciliation", () => {
     const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
     const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-27T09:17:47.156Z");
     const segment = await db.feedingSegments.where("eventId").equals(eventId).first();
-    await db.localMutations.clear();
-
-    await applyRemoteEvent(db, scopeId, {
+    const completedRemoteEvent = {
       id: eventId,
       family_id: scopeId,
       baby_id: baby.id,
@@ -239,7 +237,13 @@ describe("remote timer reconciliation", () => {
         sequence: 1,
       }],
       diaper_details: [],
-    });
+    };
+
+    expect(await applyRemoteEvent(db, scopeId, completedRemoteEvent)).toBe(false);
+    expect((await db.appState.get(scopeId))?.activeTimers).toHaveLength(1);
+
+    await db.localMutations.clear();
+    expect(await applyRemoteEvent(db, scopeId, completedRemoteEvent)).toBe(true);
 
     const state = await db.appState.get(scopeId);
     const event = await db.careEvents.get(eventId);

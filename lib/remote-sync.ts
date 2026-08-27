@@ -227,7 +227,7 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
 export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row: RemoteRow) {
   const event = remoteEvent(row, scopeId);
   const hasPending = await db.localMutations.where("entityId").equals(event.id).count();
-  if (hasPending > 0) return;
+  if (hasPending > 0) return false;
   const feedingRow = one<RemoteRow>(row.feeding_details);
   const diaperRow = one<RemoteRow>(row.diaper_details);
   const segmentRows = many<RemoteRow>(row.feeding_segments).sort((left, right) => Number(left.sequence) - Number(right.sequence));
@@ -270,6 +270,7 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
     }
     await db.appState.put({ ...state, activeTimers, updatedAt: nowIso() });
   });
+  return true;
 }
 
 async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {
@@ -291,8 +292,14 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
     const updatedAt = String(row.updated_at);
     return updatedAt > cursorAt || (updatedAt === cursorAt && String(row.id) > (state?.lastPulledId ?? ""));
   });
-  for (const row of filtered) await applyRemoteEvent(db, scopeId, row as RemoteRow);
-  const last = filtered.at(-1);
+  let last: RemoteRow | undefined;
+  for (const row of filtered) {
+    // Never move the cursor past a row temporarily protected by a local
+    // mutation. Otherwise its remote winner could be skipped forever after
+    // that mutation is acknowledged in a later bounded sync pass.
+    if (!await applyRemoteEvent(db, scopeId, row as RemoteRow)) break;
+    last = row as RemoteRow;
+  }
   if (last) await markSyncState(db, scopeId, { lastPulledUpdatedAt: String(last.updated_at), lastPulledId: String(last.id) });
 }
 
