@@ -1,7 +1,7 @@
 # HARUWA 제품 로드맵
 
 > 갱신일: 2026-08-29
-> 현재 production 사양: [`current-v0.1-spec-ko.md`](current-v0.1-spec-ko.md)
+> 현재 production 사양: [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md)
 
 이 문서는 아직 제공하지 않는 기능만 관리한다. 구현과 production 배포가 끝난 기능은 현재 사양으로 옮긴다.
 
@@ -12,16 +12,12 @@
 - owner 소유권 이전과 owner 계정 상실 시 지원 절차
 - Supabase/Vercel의 요청량·RPC 실패율·DB CPU를 건강정보 없이 수집하고 자동 경보하는 운영 지표
 
-## v0.2 이해와 공유
+## v0.2 후속 안정화
 
-- 수면 시작·종료·수정과 요약
-- 체중·체온·특이사항 원자료
-- 기록 누락 가능성과 표본 수를 포함한 데이터 품질 표시
-- 지표별 개인 baseline과 변화 기준. 정상·비정상 판정은 하지 않음
-- 일본어 기본 병원 모드와 자유 메모 포함 여부 선택
-- CSV, 인쇄, PDF
 - Realtime을 변경 알림으로 검토하되 누락 복구 pull은 유지
 - Realtime 도입 뒤 30초 polling의 유지·완화·대체를 실제 부하로 결정
+- 병원용 일본어 문구를 실사용 검토 후 다듬기
+- 충분한 실제 기록이 모인 뒤 개인 baseline 문구와 지표별 기준을 재검토
 
 ## v0.3 검수 콘텐츠와 월령별 팁
 

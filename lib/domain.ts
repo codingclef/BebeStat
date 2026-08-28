@@ -4,7 +4,10 @@ export type Locale = "ko" | "ja";
 export type FeedingMethod = "BREAST" | "BOTTLE";
 export type MilkType = "FORMULA" | "EXPRESSED_BREAST_MILK";
 export type FeedingSide = "LEFT" | "RIGHT";
-export type CareEventType = "FEEDING" | "DIAPER";
+export type CareEventType = "FEEDING" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
+export type MeasurementKind = "WEIGHT" | "TEMPERATURE";
+export type MeasurementUnit = "G" | "CELSIUS";
+export type ObservationCode = "ALERTNESS" | "FEEDING_BEHAVIOR" | "VOMITING" | "SKIN" | "BREATHING" | "RASH" | "OTHER" | "RECORDING_INCOMPLETE";
 export type DiaperAmount = "SMALL" | "MEDIUM" | "LARGE";
 export type StoolColor = "MECONIUM_BLACK" | "DARK_GREEN" | "GREEN" | "YELLOW" | "BROWN" | "RED" | "PALE_WHITE" | "OTHER" | "UNKNOWN";
 export type StoolConsistency = "WATERY" | "LOOSE" | "SOFT" | "FORMED" | "HARD" | "UNKNOWN";
@@ -91,6 +94,21 @@ export type DiaperDetail = {
   stoolConsistency: StoolConsistency | null;
 };
 
+export type MeasurementDetail = {
+  eventId: string;
+  kind: MeasurementKind;
+  value: number;
+  unit: MeasurementUnit;
+  measuredAtFacility: boolean | null;
+};
+
+export type HealthObservationItem = {
+  id: string;
+  eventId: string;
+  code: ObservationCode;
+  value: string;
+};
+
 export type ActiveTimer = {
   eventId: string;
   babyId: string;
@@ -129,6 +147,8 @@ export type CareSnapshot = {
   feedingDetails: FeedingDetail[];
   feedingSegments: FeedingSegment[];
   diaperDetails: DiaperDetail[];
+  measurementDetails: MeasurementDetail[];
+  healthObservationItems: HealthObservationItem[];
   syncState: LocalSyncState | null;
   pendingCount: number;
   conflictCount: number;
@@ -160,10 +180,29 @@ export type RecordDiaperInput = {
   stoolConsistency?: StoolConsistency | null;
 };
 
+export type RecordMeasurementInput = {
+  babyId: string;
+  occurredAt: string;
+  kind: MeasurementKind;
+  value: number;
+  measuredAtFacility?: boolean | null;
+  note?: string | null;
+};
+
+export type RecordObservationInput = {
+  babyId: string;
+  occurredAt: string;
+  code: ObservationCode;
+  value?: string;
+  note?: string | null;
+};
+
 export type UpdateEventInput = {
   eventId: string;
   babyId: string;
   occurredAt: string;
+  /** Explicit end time for interval records such as sleep. */
+  endedAt?: string | null;
   note: string | null;
   /** Used only by the explicit revision recovery flow for a soft-deleted row. */
   restoreDeleted?: boolean;
@@ -172,6 +211,8 @@ export type UpdateEventInput = {
   };
   bottle?: Omit<RecordBottleInput, "babyId" | "occurredAt">;
   diaper?: Omit<RecordDiaperInput, "babyId" | "occurredAt">;
+  measurement?: Omit<RecordMeasurementInput, "babyId" | "occurredAt" | "note">;
+  observation?: Omit<RecordObservationInput, "babyId" | "occurredAt" | "note">;
 };
 
 export function createUuidV7(timestamp = Date.now()) {

@@ -79,6 +79,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 7. revision history는 사용자 동작으로만 읽고, 한 번에 최대 30건만 표시한다. React render, polling, sync 완료 callback에서 자동 조회하지 않는다.
 8. 과거 care event 복원은 로컬 transaction 한 번과 mutation 한 건으로 표현한다. 삭제 복원과 값 수정을 별도 원격 요청으로 연쇄하지 않는다.
 9. 복원 UI는 raw payload를 노출하지 않고, 현재 family에서 archive되지 않은 아이에 속하며 완결된 형식만 복원 가능하게 한다.
+10. `sync_care_event_v2` 같은 확장 wrapper는 기존 LWW core를 한 번만 호출하고 `APPLIED`일 때만 상세 table을 변경한다. wrapper 자기 호출, trigger 기반 재호출, stale/duplicate 상세 재적용은 금지한다.
 
 revision history 필수 회귀 테스트:
 
@@ -111,6 +112,7 @@ revision history 필수 회귀 테스트:
 - 여러 기기 backup을 합칠 때 UUID가 같은 row와 내용이 유사한 row를 구분하고, 모호한 후보는 사용자 선택 없이 자동 병합하지 않는다.
 - backup 복원 직후에는 pass당 최대 25 entity인 sync를 한 번만 실행한다. 남은 queue는 visible 30초 주기로 재개하며 한 사용자 동작으로 연속 pass를 돌리지 않는다.
 - migration은 새 column/table/function을 적용한 뒤 기존 data와 pending client의 호환을 확인한다.
+- 새 detail table은 기기 backup·복원·scope purge·revision snapshot에 동시에 포함한다. 이전 backup에 새 배열이 없어도 읽을 수 있어야 한다.
 - production migration 실패 시 project 삭제나 hard reset부터 하지 않는다. 읽기 전용 확인, backup, forward repair 순서로 대응한다.
 
 ## 8. 인증과 비밀정보
@@ -138,6 +140,8 @@ revision history 필수 회귀 테스트:
 - 주요 touch target은 최소 44×44 CSS px를 유지한다.
 - 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
 - UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
+- 화면 전환 시 새 화면은 맨 위에서 시작하고 iOS·Android 모두 document 너비를 넘지 않아야 한다.
+- 분석과 병원 요약은 local snapshot의 순수 계산이어야 하며 render나 계산 결과가 sync 또는 원격 query를 일으키면 안 된다.
 
 ## 11. 변경별 필수 검증
 
@@ -217,3 +221,4 @@ Supabase CPU 급등 또는 health check 실패 시:
 - [ADR 0009 — legacy release와 복원 sync 상한](../decisions/0009-bounded-legacy-release-and-restore-sync.md)
 - [ADR 0010 — 수동 service worker update](../decisions/0010-passive-service-worker-updates.md)
 - [ADR 0011 — 기기 설정과 제한된 revision 복구](../decisions/0011-device-preferences-and-bounded-revision-recovery.md)
+- [ADR 0012 — v0.2 관찰 기록과 bounded sync wrapper](../decisions/0012-v02-observational-events-and-bounded-sync-wrapper.md)

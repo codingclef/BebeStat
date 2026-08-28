@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, LocalMutation } from "./domain";
+import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail } from "./domain";
 import { createUuidV7, nowIso } from "./domain";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
 import { getSupabaseClient } from "./supabase-client";
@@ -83,13 +83,15 @@ async function markSyncState(db: HaruwaDatabase, scopeId: string, patch: Partial
 }
 
 async function currentCarePayload(db: HaruwaDatabase, event: CareEvent) {
-  const [feeding, segments, diaper, state] = await Promise.all([
+  const [feeding, segments, diaper, measurement, observations, state] = await Promise.all([
     db.feedingDetails.get(event.id),
     db.feedingSegments.where("eventId").equals(event.id).sortBy("sequence"),
     db.diaperDetails.get(event.id),
+    db.measurementDetails.get(event.id),
+    db.healthObservationItems.where("eventId").equals(event.id).toArray(),
     db.appState.get(event.scopeId),
   ]);
-  return { event, feeding: feeding ?? null, segments, diaper: diaper ?? null, deviceId: state?.deviceId };
+  return { event, feeding: feeding ?? null, segments, diaper: diaper ?? null, measurement: measurement ?? null, observations, deviceId: state?.deviceId };
 }
 
 async function currentMutationPayload(db: HaruwaDatabase, mutation: LocalMutation) {
@@ -197,7 +199,7 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
       } else {
         const payload = localPayload as Awaited<ReturnType<typeof currentCarePayload>>;
         if (!payload.deviceId) throw new Error("동기화할 기기 ID가 없어요");
-        const { error } = await client.rpc("sync_care_event", { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
+        const { error } = await client.rpc("sync_care_event_v2", { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
         if (error) throw error;
       }
       await db.localMutations.bulkDelete(group.map((item) => item.id));
@@ -244,6 +246,8 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
   if (hasPending > 0) return false;
   const feedingRow = one<RemoteRow>(row.feeding_details);
   const diaperRow = one<RemoteRow>(row.diaper_details);
+  const measurementRow = one<RemoteRow>(row.measurement_details);
+  const observationRows = many<RemoteRow>(row.health_observation_items);
   const segmentRows = many<RemoteRow>(row.feeding_segments).sort((left, right) => Number(left.sequence) - Number(right.sequence));
   const feeding: FeedingDetail | null = feedingRow ? {
     eventId: event.id,
@@ -266,11 +270,25 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
     id: String(segment.id), eventId: event.id, side: segment.side as FeedingSegment["side"],
     startedAt: String(segment.started_at), endedAt: segment.ended_at ? String(segment.ended_at) : null, sequence: Number(segment.sequence),
   }));
+  const measurement: MeasurementDetail | null = measurementRow ? {
+    eventId: event.id,
+    kind: measurementRow.kind as MeasurementDetail["kind"],
+    value: Number(measurementRow.value),
+    unit: measurementRow.unit as MeasurementDetail["unit"],
+    measuredAtFacility: measurementRow.measured_at_facility === null ? null : Boolean(measurementRow.measured_at_facility),
+  } : null;
+  const observations: HealthObservationItem[] = observationRows.map((item) => ({
+    id: String(item.id), eventId: event.id,
+    code: item.code as HealthObservationItem["code"], value: String(item.value),
+  }));
 
-  await db.transaction("rw", [db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.appState], async () => {
+  await db.transaction("rw", [db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState], async () => {
     await db.careEvents.put(event);
     if (feeding) await db.feedingDetails.put(feeding); else await db.feedingDetails.delete(event.id);
     if (diaper) await db.diaperDetails.put(diaper); else await db.diaperDetails.delete(event.id);
+    if (measurement) await db.measurementDetails.put(measurement); else await db.measurementDetails.delete(event.id);
+    await db.healthObservationItems.where("eventId").equals(event.id).delete();
+    if (observations.length > 0) await db.healthObservationItems.bulkPut(observations);
     const oldSegmentIds = (await db.feedingSegments.where("eventId").equals(event.id).toArray()).map((segment) => segment.id);
     if (oldSegmentIds.length > 0) await db.feedingSegments.bulkDelete(oldSegmentIds);
     if (segments.length > 0) await db.feedingSegments.bulkPut(segments);
@@ -299,7 +317,7 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
   const state = await db.syncStates.get(scopeId);
   const cursorAt = state?.lastPulledUpdatedAt ?? "1970-01-01T00:00:00.000Z";
   const { data: eventRows, error: eventError } = await client.from("care_events")
-    .select("*, feeding_details(*), feeding_segments(*), diaper_details(*)")
+    .select("*, feeding_details(*), feeding_segments(*), diaper_details(*), measurement_details(*), health_observation_items(*)")
     .in("baby_id", babyIds).gte("updated_at", cursorAt).order("updated_at").order("id").limit(1000);
   if (eventError) throw eventError;
   const filtered = (eventRows ?? []).filter((row) => {

@@ -2,7 +2,7 @@
 
 HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 함께 쓰는 신생아 건강 기록 PWA입니다.
 
-현재는 부모 2명이 실제 기기에서 사용하는 **비공개 가족용 v0.1 beta**입니다.
+현재는 부모 2명이 실제 기기에서 사용하는 **비공개 가족용 v0.2 beta**입니다.
 
 - Live prototype: https://haruwa.vercel.app
 
@@ -24,11 +24,14 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - 실제 수정 시각 우선 동기화, 호출 상한·backoff·timeout, pending 기록 보호 로그아웃
 - Supabase 장애 중에도 `/rescue`에서 모든 로컬 범위를 암호화해 내보내는 긴급 기기 백업
 - 빈 owner 가족에서 백업 내용을 아이별 기록 수로 미리 확인하고 선택 복원하는 암호화 backup 복구
+- 수면 시작·종료·수정, 체중·체온·특이사항 원자료 기록
+- 기록 누락·동기화 상태를 포함한 데이터 품질과 개인 24시간 baseline 비교
+- 일본어 기본 병원 모드, CSV 내보내기와 인쇄/PDF 저장
 
 ## 문서 기준
 
 - [문서 안내](docs/README.md): 어떤 문서가 무엇의 기준인지 설명
-- [현재 v0.1 사양](docs/product/current-v0.1-spec-ko.md): 운영 앱에서 실제 제공하는 동작의 기준 문서
+- [현재 v0.2 사양](docs/product/current-v0.2-spec-ko.md): 운영 앱에서 실제 제공하는 동작의 기준 문서
 - [제품 로드맵](docs/product/roadmap-ko.md): 아직 제공하지 않는 v0.2 이후 계획
 - [구현 안전수칙](docs/engineering/implementation-guardrails-ko.md): 데이터 손실과 Supabase 과부하를 막는 필수 규칙·배포 체크리스트
 - [종합 제품·기술 설계](docs/product/newborn-health-product-technical-design-ko.md): 배경, 검토 내용, 장기 설계 참고
@@ -61,5 +64,5 @@ Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우
 - 기록은 먼저 IndexedDB에 저장되고, Supabase가 설정된 환경에서는 로그인한 가족 DB로 push/pull 됩니다.
 - Supabase 환경 변수가 없는 개발·배포 환경은 기존 local-only 모드로 안전하게 동작합니다.
 - 원격 프로젝트에 migration을 적용하기 전에는 인증·원격 복구가 활성화되지 않습니다.
-- 소유권 이전, 여러 기기 백업 간 중복 병합, Realtime, 병원 모드와 공개 서비스 운영 기능은 아직 제공하지 않습니다.
+- 소유권 이전, Realtime, 공개 서비스 운영 기능은 아직 제공하지 않습니다.
 - 주요 대상 기기는 iPhone 17과 Galaxy Z Flip7입니다.

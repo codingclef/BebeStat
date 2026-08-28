@@ -164,6 +164,20 @@ describe("pushMutations conflict safety", () => {
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_payload: { editId: pending.at(-1)?.id } });
   });
 
+  it("sends v0.2 details through the bounded wrapper in one grouped RPC", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.clear();
+    const eventId = await repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-28T00:00:00.000Z", kind: "TEMPERATURE", value: 37.2, measuredAtFacility: false });
+    const rpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "APPLIED" }, error: null });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0][0]).toBe("sync_care_event_v2");
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_payload: { event: { id: eventId, eventType: "MEASUREMENT" }, measurement: { kind: "TEMPERATURE", value: 37.2, unit: "CELSIUS" }, observations: [] } });
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
   it("does not resurrect a mutation when another tab already synced it", async () => {
     const { eventId } = await pendingBottle();
     let calls = 0;
@@ -294,5 +308,22 @@ describe("remote timer reconciliation", () => {
     expect(state?.activeTimers).toEqual([]);
     expect(event?.endedAt).toBe("2026-08-27T09:33:42.943Z");
     expect(segments.every((item) => item.endedAt !== null)).toBe(true);
+  });
+
+  it("applies remote v0.2 details without creating a local mutation", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.clear();
+    const eventId = "0198f4f0-1000-7000-8000-000000000001";
+    const applied = await applyRemoteEvent(db, scopeId, {
+      id: eventId, family_id: scopeId, baby_id: baby.id, event_type: "OBSERVATION",
+      occurred_at: "2026-08-28T01:00:00.000Z", ended_at: null, note: "볼",
+      version: 1, created_at: "2026-08-28T01:00:00.000Z", updated_at: "2026-08-28T01:00:00.000Z",
+      client_edited_at: "2026-08-28T01:00:00.000Z", deleted_at: null,
+      feeding_details: [], feeding_segments: [], diaper_details: [], measurement_details: [],
+      health_observation_items: [{ id: "0198f4f0-1000-7000-8000-000000000002", code: "RASH", value: "PRESENT" }],
+    });
+    expect(applied).toBe(true);
+    expect(await db.healthObservationItems.where("eventId").equals(eventId).toArray()).toEqual([expect.objectContaining({ code: "RASH", value: "PRESENT" })]);
+    expect(await db.localMutations.count()).toBe(0);
   });
 });

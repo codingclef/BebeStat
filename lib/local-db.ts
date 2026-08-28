@@ -9,6 +9,8 @@ import type {
   LocalConflict,
   LocalMutation,
   LocalSyncState,
+  MeasurementDetail,
+  HealthObservationItem,
 } from "./domain";
 
 export class HaruwaDatabase extends Dexie {
@@ -21,6 +23,8 @@ export class HaruwaDatabase extends Dexie {
   localMutations!: EntityTable<LocalMutation, "id">;
   syncStates!: EntityTable<LocalSyncState, "scopeId">;
   localConflicts!: EntityTable<LocalConflict, "id">;
+  measurementDetails!: EntityTable<MeasurementDetail, "eventId">;
+  healthObservationItems!: EntityTable<HealthObservationItem, "id">;
 
   constructor(name = "haruwa-local") {
     super(name);
@@ -47,6 +51,19 @@ export class HaruwaDatabase extends Dexie {
       await transaction.table("babies").toCollection().modify((baby) => {
         if (typeof baby.version !== "number") baby.version = 1;
       });
+    });
+    this.version(3).stores({
+      babies: "id, scopeId, birthDate, updatedAt, archivedAt",
+      careEvents: "id, [scopeId+babyId], [babyId+occurredAt], eventType, updatedAt, deletedAt",
+      feedingDetails: "eventId, method",
+      feedingSegments: "id, eventId, [eventId+sequence]",
+      diaperDetails: "eventId",
+      measurementDetails: "eventId, kind",
+      healthObservationItems: "id, eventId, code",
+      appState: "scopeId",
+      localMutations: "id, [scopeId+createdAt], entityId, entityType, operation",
+      syncStates: "scopeId, status, lastSuccessfulSyncAt",
+      localConflicts: "id, [scopeId+createdAt], entityId, entityType, resolvedAt",
     });
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, UpdateEventInput } from "./domain";
+import type { DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, MeasurementDetail, ObservationCode, UpdateEventInput } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
 import { getSupabaseClient } from "./supabase-client";
 
@@ -21,7 +21,7 @@ export type RevisionHistoryRow = {
 
 export type RecoverableRevision = {
   input: UpdateEventInput;
-  kind: "BREAST" | "BOTTLE" | "DIAPER";
+  kind: "BREAST" | "BOTTLE" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
 };
 
 function object(value: unknown): JsonObject | null {
@@ -64,6 +64,28 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
     note: nullableString(field(event, "note")),
     restoreDeleted: true,
   };
+
+  if (eventType === "SLEEP") {
+    const endedAt = requiredString(field(event, "endedAt", "ended_at"));
+    if (!endedAt) return null;
+    return { kind: "SLEEP", input: { ...base, endedAt } };
+  }
+
+  if (eventType === "MEASUREMENT") {
+    const measurement = object(root.measurement);
+    const kind = measurement ? requiredString(field(measurement, "kind")) : null;
+    const value = measurement ? nullableNumber(field(measurement, "value")) : null;
+    if ((kind !== "WEIGHT" && kind !== "TEMPERATURE") || value === null || value <= 0) return null;
+    return { kind: "MEASUREMENT", input: { ...base, measurement: { kind: kind as MeasurementDetail["kind"], value, measuredAtFacility: Boolean(field(measurement!, "measuredAtFacility", "measured_at_facility")) } } };
+  }
+
+  if (eventType === "OBSERVATION") {
+    const values = Array.isArray(root.observations) ? root.observations : [];
+    const observation = object(values[0]);
+    const code = observation ? requiredString(field(observation, "code")) : null;
+    if (!code) return null;
+    return { kind: "OBSERVATION", input: { ...base, observation: { code: code as ObservationCode, value: nullableString(field(observation!, "value")) ?? "PRESENT" } } };
+  }
 
   if (eventType === "DIAPER") {
     const diaper = object(root.diaper);

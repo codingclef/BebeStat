@@ -6,7 +6,7 @@
 
 | 문서 | 역할 | 갱신 시점 |
 |---|---|---|
-| [`product/current-v0.1-spec-ko.md`](product/current-v0.1-spec-ko.md) | 운영 앱에서 지금 실제로 제공하는 사양 | 사용자 동작, 권한, 데이터 규칙, 배포 상태가 바뀔 때 |
+| [`product/current-v0.2-spec-ko.md`](product/current-v0.2-spec-ko.md) | 운영 앱에서 지금 실제로 제공하는 사양 | 사용자 동작, 권한, 데이터 규칙, 배포 상태가 바뀔 때 |
 | [`product/roadmap-ko.md`](product/roadmap-ko.md) | 아직 제공하지 않는 후속 버전 계획 | 우선순위나 버전 범위가 바뀔 때 |
 | [`engineering/implementation-guardrails-ko.md`](engineering/implementation-guardrails-ko.md) | 구현 금지사항, 불변 조건, 회귀 테스트와 배포 점검 | 장애·근접 사고가 있었거나 안전 경계가 바뀔 때 |
 | [`product/newborn-health-product-technical-design-ko.md`](product/newborn-health-product-technical-design-ko.md) | 초기 검토, 배경, 전체 구조와 장기 설계 참고 | 큰 설계 방향이 바뀔 때. 현재 구현 판정에는 사용하지 않음 |
@@ -33,7 +33,7 @@
 | 변경 종류 | 확인·갱신 대상 |
 |---|---|
 | 내부 refactor, test 정리, 동작이 같은 성능 개선 | 보통 문서 수정 없음. 안전 상한이나 운영 방식이 바뀌면 안전수칙 확인 |
-| 화면 동작, 입력 규칙, 권한, 사용자에게 보이는 문구의 의미 변경 | 현재 v0.1 사양의 관련 절만 확인·갱신 |
+| 화면 동작, 입력 규칙, 권한, 사용자에게 보이는 문구의 의미 변경 | 현재 v0.2 사양의 관련 절만 확인·갱신 |
 | 기능 추가·삭제·출시 또는 버전 범위 변경 | 현재 사양과 로드맵의 해당 항목 |
 | 실행 방법, 환경 변수, 배포 주소·운영 상태 변경 | `README.md`, 필요하면 현재 사양 |
 | DB schema, 동기화, 인증, 삭제, 백업, 타이머 동시성 변경 | 구현 안전수칙과 관련 ADR. 사용자 동작도 바뀌면 현재 사양 추가 |

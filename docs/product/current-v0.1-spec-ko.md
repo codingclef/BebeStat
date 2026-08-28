@@ -1,6 +1,6 @@
-# HARUWA 현재 v0.1 사양
+# HARUWA v0.1 동결 사양
 
-> 상태: production 기준 현재 사양
+> 상태: v0.1 종료 시점의 동결 기록. 현재 production 기준은 [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md)
 > 확인일: 2026-08-29
 > 확인 기준 commit: `97ba5f2`
 > 배포: <https://haruwa.vercel.app>

@@ -9,8 +9,12 @@ import type {
   FeedingSegment,
   LocalAppState,
   LocalMutation,
+  MeasurementDetail,
+  HealthObservationItem,
   RecordBottleInput,
   RecordDiaperInput,
+  RecordMeasurementInput,
+  RecordObservationInput,
   UpdateEventInput,
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
@@ -91,11 +95,13 @@ export class CareRepository {
     if (pending > 0) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
     const events = await db.careEvents.where("scopeId").equals(scopeId).toArray();
     const eventIds = events.map((event) => event.id);
-    await db.transaction("rw", [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.appState, db.localMutations, db.syncStates, db.localConflicts], async () => {
+    await db.transaction("rw", [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts], async () => {
       if (eventIds.length > 0) {
         await db.feedingDetails.where("eventId").anyOf(eventIds).delete();
         await db.feedingSegments.where("eventId").anyOf(eventIds).delete();
         await db.diaperDetails.where("eventId").anyOf(eventIds).delete();
+        await db.measurementDetails.where("eventId").anyOf(eventIds).delete();
+        await db.healthObservationItems.where("eventId").anyOf(eventIds).delete();
       }
       await db.careEvents.where("scopeId").equals(scopeId).delete();
       await db.babies.where("scopeId").equals(scopeId).delete();
@@ -138,12 +144,14 @@ export class CareRepository {
     const state = storedState;
     events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
     const eventIds = events.map((event) => event.id);
-    const [feedingDetails, feedingSegments, diaperDetails] = eventIds.length === 0
-      ? [[], [], []]
+    const [feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems] = eventIds.length === 0
+      ? [[], [], [], [], []]
       : await Promise.all([
           this.db.feedingDetails.where("eventId").anyOf(eventIds).toArray(),
           this.db.feedingSegments.where("eventId").anyOf(eventIds).sortBy("sequence"),
           this.db.diaperDetails.where("eventId").anyOf(eventIds).toArray(),
+          this.db.measurementDetails.where("eventId").anyOf(eventIds).toArray(),
+          this.db.healthObservationItems.where("eventId").anyOf(eventIds).toArray(),
         ]);
     const validBabyIds = new Set(babies.map((baby) => baby.id));
     const activeBabyId = state.activeBabyId && validBabyIds.has(state.activeBabyId)
@@ -157,6 +165,8 @@ export class CareRepository {
       feedingDetails,
       feedingSegments,
       diaperDetails,
+      measurementDetails,
+      healthObservationItems,
       syncState: syncState ?? null,
       pendingCount,
       conflictCount,
@@ -194,15 +204,17 @@ export class CareRepository {
   }
 
   async archiveBaby(babyId: string) {
-    const [baby, activeBabies, state, pendingBabyMutation] = await Promise.all([
+    const [baby, activeBabies, state, pendingBabyMutation, activeSleep] = await Promise.all([
       this.db.babies.get(babyId),
       this.db.babies.where("scopeId").equals(this.scopeId).filter((item) => !item.archivedAt).toArray(),
       this.appState(),
       this.db.localMutations.where("entityId").equals(babyId).filter((item) => item.entityType === "BABY").first(),
+      this.db.careEvents.where("scopeId").equals(this.scopeId).filter((event) => event.babyId === babyId && event.eventType === "SLEEP" && !event.endedAt && !event.deletedAt).first(),
     ]);
     if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("아이를 찾지 못했어요");
     if (activeBabies.length <= 1) throw new Error("마지막 아이는 삭제할 수 없어요");
     if (state.activeTimers.some((timer) => timer.babyId === babyId)) throw new Error("진행 중인 수유를 먼저 종료해주세요");
+    if (activeSleep) throw new Error("진행 중인 수면을 먼저 종료해주세요");
     if (pendingBabyMutation) throw new Error("아이 정보 동기화가 끝난 뒤 삭제해주세요");
 
     const timestamp = await this.editTimestamp();
@@ -302,6 +314,74 @@ export class CareRepository {
     });
   }
 
+  async startSleep(babyId: string, requestedStartedAt?: string) {
+    const activeSleep = await this.db.careEvents.where("scopeId").equals(this.scopeId)
+      .filter((event) => event.babyId === babyId && event.eventType === "SLEEP" && !event.endedAt && !event.deletedAt).first();
+    if (activeSleep) return activeSleep.id;
+    const timestamp = await this.editTimestamp();
+    const event: CareEvent = {
+      id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: "SLEEP",
+      occurredAt: requestedStartedAt ?? timestamp, endedAt: null, note: null,
+      version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+    await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
+      await this.db.careEvents.add(event);
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event }, null));
+    });
+    return event.id;
+  }
+
+  async finishSleep(eventId: string, requestedEndedAt?: string) {
+    const timestamp = requestedEndedAt ?? await this.editTimestamp();
+    await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
+      const event = await this.db.careEvents.get(eventId);
+      if (!event || event.eventType !== "SLEEP" || event.deletedAt) throw new Error("수면 기록을 찾지 못했어요");
+      if (event.endedAt) return;
+      const endedAt = new Date(timestamp) < new Date(event.occurredAt) ? event.occurredAt : timestamp;
+      const updatedEvent = { ...event, endedAt, updatedAt: timestamp, version: event.version + 1 };
+      await this.db.careEvents.put(updatedEvent);
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent }, event.version));
+    });
+  }
+
+  async recordMeasurement(input: RecordMeasurementInput) {
+    if (!Number.isFinite(input.value) || input.value <= 0) throw new Error("측정값을 확인해주세요");
+    if (input.kind === "TEMPERATURE" && (input.value < 30 || input.value > 45)) throw new Error("체온 입력값을 확인해주세요");
+    const timestamp = await this.editTimestamp();
+    const event: CareEvent = {
+      id: createUuidV7(), scopeId: this.scopeId, babyId: input.babyId, eventType: "MEASUREMENT",
+      occurredAt: input.occurredAt, endedAt: null, note: input.note?.trim() || null,
+      version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+    const detail: MeasurementDetail = {
+      eventId: event.id, kind: input.kind, value: input.value,
+      unit: input.kind === "WEIGHT" ? "G" : "CELSIUS",
+      measuredAtFacility: input.measuredAtFacility ?? null,
+    };
+    await this.db.transaction("rw", this.db.careEvents, this.db.measurementDetails, this.db.localMutations, async () => {
+      await this.db.careEvents.add(event);
+      await this.db.measurementDetails.add(detail);
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event, measurement: detail }, null));
+    });
+    return event.id;
+  }
+
+  async recordObservation(input: RecordObservationInput) {
+    const timestamp = await this.editTimestamp();
+    const event: CareEvent = {
+      id: createUuidV7(), scopeId: this.scopeId, babyId: input.babyId, eventType: "OBSERVATION",
+      occurredAt: input.occurredAt, endedAt: null, note: input.note?.trim() || null,
+      version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+    const item: HealthObservationItem = { id: createUuidV7(), eventId: event.id, code: input.code, value: input.value?.trim() || "PRESENT" };
+    await this.db.transaction("rw", this.db.careEvents, this.db.healthObservationItems, this.db.localMutations, async () => {
+      await this.db.careEvents.add(event);
+      await this.db.healthObservationItems.add(item);
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event, observations: [item] }, null));
+    });
+    return event.id;
+  }
+
   async startBreastFeeding(babyId: string, side: "LEFT" | "RIGHT", requestedStartedAt?: string) {
     const state = await this.appState();
     if (state.activeTimers.some((timer) => timer.babyId === babyId)) throw new Error("A timer is already active for this baby");
@@ -398,7 +478,7 @@ export class CareRepository {
 
   async updateEvent(input: UpdateEventInput) {
     const timestamp = await this.editTimestamp();
-    await this.db.transaction("rw", [this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.diaperDetails, this.db.appState, this.db.localMutations], async () => {
+    await this.db.transaction("rw", [this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.diaperDetails, this.db.measurementDetails, this.db.healthObservationItems, this.db.appState, this.db.localMutations], async () => {
       const event = await this.db.careEvents.get(input.eventId);
       if (!event || (event.deletedAt && !input.restoreDeleted)) throw new Error("Record not found");
       const state = await this.appState();
@@ -409,6 +489,10 @@ export class CareRepository {
       const feedingDetail = event.eventType === "FEEDING" ? await this.db.feedingDetails.get(event.id) : null;
       const occurredDelta = new Date(input.occurredAt).getTime() - new Date(event.occurredAt).getTime();
       let shiftedEndedAt = event.endedAt;
+      if (input.endedAt !== undefined) {
+        if (input.endedAt && new Date(input.endedAt).getTime() < new Date(input.occurredAt).getTime()) throw new Error("End time cannot be earlier than start time");
+        shiftedEndedAt = input.endedAt;
+      }
       let rebuiltBreastSegments: FeedingSegment[] | undefined;
       if (feedingDetail?.method === "BREAST" && input.breast) {
         if (activeTimer) throw new Error("Finish the active timer before editing feeding segments");
@@ -477,7 +561,14 @@ export class CareRepository {
           stoolConsistency: input.diaper.hasStool ? input.diaper.stoolConsistency ?? null : null,
         });
       }
-      await this.db.localMutations.add(mutation(this.scopeId, event.id, input.restoreDeleted && event.deletedAt ? "RESTORE" : "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper }, event.version));
+      if (input.measurement) {
+        await this.db.measurementDetails.put({ eventId: event.id, kind: input.measurement.kind, value: input.measurement.value, unit: input.measurement.kind === "WEIGHT" ? "G" : "CELSIUS", measuredAtFacility: input.measurement.measuredAtFacility ?? null });
+      }
+      if (input.observation) {
+        await this.db.healthObservationItems.where("eventId").equals(event.id).delete();
+        await this.db.healthObservationItems.add({ id: createUuidV7(), eventId: event.id, code: input.observation.code, value: input.observation.value || "PRESENT" });
+      }
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, input.restoreDeleted && event.deletedAt ? "RESTORE" : "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper, measurement: input.measurement, observation: input.observation }, event.version));
     });
   }
 

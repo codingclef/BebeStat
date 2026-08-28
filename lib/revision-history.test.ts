@@ -38,4 +38,10 @@ describe("revision history recovery", () => {
       segments: [{ side: "LEFT", startedAt: "2026-08-28T00:00:00.000Z", endedAt: null }],
     })).toBeNull();
   });
+
+  it("recovers completed sleep, measurement, and observation snapshots", () => {
+    expect(revisionToUpdateEventInput({ event: { id: "sleep", baby_id: "baby-1", event_type: "SLEEP", occurred_at: "2026-08-28T00:00:00.000Z", ended_at: "2026-08-28T01:00:00.000Z" } })).toMatchObject({ kind: "SLEEP", input: { endedAt: "2026-08-28T01:00:00.000Z" } });
+    expect(revisionToUpdateEventInput({ event: { id: "weight", baby_id: "baby-1", event_type: "MEASUREMENT", occurred_at: "2026-08-28T00:00:00.000Z" }, measurement: { kind: "WEIGHT", value: 3320, measured_at_facility: true } })).toMatchObject({ kind: "MEASUREMENT", input: { measurement: { kind: "WEIGHT", value: 3320, measuredAtFacility: true } } });
+    expect(revisionToUpdateEventInput({ event: { id: "observation", baby_id: "baby-1", event_type: "OBSERVATION", occurred_at: "2026-08-28T00:00:00.000Z" }, observations: [{ code: "RASH", value: "PRESENT" }] })).toMatchObject({ kind: "OBSERVATION", input: { observation: { code: "RASH", value: "PRESENT" } } });
+  });
 });

@@ -3,7 +3,7 @@
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CareRepository } from "./care-repository";
-import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, UpdateEventInput } from "./domain";
+import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "./domain";
 import { LOCAL_SCOPE_ID } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
 
@@ -15,6 +15,8 @@ const emptySnapshot: CareSnapshot = {
   feedingDetails: [],
   feedingSegments: [],
   diaperDetails: [],
+  measurementDetails: [],
+  healthObservationItems: [],
   syncState: null,
   pendingCount: 0,
   conflictCount: 0,
@@ -82,6 +84,10 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void) {
     archiveBaby: (babyId: string) => run((repository) => repository.archiveBaby(babyId)),
     recordBottle: (input: RecordBottleInput) => run((repository) => repository.recordBottle(input)),
     recordDiaper: (input: RecordDiaperInput) => run((repository) => repository.recordDiaper(input)),
+    startSleep: (babyId: string, startedAt?: string) => run((repository) => repository.startSleep(babyId, startedAt)),
+    finishSleep: (eventId: string, endedAt?: string) => run((repository) => repository.finishSleep(eventId, endedAt)),
+    recordMeasurement: (input: RecordMeasurementInput) => run((repository) => repository.recordMeasurement(input)),
+    recordObservation: (input: RecordObservationInput) => run((repository) => repository.recordObservation(input)),
     addToDiaper: (eventId: string, kind: "urine" | "stool") => run((repository) => repository.addToDiaper(eventId, kind)),
     startBreastFeeding: (babyId: string, side: "LEFT" | "RIGHT", startedAt?: string) => run((repository) => repository.startBreastFeeding(babyId, side, startedAt)),
     switchBreastSide: (eventId: string, side: "LEFT" | "RIGHT") => run((repository) => repository.switchBreastSide(eventId, side)),

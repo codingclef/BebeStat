@@ -5,7 +5,7 @@ import { analyzeLocalBackupMerge, buildMergedLocalBackup, collectLocalBackup, de
 
 const databases: HaruwaDatabase[] = [];
 
-function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babies"], careEvents: LocalBackupPayload["tables"]["careEvents"], details: Partial<Pick<LocalBackupPayload["tables"], "feedingDetails" | "feedingSegments" | "diaperDetails">> = {}): LocalBackupPayload {
+function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babies"], careEvents: LocalBackupPayload["tables"]["careEvents"], details: Partial<Pick<LocalBackupPayload["tables"], "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems">> = {}): LocalBackupPayload {
   return {
     format: "HARUWA_LOCAL_BACKUP",
     version: 1,
@@ -17,6 +17,8 @@ function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babie
       feedingDetails: details.feedingDetails ?? [],
       feedingSegments: details.feedingSegments ?? [],
       diaperDetails: details.diaperDetails ?? [],
+      measurementDetails: details.measurementDetails ?? [],
+      healthObservationItems: details.healthObservationItems ?? [],
       appState: [],
       localMutations: [],
       syncStates: [],
@@ -100,6 +102,33 @@ describe("local rescue backup", () => {
       expect.objectContaining({ entityId: "event-feed", entityType: "CARE_EVENT", operation: "CREATE", baseVersion: null, attempts: 0 }),
     ]);
     expect(await target.appState.get("new-family")).toEqual(expect.objectContaining({ activeBabyId: "baby-recorded", activeTimers: [], deviceId: "new-device" }));
+  });
+
+  it("backs up and restores v0.2 detail tables while accepting older version-1 files", async () => {
+    const source = new HaruwaDatabase(`restore-v02-source-${crypto.randomUUID()}`);
+    const target = new HaruwaDatabase(`restore-v02-target-${crypto.randomUUID()}`);
+    databases.push(source, target);
+    await Promise.all([source.open(), target.open()]);
+    const baby = { id: "baby-v02", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
+    const measurement = { id: "measurement-event", scopeId: "old-family", babyId: baby.id, eventType: "MEASUREMENT" as const, occurredAt: "2026-08-28T00:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T00:00:00.000Z", updatedAt: "2026-08-28T00:00:00.000Z", deletedAt: null };
+    const observation = { ...measurement, id: "observation-event", eventType: "OBSERVATION" as const, occurredAt: "2026-08-28T01:00:00.000Z" };
+    await source.babies.add(baby);
+    await source.careEvents.bulkAdd([measurement, observation]);
+    await source.measurementDetails.add({ eventId: measurement.id, kind: "TEMPERATURE", value: 37.1, unit: "CELSIUS", measuredAtFacility: false });
+    await source.healthObservationItems.add({ id: "observation-item", eventId: observation.id, code: "RASH", value: "PRESENT" });
+    await target.appState.add({ scopeId: "new-family", activeBabyId: null, activeTimers: [], deviceId: "new-device", updatedAt: "2026-08-28T02:00:00.000Z" });
+
+    const backup = await collectLocalBackup(source);
+    expect(backup.tables.measurementDetails).toHaveLength(1);
+    expect(backup.tables.healthObservationItems).toHaveLength(1);
+    await restoreLocalBackup(target, backup, "new-family", [baby.id]);
+    expect(await target.measurementDetails.toArray()).toEqual([expect.objectContaining({ value: 37.1, unit: "CELSIUS" })]);
+    expect(await target.healthObservationItems.toArray()).toEqual([expect.objectContaining({ code: "RASH" })]);
+
+    const older = backupFixture("old-v01", [baby], []);
+    delete older.tables.measurementDetails;
+    delete older.tables.healthObservationItems;
+    expect(summarizeLocalBackup(older).activeEventCount).toBe(0);
   });
 
   it("refuses to merge a backup into a non-empty family", async () => {

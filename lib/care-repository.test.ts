@@ -58,6 +58,13 @@ describe("CareRepository", () => {
     await expect(repository.archiveBaby(first.id)).rejects.toThrow("진행 중인 수유");
   });
 
+  it("does not archive a baby with an active sleep record", async () => {
+    const first = await createBaby("태하");
+    await createBaby("아기 2");
+    await repository.startSleep(first.id, "2026-08-25T00:00:00.000Z");
+    await expect(repository.archiveBaby(first.id)).rejects.toThrow("진행 중인 수면");
+  });
+
   it("waits for a newly created baby to sync before archiving", async () => {
     await createBaby("태하");
     const second = await createBaby("아기 2");
@@ -152,6 +159,32 @@ describe("CareRepository", () => {
     const snapshot = await repository.snapshot();
     expect(snapshot.events).toHaveLength(1);
     expect(snapshot.diaperDetails[0].stoolColor).toBe("YELLOW");
+  });
+
+  it("records and edits v0.2 sleep, measurement, and observation data locally first", async () => {
+    const baby = await createBaby();
+    await db.localMutations.clear();
+    const sleepId = await repository.startSleep(baby.id, "2026-08-25T00:00:00.000Z");
+    await repository.finishSleep(sleepId, "2026-08-25T01:00:00.000Z");
+    await repository.updateEvent({ eventId: sleepId, babyId: baby.id, occurredAt: "2026-08-24T23:50:00.000Z", endedAt: "2026-08-25T01:10:00.000Z", note: "수정" });
+    const weightId = await repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-25T02:00:00.000Z", kind: "WEIGHT", value: 3320, measuredAtFacility: true });
+    const observationId = await repository.recordObservation({ babyId: baby.id, occurredAt: "2026-08-25T03:00:00.000Z", code: "RASH", note: "볼" });
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events.find((event) => event.id === sleepId)).toMatchObject({ occurredAt: "2026-08-24T23:50:00.000Z", endedAt: "2026-08-25T01:10:00.000Z", note: "수정" });
+    expect(snapshot.measurementDetails).toEqual([expect.objectContaining({ eventId: weightId, kind: "WEIGHT", value: 3320, unit: "G", measuredAtFacility: true })]);
+    expect(snapshot.healthObservationItems).toEqual([expect.objectContaining({ eventId: observationId, code: "RASH", value: "PRESENT" })]);
+    expect(await db.localMutations.where("entityId").equals(sleepId).count()).toBe(3);
+    expect(await db.localMutations.where("entityId").equals(weightId).count()).toBe(1);
+    expect(await db.localMutations.where("entityId").equals(observationId).count()).toBe(1);
+  });
+
+  it("keeps only one active sleep record per baby", async () => {
+    const baby = await createBaby();
+    const first = await repository.startSleep(baby.id, "2026-08-25T00:00:00.000Z");
+    const second = await repository.startSleep(baby.id, "2026-08-25T00:05:00.000Z");
+    expect(second).toBe(first);
+    expect((await repository.snapshot()).events.filter((event) => event.eventType === "SLEEP")).toHaveLength(1);
   });
 
   it("recovers a deleted historical revision as one terminal local edit", async () => {
