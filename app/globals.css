@@ -1847,6 +1847,7 @@ button.sync-status {
 }
 
 .backup-restore-panel {
+  container: backup-restore / inline-size;
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: color-mix(in srgb, var(--surface-soft) 70%, transparent);
@@ -1894,6 +1895,135 @@ button.sync-status {
   font-size: 0.78rem;
 }
 
+.backup-restore-intro {
+  display: grid;
+  gap: 0.25rem;
+  padding-bottom: var(--space-xs);
+}
+
+.backup-restore-intro strong {
+  color: var(--ink);
+  font-size: 0.78rem;
+}
+
+.backup-restore-intro p {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  line-height: 1.55;
+}
+
+.backup-file-picker input[type="file"] {
+  min-height: 3.25rem;
+  line-height: 1.6;
+}
+
+.backup-file-picker input[type="file"]::file-selector-button {
+  min-height: 2.2rem;
+  margin-right: var(--space-sm);
+  padding-inline: var(--space-sm);
+  border: 0;
+  border-radius: 0.65rem;
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+  font: inherit;
+  font-weight: 700;
+}
+
+.backup-source-list {
+  display: grid;
+  border-block: 1px solid var(--line);
+}
+
+.backup-source-list > div {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 3.25rem;
+  padding-block: var(--space-xs);
+}
+
+.backup-source-list > div + div {
+  border-top: 1px solid var(--line);
+}
+
+.backup-source-list i {
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+  font-size: 0.66rem;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.backup-source-list span {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.backup-source-list strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.backup-source-list small {
+  color: var(--ink-faint);
+  font-size: 0.6rem;
+}
+
+.backup-restore-body > .backup-password-mode {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.backup-password-mode input,
+.backup-duplicate-choice input {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex: 0 0 auto;
+  accent-color: var(--sage);
+}
+
+.backup-password-list {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.backup-password-list label {
+  display: grid;
+  gap: var(--space-xs);
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.backup-password-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.backup-password-list input {
+  width: 100%;
+  min-height: 3rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.8rem;
+  color: var(--ink);
+  background: var(--surface);
+}
+
 .backup-restore-action {
   min-height: 3.15rem;
   border: 1px solid var(--sage);
@@ -1916,6 +2046,17 @@ button.sync-status {
   justify-content: space-between;
   gap: var(--space-sm);
   font-size: 0.76rem;
+}
+
+.backup-restore-heading > div {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.backup-restore-heading small {
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  font-weight: 500;
 }
 
 .backup-restore-heading button {
@@ -1970,6 +2111,126 @@ button.sync-status {
   line-height: 1.45;
 }
 
+.backup-baby-list em {
+  color: var(--sage-deep);
+  font-size: 0.6rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.backup-merge-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+}
+
+.backup-merge-stats > div {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.7rem 0.45rem;
+  text-align: center;
+}
+
+.backup-merge-stats > div + div {
+  border-left: 1px solid var(--line);
+}
+
+.backup-merge-stats dt {
+  color: var(--ink-secondary);
+  font-size: 0.58rem;
+}
+
+.backup-merge-stats dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.backup-merge-section {
+  display: grid;
+  gap: var(--space-xs);
+  padding-top: var(--space-sm);
+  border-top: 1px solid var(--line);
+}
+
+.backup-merge-section-title {
+  display: grid;
+  gap: 0.18rem;
+}
+
+.backup-merge-section-title strong {
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+
+.backup-merge-section-title small {
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  line-height: 1.5;
+}
+
+.backup-duplicate-list {
+  display: grid;
+}
+
+.backup-duplicate-list article {
+  display: grid;
+  gap: var(--space-sm);
+  padding-block: var(--space-sm);
+}
+
+.backup-duplicate-list article + article {
+  border-top: 1px solid var(--line);
+}
+
+.backup-duplicate-copy {
+  display: grid;
+  gap: 0.12rem;
+}
+
+.backup-duplicate-copy time,
+.backup-duplicate-copy small {
+  color: var(--ink-secondary);
+  font-size: 0.6rem;
+}
+
+.backup-duplicate-copy strong {
+  color: var(--ink);
+  font-size: 0.76rem;
+}
+
+.backup-duplicate-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.backup-duplicate-choice label {
+  display: flex;
+  min-height: 2.9rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding-inline: var(--space-xs);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  color: var(--ink-secondary);
+  background: var(--surface);
+  font-size: 0.64rem;
+  font-weight: 700;
+}
+
+.backup-duplicate-choice label.selected {
+  border-color: var(--sage);
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+}
+
 .backup-restore-confirm {
   grid-template-columns: auto 1fr;
   align-items: start;
@@ -1980,6 +2241,25 @@ button.sync-status {
 .backup-restore-error {
   color: var(--danger) !important;
   font-weight: 700;
+}
+
+@container backup-restore (max-width: 22rem) {
+  .backup-restore-body {
+    padding-inline: 0.75rem;
+  }
+
+  .backup-restore-heading {
+    align-items: flex-start;
+  }
+
+  .backup-duplicate-choice {
+    grid-template-columns: 1fr;
+  }
+
+  .backup-duplicate-choice label {
+    justify-content: flex-start;
+    padding-inline: var(--space-sm);
+  }
 }
 
 .onboarding-language {

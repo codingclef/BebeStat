@@ -96,9 +96,11 @@
 - Supabase 장애 중에도 `/rescue`에서 IndexedDB의 모든 scope를 읽어 암호화 백업을 만들 수 있다.
 - 기본 파일은 비밀번호 기반 PBKDF2-SHA-256과 AES-256-GCM을 사용하는 `.haruwa-backup`이다.
 - 로그인 session, Supabase key, SMTP secret은 백업하지 않는다.
-- 빈 owner family에서 파일을 기기 안에서 복호화하고 아이별 기록 수를 확인한 뒤 선택 복원할 수 있다.
+- 빈 owner family에서 한 개 이상의 백업 파일을 기기 안에서 복호화하고 비교한 뒤 선택 복원할 수 있다.
 - 예전 family ID와 sync 상태를 그대로 가져오지 않고 새 family scope의 `CREATE` mutation으로 재구성한다.
-- 여러 기기 백업끼리의 중복 자동 병합은 현재 production 기능이 아니다.
+- 같은 UUID의 기록은 최신 version·수정 시각을 기준으로 하나만 남기고 최신 삭제 상태도 보존한다.
+- UUID가 다른 유사 기록은 자동으로 지우지 않는다. 종류·구조화 값이 같고 발생 시각이 2분 이내인 후보만 표시하며, 각 후보를 한 건으로 합칠지 모두 유지할지 사용자가 직접 선택한다.
+- 자세한 병합 기준은 [ADR 0008](../decisions/0008-multi-device-backup-merge.md)을 따른다.
 
 ## 8. 현재 제한
 

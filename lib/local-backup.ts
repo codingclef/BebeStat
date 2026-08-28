@@ -78,6 +78,70 @@ export type RestoreLocalBackupResult = {
   mutationCount: number;
 };
 
+export type LocalBackupSource = {
+  id: string;
+  label: string;
+  backup: LocalBackupPayload;
+};
+
+export type BackupMergeBabyGroup = {
+  id: string;
+  canonicalBabyId: string;
+  babyIds: string[];
+  displayName: string;
+  birthDate: string;
+  sourceIds: string[];
+  sourceLabels: string[];
+  activeEventCount: number;
+  feedingCount: number;
+  diaperCount: number;
+};
+
+export type BackupMergeDuplicateCandidate = {
+  id: string;
+  babyGroupId: string;
+  eventIds: string[];
+  sourceLabels: string[];
+  occurredAt: string;
+  kind: "BREAST" | "BOTTLE" | "DIAPER";
+  breastSeconds: number | null;
+  bottleMl: number | null;
+  bottleAmountKnown: boolean | null;
+  hasUrine: boolean | null;
+  hasStool: boolean | null;
+};
+
+type BackupBabyCandidate = {
+  baby: Baby;
+  sourceIds: string[];
+};
+
+type BackupEventBundle = {
+  event: CareEvent;
+  feeding: FeedingDetail | null;
+  segments: FeedingSegment[];
+  diaper: DiaperDetail | null;
+  sourceIds: string[];
+  sourceLabels: string[];
+  exportedAt: string;
+  babyGroupId: string;
+};
+
+export type BackupMergePreview = {
+  sources: Array<{ id: string; label: string; exportedAt: string }>;
+  babyGroups: BackupMergeBabyGroup[];
+  duplicateCandidates: BackupMergeDuplicateCandidate[];
+  inputActiveEventCount: number;
+  exactDuplicateEventCount: number;
+  uniqueActiveEventCount: number;
+  internal: {
+    babies: BackupBabyCandidate[];
+    eventBundles: BackupEventBundle[];
+  };
+};
+
+export type BackupMergeDecision = "MERGE" | "KEEP";
+
 function bytesToBase64(bytes: Uint8Array) {
   let binary = "";
   for (let offset = 0; offset < bytes.length; offset += 8192) {
@@ -178,6 +242,265 @@ export function summarizeBackupBabies(backup: LocalBackupPayload): LocalBackupBa
     .sort((left, right) => right.activeEventCount - left.activeEventCount || left.displayName.localeCompare(right.displayName));
 }
 
+function preferredVersion<T extends { version: number; updatedAt: string }>(left: T, right: T) {
+  if (right.version !== left.version) return right.version > left.version ? right : left;
+  return right.updatedAt > left.updatedAt ? right : left;
+}
+
+function babyIdentity(baby: Baby) {
+  return `${baby.displayName.trim().toLocaleLowerCase()}|${baby.birthDate}`;
+}
+
+function segmentDuration(segment: FeedingSegment, exportedAt: string) {
+  const end = new Date(segment.endedAt ?? exportedAt).getTime();
+  const start = new Date(segment.startedAt).getTime();
+  return Math.max(0, Math.round((end - start) / 1000));
+}
+
+function eventKind(bundle: BackupEventBundle): BackupMergeDuplicateCandidate["kind"] {
+  if (bundle.event.eventType === "DIAPER") return "DIAPER";
+  return bundle.feeding?.method === "BOTTLE" ? "BOTTLE" : "BREAST";
+}
+
+function eventSemanticKey(bundle: BackupEventBundle) {
+  const kind = eventKind(bundle);
+  if (kind === "BOTTLE") {
+    return [kind, bundle.feeding?.milkType ?? "", bundle.feeding?.amountKnown ? "KNOWN" : "UNKNOWN", bundle.feeding?.consumedMl ?? "", bundle.feeding?.offeredMl ?? ""].join("|");
+  }
+  if (kind === "DIAPER") {
+    return [kind, bundle.diaper?.hasUrine ?? false, bundle.diaper?.hasStool ?? false, bundle.diaper?.urineAmount ?? "", bundle.diaper?.stoolAmount ?? "", bundle.diaper?.stoolColor ?? "", bundle.diaper?.stoolConsistency ?? ""].join("|");
+  }
+  const sideSeconds = bundle.segments.reduce((totals, segment) => {
+    totals[segment.side] += segmentDuration(segment, bundle.exportedAt);
+    return totals;
+  }, { LEFT: 0, RIGHT: 0 });
+  return [kind, Math.round(sideSeconds.LEFT / 30), Math.round(sideSeconds.RIGHT / 30), bundle.segments.length].join("|");
+}
+
+function bundleCompleteness(bundle: BackupEventBundle) {
+  return Number(Boolean(bundle.feeding)) + Number(Boolean(bundle.diaper)) + bundle.segments.length;
+}
+
+function preferredBundle(left: BackupEventBundle, right: BackupEventBundle) {
+  if (right.event.version !== left.event.version) return right.event.version > left.event.version ? right : left;
+  if (right.event.updatedAt !== left.event.updatedAt) return right.event.updatedAt > left.event.updatedAt ? right : left;
+  return bundleCompleteness(right) > bundleCompleteness(left) ? right : left;
+}
+
+export function analyzeLocalBackupMerge(sources: LocalBackupSource[]): BackupMergePreview {
+  if (sources.length === 0) throw new Error("BACKUP_SOURCES_REQUIRED");
+  for (const source of sources) assertRestorableBackup(source.backup);
+
+  const sourceLabelById = new Map(sources.map((source) => [source.id, source.label]));
+  const babyById = new Map<string, BackupBabyCandidate>();
+  for (const source of sources) {
+    for (const baby of source.backup.tables.babies.filter((item) => !item.archivedAt)) {
+      const existing = babyById.get(baby.id);
+      if (!existing) {
+        babyById.set(baby.id, { baby, sourceIds: [source.id] });
+      } else {
+        existing.baby = preferredVersion(existing.baby, baby);
+        if (!existing.sourceIds.includes(source.id)) existing.sourceIds.push(source.id);
+      }
+    }
+  }
+
+  const identityGroups = new Map<string, BackupBabyCandidate[]>();
+  for (const candidate of babyById.values()) {
+    const key = babyIdentity(candidate.baby);
+    identityGroups.set(key, [...(identityGroups.get(key) ?? []), candidate]);
+  }
+
+  const eventCountByBabyId = new Map<string, number>();
+  for (const source of sources) {
+    for (const event of source.backup.tables.careEvents.filter((item) => !item.deletedAt)) {
+      eventCountByBabyId.set(event.babyId, (eventCountByBabyId.get(event.babyId) ?? 0) + 1);
+    }
+  }
+
+  const babyGroupByBabyId = new Map<string, string>();
+  const canonicalBabyByGroup = new Map<string, BackupBabyCandidate>();
+  for (const candidates of identityGroups.values()) {
+    candidates.sort((left, right) => {
+      const eventDifference = (eventCountByBabyId.get(right.baby.id) ?? 0) - (eventCountByBabyId.get(left.baby.id) ?? 0);
+      return eventDifference || left.baby.createdAt.localeCompare(right.baby.createdAt);
+    });
+    const canonical = candidates[0];
+    canonicalBabyByGroup.set(canonical.baby.id, canonical);
+    for (const candidate of candidates) babyGroupByBabyId.set(candidate.baby.id, canonical.baby.id);
+  }
+
+  const flattenedActiveCount = sources.reduce((count, source) => count + source.backup.tables.careEvents.filter((event) => !event.deletedAt).length, 0);
+  const bundleByEventId = new Map<string, BackupEventBundle>();
+  for (const source of sources) {
+    const feedingById = new Map(source.backup.tables.feedingDetails.map((detail) => [detail.eventId, detail]));
+    const diaperById = new Map(source.backup.tables.diaperDetails.map((detail) => [detail.eventId, detail]));
+    const segmentsById = source.backup.tables.feedingSegments.reduce((map, segment) => {
+      map.set(segment.eventId, [...(map.get(segment.eventId) ?? []), segment]);
+      return map;
+    }, new Map<string, FeedingSegment[]>());
+    for (const event of source.backup.tables.careEvents) {
+      const babyGroupId = babyGroupByBabyId.get(event.babyId);
+      if (!babyGroupId) continue;
+      const incoming: BackupEventBundle = {
+        event,
+        feeding: feedingById.get(event.id) ?? null,
+        segments: (segmentsById.get(event.id) ?? []).sort((left, right) => left.sequence - right.sequence),
+        diaper: diaperById.get(event.id) ?? null,
+        sourceIds: [source.id],
+        sourceLabels: [source.label],
+        exportedAt: source.backup.exportedAt,
+        babyGroupId,
+      };
+      const existing = bundleByEventId.get(event.id);
+      if (!existing) {
+        bundleByEventId.set(event.id, incoming);
+      } else {
+        const preferred = preferredBundle(existing, incoming);
+        preferred.sourceIds = Array.from(new Set([...existing.sourceIds, source.id]));
+        preferred.sourceLabels = preferred.sourceIds.map((id) => sourceLabelById.get(id) ?? id);
+        bundleByEventId.set(event.id, preferred);
+      }
+    }
+  }
+
+  const eventBundles = Array.from(bundleByEventId.values());
+  const babyGroups: BackupMergeBabyGroup[] = [];
+  for (const [groupId, canonical] of canonicalBabyByGroup) {
+    const candidates = identityGroups.get(babyIdentity(canonical.baby)) ?? [canonical];
+    const bundles = eventBundles.filter((bundle) => bundle.babyGroupId === groupId && !bundle.event.deletedAt);
+    const sourceIds = Array.from(new Set(candidates.flatMap((candidate) => candidate.sourceIds)));
+    babyGroups.push({
+      id: groupId,
+      canonicalBabyId: canonical.baby.id,
+      babyIds: candidates.map((candidate) => candidate.baby.id),
+      displayName: canonical.baby.displayName,
+      birthDate: canonical.baby.birthDate,
+      sourceIds,
+      sourceLabels: sourceIds.map((id) => sourceLabelById.get(id) ?? id),
+      activeEventCount: bundles.length,
+      feedingCount: bundles.filter((bundle) => bundle.event.eventType === "FEEDING").length,
+      diaperCount: bundles.filter((bundle) => bundle.event.eventType === "DIAPER").length,
+    });
+  }
+  babyGroups.sort((left, right) => right.activeEventCount - left.activeEventCount || left.displayName.localeCompare(right.displayName));
+
+  const duplicateCandidates: BackupMergeDuplicateCandidate[] = [];
+  const semanticGroups = new Map<string, BackupEventBundle[]>();
+  for (const bundle of eventBundles.filter((item) => !item.event.deletedAt)) {
+    const key = `${bundle.babyGroupId}|${eventSemanticKey(bundle)}`;
+    semanticGroups.set(key, [...(semanticGroups.get(key) ?? []), bundle]);
+  }
+  for (const bundles of semanticGroups.values()) {
+    bundles.sort((left, right) => left.event.occurredAt.localeCompare(right.event.occurredAt));
+    let cluster: BackupEventBundle[] = [];
+    for (const bundle of bundles) {
+      const clusterStart = cluster[0] ? new Date(cluster[0].event.occurredAt).getTime() : 0;
+      const occurredAt = new Date(bundle.event.occurredAt).getTime();
+      if (cluster.length > 0 && occurredAt - clusterStart > 120_000) {
+        if (cluster.length > 1) duplicateCandidates.push(duplicateCandidate(cluster));
+        cluster = [];
+      }
+      cluster.push(bundle);
+    }
+    if (cluster.length > 1) duplicateCandidates.push(duplicateCandidate(cluster));
+  }
+
+  const uniqueActiveEventCount = eventBundles.filter((bundle) => !bundle.event.deletedAt).length;
+  return {
+    sources: sources.map((source) => ({ id: source.id, label: source.label, exportedAt: source.backup.exportedAt })),
+    babyGroups,
+    duplicateCandidates,
+    inputActiveEventCount: flattenedActiveCount,
+    exactDuplicateEventCount: Math.max(0, flattenedActiveCount - uniqueActiveEventCount),
+    uniqueActiveEventCount,
+    internal: { babies: Array.from(babyById.values()), eventBundles },
+  };
+}
+
+function duplicateCandidate(cluster: BackupEventBundle[]): BackupMergeDuplicateCandidate {
+  const first = cluster[0];
+  const kind = eventKind(first);
+  const breastSeconds = kind === "BREAST"
+    ? first.segments.reduce((total, segment) => total + segmentDuration(segment, first.exportedAt), 0)
+    : null;
+  return {
+    id: `duplicate:${cluster.map((bundle) => bundle.event.id).sort().join(":")}`,
+    babyGroupId: first.babyGroupId,
+    eventIds: cluster.map((bundle) => bundle.event.id),
+    sourceLabels: Array.from(new Set(cluster.flatMap((bundle) => bundle.sourceLabels))),
+    occurredAt: first.event.occurredAt,
+    kind,
+    breastSeconds,
+    bottleMl: kind === "BOTTLE" ? first.feeding?.consumedMl ?? null : null,
+    bottleAmountKnown: kind === "BOTTLE" ? first.feeding?.amountKnown ?? false : null,
+    hasUrine: kind === "DIAPER" ? first.diaper?.hasUrine ?? false : null,
+    hasStool: kind === "DIAPER" ? first.diaper?.hasStool ?? false : null,
+  };
+}
+
+export function buildMergedLocalBackup(
+  preview: BackupMergePreview,
+  selectedBabyGroupIds: string[],
+  duplicateDecisions: Record<string, BackupMergeDecision>,
+): LocalBackupPayload {
+  const selectedGroups = new Set(selectedBabyGroupIds);
+  if (selectedGroups.size === 0) throw new Error("BACKUP_BABY_SELECTION_INVALID");
+  const relevantCandidates = preview.duplicateCandidates.filter((candidate) => selectedGroups.has(candidate.babyGroupId));
+  if (relevantCandidates.some((candidate) => !duplicateDecisions[candidate.id])) throw new Error("BACKUP_DUPLICATE_DECISION_REQUIRED");
+
+  const groups = preview.babyGroups.filter((group) => selectedGroups.has(group.id));
+  if (groups.length !== selectedGroups.size) throw new Error("BACKUP_BABY_SELECTION_INVALID");
+  const canonicalByGroup = new Map(groups.map((group) => [group.id, group.canonicalBabyId]));
+  const babyById = new Map(preview.internal.babies.map((candidate) => [candidate.baby.id, candidate.baby]));
+  const babies = groups.map((group) => {
+    const baby = babyById.get(group.canonicalBabyId);
+    if (!baby) throw new Error("BACKUP_DATA_INVALID");
+    return { ...baby, archivedAt: null };
+  });
+
+  const removedEventIds = new Set<string>();
+  for (const candidate of relevantCandidates) {
+    if (duplicateDecisions[candidate.id] !== "MERGE") continue;
+    const bundles = preview.internal.eventBundles.filter((bundle) => candidate.eventIds.includes(bundle.event.id));
+    const keep = bundles.reduce((preferred, bundle) => preferredBundle(preferred, bundle));
+    for (const bundle of bundles) if (bundle.event.id !== keep.event.id) removedEventIds.add(bundle.event.id);
+  }
+
+  const bundles = preview.internal.eventBundles.filter((bundle) => selectedGroups.has(bundle.babyGroupId) && !removedEventIds.has(bundle.event.id));
+  const events: CareEvent[] = [];
+  const feedingDetails: FeedingDetail[] = [];
+  const feedingSegments: FeedingSegment[] = [];
+  const diaperDetails: DiaperDetail[] = [];
+  for (const bundle of bundles) {
+    const canonicalBabyId = canonicalByGroup.get(bundle.babyGroupId);
+    if (!canonicalBabyId) continue;
+    const closesOldTimer = bundle.feeding?.method === "BREAST" && !bundle.event.endedAt;
+    events.push({ ...bundle.event, babyId: canonicalBabyId, endedAt: closesOldTimer ? bundle.exportedAt : bundle.event.endedAt });
+    if (bundle.feeding) feedingDetails.push(bundle.feeding);
+    if (bundle.diaper) diaperDetails.push(bundle.diaper);
+    feedingSegments.push(...bundle.segments.map((segment) => closesOldTimer && !segment.endedAt ? { ...segment, endedAt: bundle.exportedAt } : segment));
+  }
+
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    database: { name: "haruwa-merged-backup", schemaVersion: 2 },
+    tables: {
+      babies,
+      careEvents: events,
+      feedingDetails,
+      feedingSegments,
+      diaperDetails,
+      appState: [],
+      localMutations: [],
+      syncStates: [],
+      localConflicts: [],
+    },
+  };
+}
+
 function assertRestorableBackup(backup: LocalBackupPayload) {
   if (backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION || !backup.tables) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
@@ -187,6 +510,16 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
   const eventIds = new Set(backup.tables.careEvents.map((event) => event.id));
   if (eventIds.size !== backup.tables.careEvents.length) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.careEvents.some((event) => !babyIds.has(event.babyId))) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.feedingDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.diaperDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.feedingSegments.some((segment) => !eventIds.has(segment.eventId))) throw new Error("BACKUP_DATA_INVALID");
+
+  const feedingEventIds = backup.tables.feedingDetails.map((detail) => detail.eventId);
+  if (new Set(feedingEventIds).size !== feedingEventIds.length) throw new Error("BACKUP_DATA_INVALID");
+  const diaperEventIds = backup.tables.diaperDetails.map((detail) => detail.eventId);
+  if (new Set(diaperEventIds).size !== diaperEventIds.length) throw new Error("BACKUP_DATA_INVALID");
+  const segmentIds = backup.tables.feedingSegments.map((segment) => segment.id);
+  if (new Set(segmentIds).size !== segmentIds.length) throw new Error("BACKUP_DATA_INVALID");
 }
 
 export async function restoreLocalBackup(

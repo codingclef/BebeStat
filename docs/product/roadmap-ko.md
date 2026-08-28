@@ -8,7 +8,7 @@
 ## v0.1 안정화
 
 - 가족 dogfood에서 iPhone 17과 Galaxy Z Flip7 핵심 흐름 반복 검증
-- 여러 기기 백업 사이의 중복 후보 비교·사용자 선택 병합과 checksum manifest
+- 백업 checksum manifest와 대용량 복원 진행 재개
 - service worker update 중 pending 기록과 활성 타이머 보호
 - owner 소유권 이전과 owner 계정 상실 시 지원 절차
 - revision history 확인·복구 UI와 남아 있는 legacy conflict 표시 정리

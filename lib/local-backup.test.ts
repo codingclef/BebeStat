@@ -1,9 +1,29 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { HaruwaDatabase } from "./local-db";
-import { collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup } from "./local-backup";
+import { analyzeLocalBackupMerge, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup, type LocalBackupPayload } from "./local-backup";
 
 const databases: HaruwaDatabase[] = [];
+
+function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babies"], careEvents: LocalBackupPayload["tables"]["careEvents"], details: Partial<Pick<LocalBackupPayload["tables"], "feedingDetails" | "feedingSegments" | "diaperDetails">> = {}): LocalBackupPayload {
+  return {
+    format: "HARUWA_LOCAL_BACKUP",
+    version: 1,
+    exportedAt: "2026-08-27T00:00:00.000Z",
+    database: { name, schemaVersion: 2 },
+    tables: {
+      babies,
+      careEvents,
+      feedingDetails: details.feedingDetails ?? [],
+      feedingSegments: details.feedingSegments ?? [],
+      diaperDetails: details.diaperDetails ?? [],
+      appState: [],
+      localMutations: [],
+      syncStates: [],
+      localConflicts: [],
+    },
+  };
+}
 
 afterEach(async () => {
   await Promise.all(databases.map((database) => database.delete()));
@@ -96,5 +116,71 @@ describe("local rescue backup", () => {
       .rejects.toThrow("RESTORE_TARGET_NOT_EMPTY");
     expect(await target.babies.count()).toBe(1);
     expect(await target.localMutations.count()).toBe(0);
+  });
+
+  it("merges exact event UUIDs and duplicate baby profiles across device backups", () => {
+    const recordedBaby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 2, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-26T00:00:00.000Z", archivedAt: null };
+    const emptyBaby = { ...recordedBaby, id: "baby-empty", version: 1, createdAt: "2026-08-25T00:00:00.000Z" };
+    const feedingEvent = { id: "event-feed", scopeId: "old-family", babyId: recordedBaby.id, eventType: "FEEDING" as const, occurredAt: "2026-08-26T01:00:00.000Z", endedAt: "2026-08-26T01:05:00.000Z", note: null, version: 1, createdAt: "2026-08-26T01:00:00.000Z", updatedAt: "2026-08-26T01:05:00.000Z", deletedAt: null };
+    const feedingDetail = { eventId: feedingEvent.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false };
+    const segment = { id: "segment-left", eventId: feedingEvent.id, side: "LEFT" as const, startedAt: "2026-08-26T01:00:00.000Z", endedAt: "2026-08-26T01:05:00.000Z", sequence: 1 };
+    const first = backupFixture("wife", [recordedBaby], [feedingEvent], { feedingDetails: [feedingDetail], feedingSegments: [segment] });
+    const second = backupFixture("owner", [recordedBaby, emptyBaby], [feedingEvent], { feedingDetails: [feedingDetail], feedingSegments: [segment] });
+
+    const preview = analyzeLocalBackupMerge([{ id: "wife", label: "wife.backup", backup: first }, { id: "owner", label: "owner.backup", backup: second }]);
+
+    expect(preview).toMatchObject({ inputActiveEventCount: 2, exactDuplicateEventCount: 1, uniqueActiveEventCount: 1 });
+    expect(preview.babyGroups).toEqual([expect.objectContaining({ canonicalBabyId: "baby-recorded", babyIds: ["baby-recorded", "baby-empty"], activeEventCount: 1 })]);
+    expect(preview.duplicateCandidates).toHaveLength(0);
+    const merged = buildMergedLocalBackup(preview, [preview.babyGroups[0].id], {});
+    expect(merged.tables.babies).toEqual([expect.objectContaining({ id: "baby-recorded" })]);
+    expect(merged.tables.careEvents).toEqual([expect.objectContaining({ id: "event-feed", babyId: "baby-recorded" })]);
+    expect(merged.tables.feedingSegments).toHaveLength(1);
+  });
+
+  it("requires an explicit decision for likely duplicate records with different UUIDs", () => {
+    const wifeBaby = { id: "baby-wife", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-26T00:00:00.000Z", archivedAt: null };
+    const ownerBaby = { ...wifeBaby, id: "baby-owner", createdAt: "2026-08-25T00:00:00.000Z" };
+    const wifeEvent = { id: "event-wife", scopeId: "old-family", babyId: wifeBaby.id, eventType: "DIAPER" as const, occurredAt: "2026-08-26T02:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-26T02:00:00.000Z", updatedAt: "2026-08-26T02:00:00.000Z", deletedAt: null };
+    const ownerEvent = { ...wifeEvent, id: "event-owner", babyId: ownerBaby.id, occurredAt: "2026-08-26T02:01:00.000Z", createdAt: "2026-08-26T02:01:00.000Z", updatedAt: "2026-08-26T02:01:00.000Z" };
+    const wifeDiaper = { eventId: wifeEvent.id, hasUrine: true, hasStool: false, urineAmount: "MEDIUM" as const, stoolAmount: null, stoolColor: null, stoolConsistency: null };
+    const ownerDiaper = { ...wifeDiaper, eventId: ownerEvent.id };
+    const first = backupFixture("wife", [wifeBaby], [wifeEvent], { diaperDetails: [wifeDiaper] });
+    const second = backupFixture("owner", [ownerBaby], [ownerEvent], { diaperDetails: [ownerDiaper] });
+    const preview = analyzeLocalBackupMerge([{ id: "wife", label: "wife.backup", backup: first }, { id: "owner", label: "owner.backup", backup: second }]);
+    const groupId = preview.babyGroups[0].id;
+    const candidate = preview.duplicateCandidates[0];
+
+    expect(preview.babyGroups).toEqual([expect.objectContaining({ babyIds: ["baby-wife", "baby-owner"], activeEventCount: 2 })]);
+    expect(candidate).toMatchObject({ kind: "DIAPER", eventIds: ["event-wife", "event-owner"] });
+    expect(() => buildMergedLocalBackup(preview, [groupId], {})).toThrow("BACKUP_DUPLICATE_DECISION_REQUIRED");
+    expect(buildMergedLocalBackup(preview, [groupId], { [candidate.id]: "KEEP" }).tables.careEvents).toHaveLength(2);
+    const merged = buildMergedLocalBackup(preview, [groupId], { [candidate.id]: "MERGE" });
+    expect(merged.tables.careEvents).toHaveLength(1);
+    expect(merged.tables.careEvents[0].babyId).toBe("baby-wife");
+    expect(merged.tables.diaperDetails).toHaveLength(1);
+  });
+
+  it("keeps the newest tombstone when the same event UUID exists in two backups", () => {
+    const baby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
+    const active = { id: "event-diaper", scopeId: "old-family", babyId: baby.id, eventType: "DIAPER" as const, occurredAt: "2026-08-26T02:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-26T02:00:00.000Z", updatedAt: "2026-08-26T02:00:00.000Z", deletedAt: null };
+    const deleted = { ...active, version: 2, updatedAt: "2026-08-26T02:05:00.000Z", deletedAt: "2026-08-26T02:05:00.000Z" };
+    const preview = analyzeLocalBackupMerge([
+      { id: "wife", label: "wife.backup", backup: backupFixture("wife", [baby], [active]) },
+      { id: "owner", label: "owner.backup", backup: backupFixture("owner", [baby], [deleted]) },
+    ]);
+
+    expect(preview.babyGroups[0].activeEventCount).toBe(0);
+    const merged = buildMergedLocalBackup(preview, [preview.babyGroups[0].id], {});
+    expect(merged.tables.careEvents).toEqual([expect.objectContaining({ id: active.id, version: 2, deletedAt: deleted.deletedAt })]);
+  });
+
+  it("rejects a backup whose detail rows point to missing events", () => {
+    const baby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
+    const invalid = backupFixture("invalid", [baby], [], {
+      feedingDetails: [{ eventId: "missing-event", method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: 60, amountKnown: true }],
+    });
+
+    expect(() => analyzeLocalBackupMerge([{ id: "invalid", label: "invalid.backup", backup: invalid }])).toThrow("BACKUP_DATA_INVALID");
   });
 });
