@@ -1,7 +1,7 @@
 # HARUWA 구현 안전수칙과 회귀 방지 기준
 
 > 상태: 구현 시 반드시 지켜야 하는 필수 규칙
-> 갱신일: 2026-08-28
+> 갱신일: 2026-08-29
 > 관련 사고: 2026-08-27 Supabase CPU 100% 및 health check 실패
 
 이 문서는 권장사항 모음이 아니다. 기록 손실, 다기기 불일치, 원격 DB 과부하를 막기 위한 구현 불변 조건과 배포 승인 기준이다. 동기화, 저장소, migration, 인증, 백업, 삭제, 수유 타이머를 변경하기 전에 반드시 읽는다.
@@ -76,6 +76,16 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 4. 삭제도 같은 LWW 규칙을 따른다. 오래된 offline 기기가 삭제된 row를 부활시키지 않도록 tombstone을 유지한다.
 5. pull은 local pending mutation을 덮어쓰지 않는다.
 6. 다른 기기에서 완료된 모유 event를 받으면 local `activeTimers`에서도 반드시 제거한다.
+7. revision history는 사용자 동작으로만 읽고, 한 번에 최대 30건만 표시한다. React render, polling, sync 완료 callback에서 자동 조회하지 않는다.
+8. 과거 care event 복원은 로컬 transaction 한 번과 mutation 한 건으로 표현한다. 삭제 복원과 값 수정을 별도 원격 요청으로 연쇄하지 않는다.
+9. 복원 UI는 raw payload를 노출하지 않고, 현재 family에서 archive되지 않은 아이에 속하며 완결된 형식만 복원 가능하게 한다.
+
+revision history 필수 회귀 테스트:
+
+- server의 snake_case snapshot과 client의 camelCase stale payload가 같은 복원 input으로 변환되는지
+- 진행 중인 open 수유 segment처럼 불완전한 이력은 복원 대상에서 제외되는지
+- soft-deleted event를 복원해도 local mutation이 정확히 한 건만 생기는지
+- 설정 화면을 열기 전에는 `record_revision_history` 원격 조회가 발생하지 않는지
 
 ## 6. 수유 타이머
 
@@ -206,3 +216,4 @@ Supabase CPU 급등 또는 health check 실패 시:
 - [ADR 0008 — 여러 기기 백업 병합](../decisions/0008-multi-device-backup-merge.md)
 - [ADR 0009 — legacy release와 복원 sync 상한](../decisions/0009-bounded-legacy-release-and-restore-sync.md)
 - [ADR 0010 — 수동 service worker update](../decisions/0010-passive-service-worker-updates.md)
+- [ADR 0011 — 기기 설정과 제한된 revision 복구](../decisions/0011-device-preferences-and-bounded-revision-recovery.md)

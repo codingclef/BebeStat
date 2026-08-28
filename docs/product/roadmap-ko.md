@@ -1,6 +1,6 @@
 # HARUWA 제품 로드맵
 
-> 갱신일: 2026-08-28
+> 갱신일: 2026-08-29
 > 현재 production 사양: [`current-v0.1-spec-ko.md`](current-v0.1-spec-ko.md)
 
 이 문서는 아직 제공하지 않는 기능만 관리한다. 구현과 production 배포가 끝난 기능은 현재 사양으로 옮긴다.
@@ -10,8 +10,6 @@
 - 가족 dogfood에서 iPhone 17과 Galaxy Z Flip7 핵심 흐름 반복 검증
 - 백업 checksum manifest와 대용량 복원 진행 재개
 - owner 소유권 이전과 owner 계정 상실 시 지원 절차
-- revision history 확인·복구 UI와 남아 있는 legacy conflict 표시 정리
-- 언어·테마의 기기별 지속 저장과 `시스템/밝게/어둡게` 선택
 - Supabase/Vercel의 요청량·RPC 실패율·DB CPU를 건강정보 없이 수집하고 자동 경보하는 운영 지표
 
 ## v0.2 이해와 공유

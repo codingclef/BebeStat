@@ -1,8 +1,8 @@
 # HARUWA 현재 v0.1 사양
 
 > 상태: production 기준 현재 사양
-> 확인일: 2026-08-28
-> 확인 기준 commit: `1ef82bc`
+> 확인일: 2026-08-29
+> 확인 기준 commit: `97ba5f2`
 > 배포: <https://haruwa.vercel.app>
 
 이 문서는 지금 실제 앱에서 사용할 수 있는 기능의 기준이다. 장래 계획은 [`roadmap-ko.md`](roadmap-ko.md), 설계 배경은 [`newborn-health-product-technical-design-ko.md`](newborn-health-product-technical-design-ko.md)를 따른다.
@@ -12,8 +12,8 @@
 - 일본에서 생활하는 한국인 부모 2명의 비공개 가족용 beta
 - 주요 실사용 기기: iPhone 17 Safari 설치형 PWA, Galaxy Z Flip7 Chrome 설치형 PWA
 - Next.js PWA를 Vercel에 배포하고 Tokyo region Supabase를 원격 저장소로 사용
-- 한국어가 기본이며 현재 session에서 일본어로 전환 가능
-- 밝은 화면과 어두운 화면을 수동 선택 가능
+- 첫 사용은 한국어이며 한국어·일본어 선택을 기기별로 저장
+- 화면 테마는 기기 시스템 설정을 기본으로 따르며 `시스템 / 밝게 / 어둡게` 선택을 기기별로 저장
 - 하단 메뉴는 `홈 / 기록 / 설정` 3개
 
 아직 공개 서비스가 아니며 의료 판단, 정상·비정상 판정, 병원 모드, AI 상담은 제공하지 않는다.
@@ -88,6 +88,9 @@
 - `APPLIED`, `STALE_IGNORED`, `DUPLICATE`는 모두 정상 종료이며 다시 보내지 않는다.
 - 예전 server의 version conflict는 한 번 격리하고 같은 mutation을 무한 재시도하지 않는다.
 - 격리된 legacy conflict의 migration 재전송도 conflict ID별 한 번만 허용하며, 구형 server가 다시 거부해도 새 conflict를 만들어 반복하지 않는다.
+- 설정에서 사용자가 직접 열 때만 최근 30일의 care event 수정 이력을 최대 30건 읽는다. 자동 polling이나 render 기반 재조회는 하지 않는다.
+- 보관된 이전 값을 복원하면 soft delete 복구를 포함해 로컬 transaction 한 번과 sync mutation 한 건으로 새 수정이 생성된다.
+- 일반 사용자에게 raw JSON이나 건강 메모 전체를 그대로 노출하지 않고 기록 종류·시각·요약만 표시한다.
 - 로그아웃할 때 pending mutation이 있으면 먼저 동기화해야 한다. 완료 후 해당 family의 로컬 건강 데이터를 삭제한다.
 
 동기화 안전 상한은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)의 필수 규칙을 따른다.
@@ -117,6 +120,6 @@
 - 수면·체중·체온·개인 baseline·데이터 품질 표시는 없다.
 - 병원용 일본어 화면, CSV/PDF 출력은 없다.
 - 월령별 발달 팁과 AI 대화 화면은 없다.
-- owner 소유권 이전, 일반 사용자의 30일 revision history 복구 UI는 없다.
-- 한국어/일본어와 화면 테마 선택은 계정 설정으로 서버 동기화하지 않는다.
+- owner 소유권 이전과 아이 프로필 revision 복구 UI는 없다.
+- 한국어/일본어와 화면 테마 선택은 기기에는 유지되지만 계정 설정으로 서버 동기화하지 않는다.
 - 여러 기기에서 각각 시작한 서로 다른 수유 event는 자동으로 하나로 합치지 않는다.
