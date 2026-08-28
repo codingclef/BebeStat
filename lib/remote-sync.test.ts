@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
 import { HaruwaDatabase } from "./local-db";
-import { applyRemoteEvent, automaticSyncBackoffMs, AUTOMATIC_SYNC_INTERVAL_MS, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeScope } from "./remote-sync";
+import { applyRemoteEvent, automaticSyncBackoffMs, AUTOMATIC_SYNC_INTERVAL_MS, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeRestoredBacklog, synchronizeScope } from "./remote-sync";
 
 const scopeId = "local-family";
 let db: HaruwaDatabase;
@@ -117,6 +117,41 @@ describe("pushMutations conflict safety", () => {
     expect(await db.localConflicts.where("entityId").equals(eventId).filter((item) => !item.resolvedAt).count()).toBe(0);
   });
 
+  it("terminates a released legacy conflict when an old server rejects the migration retry", async () => {
+    const { eventId } = await pendingBottle();
+    const conflictingRpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });
+    const client = clientWithRpc(conflictingRpc);
+
+    await pushMutations(db, client, scopeId);
+    await releaseQuarantinedConflicts(db, scopeId);
+    const released = await db.localMutations.where("entityId").equals(eventId).first();
+    expect(released?.originConflictId).toBeTruthy();
+
+    conflictingRpc.mockClear();
+    await pushMutations(db, client, scopeId);
+    await releaseQuarantinedConflicts(db, scopeId);
+    await pushMutations(db, client, scopeId);
+
+    expect(conflictingRpc).toHaveBeenCalledTimes(1);
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(0);
+    expect(await db.localConflicts.where("entityId").equals(eventId).filter((item) => !item.resolvedAt).count()).toBe(0);
+  });
+
+  it("keeps a newer user edit distinct from a released legacy conflict", async () => {
+    const { baby, eventId } = await pendingBottle();
+    const conflictingRpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });
+    const client = clientWithRpc(conflictingRpc);
+
+    await pushMutations(db, client, scopeId);
+    await releaseQuarantinedConflicts(db, scopeId);
+    await repository.updateEvent({ eventId, babyId: baby.id, occurredAt: "2026-08-26T00:20:00.000Z", note: "새 수정" });
+    await pushMutations(db, client, scopeId);
+
+    const unresolved = await db.localConflicts.where("entityId").equals(eventId).filter((item) => !item.resolvedAt).toArray();
+    expect(unresolved).toHaveLength(1);
+    expect(unresolved[0].localPayload).toMatchObject({ event: { note: "새 수정" } });
+  });
+
   it("sends the final local edit id as the deterministic tie breaker", async () => {
     const { baby, eventId } = await pendingBottle();
     await repository.updateEvent({ eventId, babyId: baby.id, occurredAt: "2026-08-26T00:00:00.000Z", note: "latest" });
@@ -201,6 +236,14 @@ describe("pushMutations conflict safety", () => {
 
     expect(rpc).toHaveBeenCalledTimes(MAX_MUTATION_GROUPS_PER_SYNC);
     expect(await db.localMutations.where("scopeId").equals(scopeId).count()).toBe(5);
+  });
+
+  it("runs only one immediate sync pass after a large backup restore", async () => {
+    const syncPass = vi.fn().mockResolvedValue(undefined);
+
+    await synchronizeRestoredBacklog(syncPass);
+
+    expect(syncPass).toHaveBeenCalledTimes(1);
   });
 });
 

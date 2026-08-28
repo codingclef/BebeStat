@@ -12,8 +12,6 @@
 - service worker update 중 pending 기록과 활성 타이머 보호
 - owner 소유권 이전과 owner 계정 상실 시 지원 절차
 - revision history 확인·복구 UI와 남아 있는 legacy conflict 표시 정리
-- migration 완료 후 legacy conflict 자동 release 호환 경로를 제거하거나 edit별 1회로 영구 제한
-- 큰 백업 복원의 연속 sync pass에 전체 상한·간격·진행 재개 지점을 추가
 - 언어·테마의 기기별 지속 저장과 `시스템/밝게/어둡게` 선택
 - 동기화 지연·실패·호출량을 건강정보 없이 관찰하는 운영 지표
 

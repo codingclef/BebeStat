@@ -117,6 +117,8 @@ export type LocalMutation = {
   createdAt: string;
   attempts: number;
   lastError: string | null;
+  /** Set only for the single migration retry of a quarantined legacy conflict. */
+  originConflictId?: string;
 };
 
 export type CareSnapshot = {

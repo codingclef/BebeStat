@@ -19,6 +19,12 @@ export function automaticSyncBackoffMs(consecutiveFailures: number) {
   return AUTOMATIC_SYNC_BACKOFF_MS[index];
 }
 
+export async function synchronizeRestoredBacklog(syncPass: () => Promise<void>) {
+  // A restore can contain hundreds of entities. Run one bounded pass now and
+  // let the normal visible polling cadence resume the remaining queue.
+  await syncPass();
+}
+
 function remoteBaby(row: RemoteRow): Baby {
   return {
     id: String(row.id),
@@ -144,6 +150,7 @@ export async function releaseQuarantinedConflicts(db: HaruwaDatabase, scopeId: s
             createdAt: nowIso(),
             attempts: 0,
             lastError: null,
+            originConflictId: conflict.id,
           });
         }
       }
@@ -198,6 +205,13 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
       const error = cause as { code?: string; message?: string };
       const message = error.message ?? "원격 저장에 실패했어요";
       if (isVersionConflict(error)) {
+        // A quarantined legacy edit is allowed exactly one migration retry.
+        // If an old server still rejects that retry, finish it locally instead
+        // of creating a new conflict that the next sync would release again.
+        if (group.every((item) => Boolean(item.originConflictId))) {
+          await db.localMutations.bulkDelete(group.map((item) => item.id));
+          continue;
+        }
         await quarantineConflict(db, scopeId, group, localPayload);
         continue;
       }

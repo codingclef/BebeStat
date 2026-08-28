@@ -64,6 +64,8 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - 503, timeout, offline 같은 일시적 오류: mutation을 보존하고 attempts/error를 기록한 뒤 bounded backoff로 다음 자동 기회를 기다림.
 - 인증·권한·validation 오류: 자동 반복으로 해결되지 않으므로 사용자 또는 운영 확인 상태로 종료해야 함.
 
+격리된 legacy conflict의 migration mutation에는 원본 conflict ID를 남긴다. 그 migration mutation만 있는 group이 다시 conflict를 받으면 mutation을 제거하고 새 conflict를 만들지 않는다. 사용자의 새 수정 mutation이 같은 group에 있으면 별개의 edit이므로 이 terminal 처리에 포함하지 않는다.
+
 동일한 payload와 edit ID가 정상 결과 또는 영구 오류 뒤 두 번째 RPC를 만드는 코드는 회귀다.
 
 ## 5. 동시 수정과 삭제
@@ -97,6 +99,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - backup에는 session, service role, SMTP credential, invite secret을 포함하지 않는다.
 - 복원은 원본 family ID와 sync cursor를 복사하지 않고 새 scope와 새 mutation으로 재구성한다.
 - 여러 기기 backup을 합칠 때 UUID가 같은 row와 내용이 유사한 row를 구분하고, 모호한 후보는 사용자 선택 없이 자동 병합하지 않는다.
+- backup 복원 직후에는 pass당 최대 25 entity인 sync를 한 번만 실행한다. 남은 queue는 visible 30초 주기로 재개하며 한 사용자 동작으로 연속 pass를 돌리지 않는다.
 - migration은 새 column/table/function을 적용한 뒤 기존 data와 pending client의 호환을 확인한다.
 - production migration 실패 시 project 삭제나 hard reset부터 하지 않는다. 읽기 전용 확인, backup, forward repair 순서로 대응한다.
 
@@ -180,8 +183,6 @@ Supabase CPU 급등 또는 health check 실패 시:
 
 다음은 production 장애가 확인된 항목은 아니지만, 확장 전에 반드시 해소하거나 상한을 더 명확히 해야 한다.
 
-- `releaseQuarantinedConflicts`는 LWW migration 이전 conflict를 새 RPC에 한 번 전달하기 위한 호환 경로다. 새 RPC가 다시 conflict를 반환하는 환경에서 반복 release되지 않도록 edit/conflict별 영구 1회 표식 또는 명시적 migration-only 실행으로 바꿔야 한다.
-- 백업 복원은 pass당 25 entity 제한을 지키지만 backup 크기에 따라 여러 pass를 연속 실행한다. 큰 백업을 지원하기 전에 한 사용자 동작의 전체 pass 상한, pass 간 간격, 중단 후 재개 지점을 추가해야 한다.
 - production 요청량·RPC 오류·DB CPU를 자동 경보하는 관측성이 아직 없다. 공개 서비스 전에는 민감정보 없는 호출량과 실패율 경보가 필요하다.
 
 이 항목은 [`roadmap-ko.md`](../product/roadmap-ko.md)의 v0.1 안정화 범위에서 추적한다.
@@ -193,3 +194,5 @@ Supabase CPU 급등 또는 health check 실패 시:
 - [ADR 0005 — LWW와 집계 기준](../decisions/0005-last-edit-wins-and-summary-windows.md)
 - [ADR 0006 — foreground 동기화](../decisions/0006-foreground-sync-and-legacy-timestamp-repair.md)
 - [ADR 0007 — 수유 타이머 명령 직렬화](../decisions/0007-serialized-feeding-timer-actions.md)
+- [ADR 0008 — 여러 기기 백업 병합](../decisions/0008-multi-device-backup-merge.md)
+- [ADR 0009 — legacy release와 복원 sync 상한](../decisions/0009-bounded-legacy-release-and-restore-sync.md)

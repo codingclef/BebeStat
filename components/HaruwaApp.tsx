@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Baby, CareEvent, DiaperAmount, DiaperDetail, FeedingDetail, FeedingSegment, Locale, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
-import { MAX_MUTATION_GROUPS_PER_SYNC, useRemoteSync } from "@/lib/remote-sync";
+import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
@@ -124,11 +124,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
   const requestManualSync = useCallback(() => { void syncNow({ manual: true }).catch(() => undefined); }, [syncNow]);
-  const syncRestoredBackup = useCallback((result: RestoreLocalBackupResult) => {
-    void (async () => {
-      const batches = Math.ceil(result.mutationCount / MAX_MUTATION_GROUPS_PER_SYNC);
-      for (let index = 0; index <= batches; index += 1) await syncNow();
-    })().catch(() => undefined);
+  // Restore can enqueue a large backlog. Send one bounded pass immediately;
+  // visible 30-second sync passes resume the remainder without a request burst.
+  const syncRestoredBackup = useCallback(() => {
+    void synchronizeRestoredBacklog(syncNow).catch(() => undefined);
   }, [syncNow]);
   const data = useCareData(scopeId, requestAutomaticSync);
   const [locale, setLocale] = useState<Locale>("ko");

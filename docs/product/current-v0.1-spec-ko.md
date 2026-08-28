@@ -87,6 +87,7 @@
 - 같은 시각이면 mutation UUID를 tie-breaker로 사용한다.
 - `APPLIED`, `STALE_IGNORED`, `DUPLICATE`는 모두 정상 종료이며 다시 보내지 않는다.
 - 예전 server의 version conflict는 한 번 격리하고 같은 mutation을 무한 재시도하지 않는다.
+- 격리된 legacy conflict의 migration 재전송도 conflict ID별 한 번만 허용하며, 구형 server가 다시 거부해도 새 conflict를 만들어 반복하지 않는다.
 - 로그아웃할 때 pending mutation이 있으면 먼저 동기화해야 한다. 완료 후 해당 family의 로컬 건강 데이터를 삭제한다.
 
 동기화 안전 상한은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)의 필수 규칙을 따른다.
@@ -100,6 +101,7 @@
 - 예전 family ID와 sync 상태를 그대로 가져오지 않고 새 family scope의 `CREATE` mutation으로 재구성한다.
 - 같은 UUID의 기록은 최신 version·수정 시각을 기준으로 하나만 남기고 최신 삭제 상태도 보존한다.
 - UUID가 다른 유사 기록은 자동으로 지우지 않는다. 종류·구조화 값이 같고 발생 시각이 2분 이내인 후보만 표시하며, 각 후보를 한 건으로 합칠지 모두 유지할지 사용자가 직접 선택한다.
+- 복원 직후에는 최대 25개 entity group을 한 번만 즉시 전송하고, 남은 queue는 화면이 보일 때 30초 간격으로 이어서 처리한다.
 - 자세한 병합 기준은 [ADR 0008](../decisions/0008-multi-device-backup-merge.md)을 따른다.
 
 ## 8. 현재 제한
