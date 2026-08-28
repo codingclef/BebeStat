@@ -1,0 +1,195 @@
+# HARUWA 구현 안전수칙과 회귀 방지 기준
+
+> 상태: 구현 시 반드시 지켜야 하는 필수 규칙
+> 갱신일: 2026-08-28
+> 관련 사고: 2026-08-27 Supabase CPU 100% 및 health check 실패
+
+이 문서는 권장사항 모음이 아니다. 기록 손실, 다기기 불일치, 원격 DB 과부하를 막기 위한 구현 불변 조건과 배포 승인 기준이다. 동기화, 저장소, migration, 인증, 백업, 삭제, 수유 타이머를 변경하기 전에 반드시 읽는다.
+
+## 1. 사고에서 고정한 원칙
+
+Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류로 취급한 client가 같은 mutation을 반복 전송할 수 있었다. 여러 sync trigger가 겹치며 요청이 증폭되면 작은 가족용 앱도 DB CPU와 health check를 소진할 수 있다.
+
+따라서 다음은 절대 허용하지 않는다.
+
+- 성공할 때까지 반복하는 무한 retry
+- React render, state 변경, Dexie `liveQuery` 결과를 직접 sync 재호출 조건으로 만드는 feedback loop
+- pull로 받은 원격 row를 저장하면서 새 local mutation을 만드는 구조
+- `VERSION_CONFLICT`, `STALE_IGNORED`, `DUPLICATE`를 네트워크 장애처럼 자동 재전송
+- 여러 탭·PWA·foreground trigger가 같은 family sync를 동시에 실행
+- 호출 횟수, timeout, backoff 상한이 없는 원격 작업
+
+## 2. 로컬 우선 데이터 불변 조건
+
+1. 사용자의 기록 성공 여부는 IndexedDB transaction 성공으로 결정한다. Supabase 응답을 기다린 뒤 기록 완료로 표시하지 않는다.
+2. care event/detail/segment 변경과 해당 local mutation 생성은 같은 Dexie transaction에서 처리한다.
+3. 서버 장애 중에도 새 기록·수정은 로컬에 남고 `동기화 대기`로 표시한다.
+4. pull 적용 경로는 `localMutations`에 절대 쓰지 않는다.
+5. pending mutation이 있는 remote entity는 덮어쓰지 않고 cursor도 그 row 너머로 이동하지 않는다.
+6. 로그아웃은 pending mutation을 확인하고, 동기화 완료 후 해당 family scope의 로컬 건강 데이터를 제거한다.
+7. IndexedDB schema migration은 forward-only transaction으로 작성한다. 실패했다고 DB를 초기화하거나 기존 table을 통째로 지우지 않는다.
+
+필수 회귀 테스트:
+
+- local write와 mutation이 함께 생성되는지
+- pull 적용 후 mutation 수가 증가하지 않는지
+- pending row에서 cursor가 멈추고 다음 sync에서 원격 winner를 다시 받는지
+- migration fixture에 pending mutation과 활성 타이머가 있어도 보존되는지
+
+## 3. Supabase 부하 상한
+
+현재 production 상한은 다음과 같다. 값을 늘리려면 실제 측정 근거, 테스트, ADR이 필요하다.
+
+| 항목 | 상한/규칙 |
+|---|---|
+| visible 자동 sync | 30초 간격 |
+| hidden 상태 | polling 금지 |
+| 한 sync pass | 서로 다른 entity 최대 25개 |
+| 수동 sync | 마지막 시도 후 최소 10초 간격 |
+| 자동 실패 backoff | 30초 → 2분 → 5분 → 15분 → 30분, 이후 30분 고정 |
+| Supabase client 요청 | 10초 timeout, SDK DB retry 비활성화 |
+| sync RPC | statement timeout 5초, lock timeout 2초 |
+| 같은 React runtime | 실행 중 Promise를 공유하여 1개만 허용 |
+| 같은 browser의 여러 context | family별 Web Lock, lock을 얻지 못하면 이번 실행 생략 |
+| pull page | care event 최대 1,000개, 증분 cursor 사용 |
+
+새로운 자동 sync trigger를 추가할 때는 기존 trigger와 동시에 발생하는 최악의 경우 호출 수를 먼저 계산한다. `setInterval`을 추가하거나 retry 횟수를 늘리는 것만으로 문제를 가리는 변경은 금지한다.
+
+## 4. 오류 분류와 종료 조건
+
+- `APPLIED`: 적용 완료. mutation 삭제.
+- `STALE_IGNORED`: 다른 기기의 더 최근 수정이 이미 존재. 정상 완료로 보고 mutation 삭제.
+- `DUPLICATE`: 같은 edit를 이미 처리함. 정상 완료로 보고 mutation 삭제.
+- legacy `VERSION_CONFLICT`/`SYNC_CONFLICT`: mutation을 한 번 conflict로 격리하고 자동 재전송하지 않음.
+- 503, timeout, offline 같은 일시적 오류: mutation을 보존하고 attempts/error를 기록한 뒤 bounded backoff로 다음 자동 기회를 기다림.
+- 인증·권한·validation 오류: 자동 반복으로 해결되지 않으므로 사용자 또는 운영 확인 상태로 종료해야 함.
+
+동일한 payload와 edit ID가 정상 결과 또는 영구 오류 뒤 두 번째 RPC를 만드는 코드는 회귀다.
+
+## 5. 동시 수정과 삭제
+
+1. 서로 다른 UUID의 기록은 중복처럼 보여도 자동 삭제하거나 병합하지 않는다.
+2. 같은 UUID만 실제 수정 시각 우선 LWW를 적용하고 같은 시각은 mutation UUID로 결정한다.
+3. client 수정 시각은 주기적으로 측정한 server clock offset으로 보정하고 서버보다 5분 넘게 미래인 값은 제한한다.
+4. 삭제도 같은 LWW 규칙을 따른다. 오래된 offline 기기가 삭제된 row를 부활시키지 않도록 tombstone을 유지한다.
+5. pull은 local pending mutation을 덮어쓰지 않는다.
+6. 다른 기기에서 완료된 모유 event를 받으면 local `activeTimers`에서도 반드시 제거한다.
+
+## 6. 수유 타이머
+
+1. elapsed의 원본은 interval tick이 아니라 segment의 `startedAt/endedAt`이다.
+2. 같은 event의 방향 전환·일시정지·계속·종료 명령은 event별 queue에서 호출 순서대로 실행한다.
+3. 시각 보정 조회도 queue 안에서 수행한다. 비동기 조회가 뒤 명령보다 늦게 끝나더라도 순서가 뒤집히면 안 된다.
+4. pause 중 반대쪽 선택은 side 변경, 새 segment, `paused: false`를 한 transaction으로 저장한다.
+5. pause 중 같은 쪽 선택은 아무 동작도 하지 않는다.
+6. 다른 기기의 완료를 pull하면 열린 local segment와 active timer를 원격 완료 상태로 맞춘다.
+
+필수 회귀 테스트:
+
+- `pause → 반대쪽 → continue`를 await 없이 호출해도 segment 순서가 입력 순서와 같은지
+- pause 중 반대쪽 선택만으로 새 방향이 실행되는지
+- pause 중 같은 쪽 선택은 정지 상태를 유지하는지
+- 상대 기기에서 종료한 event를 pull하면 local timer가 제거되는지
+
+## 7. 백업·복구와 migration
+
+- 원격 project 삭제·교체 전에 각 실사용 기기의 암호화 백업을 확보하고 실제 복호화 preview까지 확인한다.
+- backup에는 session, service role, SMTP credential, invite secret을 포함하지 않는다.
+- 복원은 원본 family ID와 sync cursor를 복사하지 않고 새 scope와 새 mutation으로 재구성한다.
+- 여러 기기 backup을 합칠 때 UUID가 같은 row와 내용이 유사한 row를 구분하고, 모호한 후보는 사용자 선택 없이 자동 병합하지 않는다.
+- migration은 새 column/table/function을 적용한 뒤 기존 data와 pending client의 호환을 확인한다.
+- production migration 실패 시 project 삭제나 hard reset부터 하지 않는다. 읽기 전용 확인, backup, forward repair 순서로 대응한다.
+
+## 8. 인증과 비밀정보
+
+- 공개 signup은 비활성화한다.
+- 초대 code는 지정 이메일과 일치하고 1시간만 유효하며 새 code 발급 시 이전 code를 무효화한다.
+- `SUPABASE_SERVICE_ROLE_KEY`, SMTP app password, `HARUWA_INVITE_SECRET`은 client bundle, Git, browser storage, 로그, backup에 넣지 않는다.
+- 브라우저에는 Supabase URL과 publishable key만 노출한다.
+- RLS 우회가 필요한 작업은 server route 또는 제한된 security-definer RPC에서만 수행한다.
+- migration마다 unrelated family read/write 차단 test를 유지한다.
+
+## 9. 모바일 UI와 데이터 정확성
+
+- iOS만 수정하고 끝내지 않는다. iPhone 17과 Galaxy Z Flip7의 portrait, PWA, 큰 글꼴, Flip flex mode를 함께 확인한다.
+- 가로 스크롤, safe-area 과다 여백, hinge 부근 핵심 정보 배치, native date/time input 잘림을 확인한다.
+- 주요 touch target은 최소 44×44 CSS px를 유지한다.
+- 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
+- UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
+
+## 10. 변경별 필수 검증
+
+### 모든 변경
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+git diff --check
+```
+
+### Supabase schema/RPC/RLS 변경
+
+```bash
+npm run db:test
+```
+
+추가로 migration 목록, remote 적용 대상 project, statement/lock timeout 유지 여부를 확인한다. `last_edit_wins_smoke.sql`의 applied/stale/duplicate/idempotency 검증을 통과해야 한다.
+
+### 동기화 변경 승인 기준
+
+- conflict/stale/duplicate가 두 번째 RPC를 만들지 않음
+- 두 탭과 PWA가 동시에 열려도 context별 무한 요청이 없음
+- 한 pass가 25 entity를 넘지 않음
+- hidden 상태 polling 없음
+- 503/timeout에서 30초~30분 backoff가 유지됨
+- pull이 mutation을 생성하지 않음
+- pending row 때문에 cursor가 원격 변경을 영구히 건너뛰지 않음
+
+### 수유 타이머 변경 승인 기준
+
+- 빠른 연속 입력 순서 회귀 테스트 통과
+- 종료·pause·side 전환 후 열린 segment가 2개 이상 남지 않음
+- 상대 기기 종료가 다음 foreground sync 뒤 local 화면에서도 종료됨
+
+## 11. production 배포 점검
+
+1. 배포 commit과 포함 파일을 확인하고 unrelated dirty file을 제외한다.
+2. 전체 자동 검증과 필요한 DB test를 통과한다.
+3. migration은 app 배포와의 전후 호환 순서를 확인한 뒤 적용한다.
+4. Vercel 배포 성공과 Supabase Auth/Data health를 확인한다.
+5. production에서 요청 횟수, pending 증가, CPU, error를 확인한다.
+6. 동기화 변경은 한 기기에서 먼저 확인한 뒤 두 기기 동시 편집·종료를 확인한다.
+7. 이상 시 client 배포를 먼저 멈추고 반복 요청을 차단한다. 데이터 export 전에는 project를 삭제하지 않는다.
+
+## 12. 장애 대응 순서
+
+Supabase CPU 급등 또는 health check 실패 시:
+
+1. Vercel deployment를 pause하거나 문제 client의 자동 요청을 차단해 추가 부하를 멈춘다.
+2. 새로고침 반복, 수동 sync 반복, 무제한 health check를 하지 않는다.
+3. 마지막 정상 commit과 요청 증가를 만든 trigger/RPC를 특정한다.
+4. 각 기기의 IndexedDB 암호화 백업을 확보하고 복호화 가능 여부를 확인한다.
+5. project pause/resume 같은 복구는 backup 후 한 번 시도하고 상태 변화를 기다린다.
+6. 복구되지 않아도 즉시 project를 삭제하지 않는다. SQL export와 Auth/family 연결 정보를 먼저 보존한다.
+7. 새 project 이행 시 migration, RLS, SMTP, URL, Vercel environment, owner/parent 초대를 순서대로 복구한다.
+8. 사고 원인에 대한 자동 회귀 테스트와 이 문서의 새 금지 조건을 추가한 뒤 재배포한다.
+
+## 13. 현재 남은 안전 부채
+
+다음은 production 장애가 확인된 항목은 아니지만, 확장 전에 반드시 해소하거나 상한을 더 명확히 해야 한다.
+
+- `releaseQuarantinedConflicts`는 LWW migration 이전 conflict를 새 RPC에 한 번 전달하기 위한 호환 경로다. 새 RPC가 다시 conflict를 반환하는 환경에서 반복 release되지 않도록 edit/conflict별 영구 1회 표식 또는 명시적 migration-only 실행으로 바꿔야 한다.
+- 백업 복원은 pass당 25 entity 제한을 지키지만 backup 크기에 따라 여러 pass를 연속 실행한다. 큰 백업을 지원하기 전에 한 사용자 동작의 전체 pass 상한, pass 간 간격, 중단 후 재개 지점을 추가해야 한다.
+- production 요청량·RPC 오류·DB CPU를 자동 경보하는 관측성이 아직 없다. 공개 서비스 전에는 민감정보 없는 호출량과 실패율 경보가 필요하다.
+
+이 항목은 [`roadmap-ko.md`](../product/roadmap-ko.md)의 v0.1 안정화 범위에서 추적한다.
+
+## 관련 결정
+
+- [ADR 0002 — 로컬 기록 코어](../decisions/0002-local-record-core-schema-v1.md)
+- [ADR 0004 — 인증과 동기화 경계](../decisions/0004-supabase-auth-and-sync-boundary.md)
+- [ADR 0005 — LWW와 집계 기준](../decisions/0005-last-edit-wins-and-summary-windows.md)
+- [ADR 0006 — foreground 동기화](../decisions/0006-foreground-sync-and-legacy-timestamp-repair.md)
+- [ADR 0007 — 수유 타이머 명령 직렬화](../decisions/0007-serialized-feeding-timer-actions.md)

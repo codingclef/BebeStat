@@ -1,9 +1,11 @@
 # HARUWA — 신생아 건강 기록·분석 앱 제품·기술 설계안
 
-> 상태: **v0.1 구현 설계 확정 / v0.2 이후 backlog 등록**  
+> 상태: **전체 설계·검토 이력 참고 문서**
 > 기준일: 2026-08-25 (JST)  
 > 대상: 부모 2명과 한 가족의 여러 아이를 지원하는 가족용 PWA  
 > working name: **HARUWA** — 한국어 `하루와`, 일본어 `ハルワ`
+
+> 현재 production 동작의 기준은 [`current-v0.1-spec-ko.md`](current-v0.1-spec-ko.md), 미구현 범위는 [`roadmap-ko.md`](roadmap-ko.md), 구현 금지사항과 회귀 기준은 [`../engineering/implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)를 따른다. 이 문서에는 초기 검토와 장기 설계가 함께 남아 있으므로 현재 구현 여부를 단독으로 판정하는 데 사용하지 않는다.
 
 ## 0. 결론 요약
 
@@ -318,7 +320,7 @@ AI를 하단 독립 탭으로 두는 것은 v0.4 사용 패턴을 확인한 뒤 
 
 version gating 원칙:
 
-- v0.1 홈과 분석은 raw 최근 기록과 rolling 24시간 값만 표시
+- v0.1 홈은 raw 최근 기록과 `오늘 00:00~현재`를 기본 표시하고 `최근 24시간`으로 전환 가능
 - 개인 baseline·변화 문구·수면·체중·체온·병원 모드는 v0.2 전에는 route와 menu를 숨김
 - 임상 reference는 v0.3, AI entry는 v0.4 전에는 `준비 중` placeholder도 노출하지 않음
 
@@ -374,7 +376,7 @@ More
 │ 최근 수유  01:12 · 1시간 48분 전      │
 │ 최근 기저귀 00:43 · 소변              │
 ├──────────────────────────┤
-│ 최근 24시간                           │
+│ 오늘                    [최근 24시간] │
 │ 수유 8회   소변 6회   대변 2회        │
 ├──────────────────────────┤
 │ [ 모유 시작 ] [ 분유 기록 ]           │
@@ -1900,7 +1902,6 @@ Exit criteria:
 
 Phase 2 후속 항목:
 
-- 배포 앱에서 owner 가족 생성·아내 계정 초대·두 기기 동기화 device test
 - owner 이전, conflict 선택 UI, cross-device backup 병합·checksum manifest, service worker update 보호
 
 ### Phase 3 — 가족 dogfood v0.1 (최소 7일)
@@ -1991,7 +1992,7 @@ Exit criteria:
 
 | 버전 | 이번 버전에서 제공 | 의도적으로 보류하고 다음에 대응 |
 |---|---|---|
-| **v0.1 가족 beta** | 부모 2명 이메일 지정 초대와 owner 이전, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행과 visible 30초 polling 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 같은 기록의 실제 수정 시각 우선 수렴과 30일 revision history, 최소 tombstone, 암호화 backup/restore, 홈 오늘/최근 24시간 기록 지표 | Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
+| **v0.1 가족 beta** | 부모 2명 이메일 지정 초대, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행과 visible 30초 polling 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 같은 기록의 실제 수정 시각 우선 수렴과 30일 revision history, 최소 tombstone, 암호화 backup/restore, 홈 오늘/최근 24시간 기록 지표 | owner 이전·Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
 | **v0.2 이해와 공유** | 수면, 데이터 품질 상태, metric별 개인 변화 기준, 기록 누락 표시, 체중·체온·특이사항, 일본어 기본 병원 모드, 자유 메모 opt-in, CSV/print/PDF, Realtime invalidation과 누락 복구 pull, 30초 polling 유지·완화 판단 | 정상/비정상 판정과 임상 경고 없음 |
 | **v0.3 검수 콘텐츠·임상 reference** | 일본 대상과 적용 조건을 검토한 출처·version·reviewer 기반 reference, 출처 충돌 표시, 과거 report 재현, 월령별 발달·상호작용·놀이 guide와 안전 문구 | 검토되지 않은 rule의 자동 경고와 출처 없는 월령별 조언 금지 |
 | **v0.4 AI** | ChatGPT 형태의 대화 화면, 일반 질문/우리 아기 기록 질문 mode 분리, 별도 동의, 최소·비식별 context, read-only tool, 검수 guide 검색, 답변 출처, provider별 safety eval, 기본 로컬 대화 저장 | 진단·처방·DB write action, 일반 mode의 개인 기록 전송, 임의 발달 일정 생성 금지 |
@@ -2076,7 +2077,7 @@ Exit criteria:
 32. **대변 색상**: 9개 언어 독립 code로 원자료만 저장하고 v0.1 자동 판단 없음. 소변 색상은 v0.1 제외
 33. **owner 계정 상실**: 가족 beta는 parent의 기록을 유지하고 admin 수동 복구. 공개 전 본인 확인 기반 owner recovery 추가
 34. **장시간 수유 확인**: active 수유 30분에 session당 1회 확인, 자동 종료 없음, pause 시간 제외
-35. **야간 테마**: system 설정 자동 연동, 사용자가 `시스템/밝게/어둡게` override 가능
+35. **야간 테마**: v0.1은 `밝게/어둡게` 수동 선택. system 자동 연동과 선택 지속 저장은 v0.1 안정화 backlog
 36. **일본어 검수**: 가족 beta는 일본어 가능한 사용자가 병원 label을 1차 검수하고, 임상 reference/공개 전 일본 의료인 검수 별도 확보
 37. **v0.1 동기화 범위**: 앱 시작·session 복구·온라인 복귀·화면 복귀·로컬 변경·수동 실행과 visible 상태 30초 polling으로 push/pull하고 마지막 성공 시각 표시. hidden 상태는 polling하지 않고 중복 lock·backoff·pass 상한으로 부하를 제한하며, v0.2에서 Realtime invalidation이 polling을 보조하거나 대체
 38. **AI 대화 화면**: v0.4에서 일반적인 chat UI를 제공하되 `일반 육아 질문`은 개인 기록을 보내지 않고, `우리 아기 기록 질문`을 사용자가 선택한 때만 최소 집계 context를 전송
@@ -2086,7 +2087,7 @@ Exit criteria:
 42. **분유 빠른 기록 경계**: 홈의 `분유 기록`은 섭취량 입력 sheet를 열며 `consumed_ml` 또는 `양 모름`의 명시적 선택 전에는 event를 생성하지 않음. 예시값·최근값의 무확인 자동 저장 금지
 43. **모유 타이머 사후 보정**: 종료된 기록은 발생 시각과 각 timestamp segment의 side·분·초를 수정하고 구간을 추가·삭제 가능. 합계 field는 따로 저장하지 않고 segment에서 다시 계산하며, 기존 pause 간격은 순서 기준으로 유지. 진행 중 timer는 종료 후 편집
 44. **동시 수정 수렴**: 서로 다른 기록은 모두 보존하고 같은 ID는 서버 보정 실제 수정 시각 우선으로 수렴. 같은 시각은 mutation UUID로 결정하며 교체·무시된 값은 30일 revision history에 저장
-45. **수유 중 side 전환**: 실행 중 반대쪽을 누르면 즉시 전환하고 pause 중에는 side만 선택한 뒤 `계속하기`에서 시작. 타이머 화면에 이 동작을 한국어·일본어로 안내
+45. **수유 중 side 전환**: 실행 중 반대쪽을 누르면 즉시 전환. pause 중 반대쪽을 누르면 해당 side로 즉시 재시작하고, 같은 쪽을 누르면 pause 유지. 같은 event의 timer 명령은 호출 순서대로 직렬 처리하며 한국어·일본어로 안내
 
 ### 로그인 방식 — 확정 결정과 근거
 
