@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
 import { HaruwaDatabase } from "./local-db";
 
@@ -99,6 +99,46 @@ describe("CareRepository", () => {
       ["LEFT", "2026-08-25T00:00:00.000Z", "2026-08-25T00:05:00.000Z"],
       ["RIGHT", "2026-08-25T00:05:00.000Z", "2026-08-25T00:12:00.000Z"],
       ["RIGHT", "2026-08-25T00:14:00.000Z", "2026-08-25T00:17:00.000Z"],
+    ]);
+  });
+
+  it("serializes rapid timer actions and resumes immediately on the opposite side", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "RIGHT", "2026-08-25T00:00:00.000Z");
+    const timestampResolvers: Array<(value: string) => void> = [];
+    const internalRepository = repository as unknown as { editTimestamp: () => Promise<string> };
+    internalRepository.editTimestamp = () => new Promise((resolve) => timestampResolvers.push(resolve));
+
+    const pause = repository.pauseBreastFeeding(eventId);
+    const switchSide = repository.switchBreastSide(eventId, "LEFT");
+    const redundantResume = repository.resumeBreastFeeding(eventId);
+
+    await vi.waitFor(() => expect(timestampResolvers).toHaveLength(1));
+    timestampResolvers[0]("2026-08-25T00:10:00.000Z");
+    await vi.waitFor(() => expect(timestampResolvers).toHaveLength(2));
+    timestampResolvers[1]("2026-08-25T00:12:00.000Z");
+    await vi.waitFor(() => expect(timestampResolvers).toHaveLength(3));
+    timestampResolvers[2]("2026-08-25T00:13:00.000Z");
+    await Promise.all([pause, switchSide, redundantResume]);
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.activeTimers[0]).toMatchObject({ eventId, activeSide: "LEFT", paused: false });
+    expect(snapshot.feedingSegments.map((segment) => [segment.side, segment.startedAt, segment.endedAt])).toEqual([
+      ["RIGHT", "2026-08-25T00:00:00.000Z", "2026-08-25T00:10:00.000Z"],
+      ["LEFT", "2026-08-25T00:12:00.000Z", null],
+    ]);
+  });
+
+  it("stays paused when the already selected side is pressed", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    await repository.pauseBreastFeeding(eventId, "2026-08-25T00:10:00.000Z");
+    await repository.switchBreastSide(eventId, "LEFT", "2026-08-25T00:12:00.000Z");
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.activeTimers[0]).toMatchObject({ eventId, activeSide: "LEFT", paused: true });
+    expect(snapshot.feedingSegments.map((segment) => [segment.side, segment.startedAt, segment.endedAt])).toEqual([
+      ["LEFT", "2026-08-25T00:00:00.000Z", "2026-08-25T00:10:00.000Z"],
     ]);
   });
 

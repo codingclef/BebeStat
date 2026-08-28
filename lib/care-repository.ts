@@ -44,7 +44,21 @@ async function nextSequence(table: EntityTable<FeedingSegment, "id">, eventId: s
 }
 
 export class CareRepository {
+  private readonly feedingTimerOperationTails = new Map<string, Promise<void>>();
+
   constructor(private readonly db: HaruwaDatabase, private readonly scopeId = LOCAL_SCOPE_ID) {}
+
+  private enqueueFeedingTimerOperation<T>(eventId: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.feedingTimerOperationTails.get(eventId) ?? Promise.resolve();
+    const result = previous.catch(() => undefined).then(operation);
+    const tail = result.then(() => undefined, () => undefined);
+    this.feedingTimerOperationTails.set(eventId, tail);
+    return result.finally(() => {
+      if (this.feedingTimerOperationTails.get(eventId) === tail) {
+        this.feedingTimerOperationTails.delete(eventId);
+      }
+    });
+  }
 
   private async editTimestamp() {
     const syncState = await this.db.syncStates.get(this.scopeId);
@@ -311,68 +325,74 @@ export class CareRepository {
   }
 
   async switchBreastSide(eventId: string, side: "LEFT" | "RIGHT", requestedAt?: string) {
-    const at = requestedAt ?? await this.editTimestamp();
-    await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
-      const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-      if (!event) throw new Error("Feeding timer not found");
-      const timer = state.activeTimers.find((item) => item.eventId === eventId);
-      if (!timer || timer.activeSide === side) return;
-      const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
-      const open = segments.find((segment) => !segment.endedAt);
-      if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
-      if (!timer.paused) {
+    return this.enqueueFeedingTimerOperation(eventId, async () => {
+      const at = requestedAt ?? await this.editTimestamp();
+      await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
+        const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
+        if (!event) throw new Error("Feeding timer not found");
+        const timer = state.activeTimers.find((item) => item.eventId === eventId);
+        if (!timer || timer.activeSide === side) return;
+        const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
+        const open = segments.find((segment) => !segment.endedAt);
+        if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
         await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
-      }
-      const updatedTimer = { ...timer, activeSide: side };
-      const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
-      await this.db.careEvents.put(updatedEvent);
-      await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? updatedTimer : item), updatedAt: at });
-      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { activeSide: side }, event.version));
+        const updatedTimer = { ...timer, activeSide: side, paused: false };
+        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
+        await this.db.careEvents.put(updatedEvent);
+        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? updatedTimer : item), updatedAt: at });
+        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { activeSide: side, paused: false }, event.version));
+      });
     });
   }
 
   async pauseBreastFeeding(eventId: string, requestedAt?: string) {
-    const at = requestedAt ?? await this.editTimestamp();
-    await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
-      const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-      const timer = state.activeTimers.find((item) => item.eventId === eventId);
-      if (!event || !timer || timer.paused) return;
-      const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
-      const open = segments.find((segment) => !segment.endedAt);
-      if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
-      const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
-      await this.db.careEvents.put(updatedEvent);
-      await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: true } : item), updatedAt: at });
-      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: true }, event.version));
+    return this.enqueueFeedingTimerOperation(eventId, async () => {
+      const at = requestedAt ?? await this.editTimestamp();
+      await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
+        const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
+        const timer = state.activeTimers.find((item) => item.eventId === eventId);
+        if (!event || !timer || timer.paused) return;
+        const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
+        const open = segments.find((segment) => !segment.endedAt);
+        if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
+        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
+        await this.db.careEvents.put(updatedEvent);
+        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: true } : item), updatedAt: at });
+        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: true }, event.version));
+      });
     });
   }
 
   async resumeBreastFeeding(eventId: string, requestedAt?: string) {
-    const at = requestedAt ?? await this.editTimestamp();
-    await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
-      const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-      const timer = state.activeTimers.find((item) => item.eventId === eventId);
-      if (!event || !timer || !timer.paused) return;
-      await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side: timer.activeSide, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
-      const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
-      await this.db.careEvents.put(updatedEvent);
-      await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: false } : item), updatedAt: at });
-      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: false }, event.version));
+    return this.enqueueFeedingTimerOperation(eventId, async () => {
+      const at = requestedAt ?? await this.editTimestamp();
+      await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
+        const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
+        const timer = state.activeTimers.find((item) => item.eventId === eventId);
+        if (!event || !timer || !timer.paused) return;
+        await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side: timer.activeSide, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
+        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
+        await this.db.careEvents.put(updatedEvent);
+        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: false } : item), updatedAt: at });
+        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: false }, event.version));
+      });
     });
   }
 
   async finishBreastFeeding(eventId: string, requestedEndedAt?: string) {
-    const endedAt = requestedEndedAt ?? await this.editTimestamp();
-    await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
-      const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-      if (!event) throw new Error("Feeding timer not found");
-      const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
-      const open = segments.find((segment) => !segment.endedAt);
-      if (open) await this.db.feedingSegments.put({ ...open, endedAt });
-      const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: endedAt };
-      await this.db.careEvents.put(updatedEvent);
-      await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((item) => item.eventId !== eventId), updatedAt: endedAt });
-      await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
+    return this.enqueueFeedingTimerOperation(eventId, async () => {
+      const endedAt = requestedEndedAt ?? await this.editTimestamp();
+      await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
+        const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
+        if (!event) throw new Error("Feeding timer not found");
+        const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
+        const open = segments.find((segment) => !segment.endedAt);
+        if (open) await this.db.feedingSegments.put({ ...open, endedAt });
+        const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: endedAt };
+        await this.db.careEvents.put(updatedEvent);
+        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((item) => item.eventId !== eventId), updatedAt: endedAt });
+        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
+      });
     });
   }
 
