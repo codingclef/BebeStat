@@ -104,7 +104,14 @@
 - 복원 직후에는 최대 25개 entity group을 한 번만 즉시 전송하고, 남은 queue는 화면이 보일 때 30초 간격으로 이어서 처리한다.
 - 자세한 병합 기준은 [ADR 0008](../decisions/0008-multi-device-backup-merge.md)을 따른다.
 
-## 8. 현재 제한
+## 8. PWA 업데이트와 상태 확인
+
+- production에서는 최소 service worker를 등록해 앱 셸과 해시된 정적 asset만 Cache Storage에 보관한다.
+- `/api` 응답, Supabase 응답, 건강 기록 JSON은 Cache Storage에 넣지 않는다. 건강 기록의 offline 원본은 IndexedDB다.
+- service worker는 `skipWaiting`, 강제 새로고침, 자동 `update()`를 사용하지 않는다. 새 worker는 열려 있던 HARUWA 화면이 모두 닫힌 뒤 활성화된다.
+- 설정의 동기화 상세에서 마지막 성공 시각, 대기 기록, 미해결 충돌, 연속 실패 횟수를 확인할 수 있다.
+
+## 9. 현재 제한
 
 - Supabase Realtime은 사용하지 않고 visible 30초 polling을 사용한다.
 - 수면·체중·체온·개인 baseline·데이터 품질 표시는 없다.

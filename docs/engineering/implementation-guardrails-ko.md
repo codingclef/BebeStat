@@ -112,7 +112,16 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - RLS 우회가 필요한 작업은 server route 또는 제한된 security-definer RPC에서만 수행한다.
 - migration마다 unrelated family read/write 차단 test를 유지한다.
 
-## 9. 모바일 UI와 데이터 정확성
+## 9. Service worker와 offline shell
+
+- service worker는 app shell과 같은 origin의 해시된 정적 asset만 cache한다.
+- `/api`, Supabase, 인증·건강정보 응답을 Cache Storage에 넣지 않는다.
+- `skipWaiting`, 자동 `registration.update()`, `controllerchange` 강제 새로고침을 사용하지 않는다.
+- 새 worker는 기존 HARUWA page가 모두 닫힌 뒤 기본 browser lifecycle로 활성화한다.
+- service worker는 IndexedDB schema migration, 기록 삭제, mutation 전송을 담당하지 않는다.
+- worker 파일을 변경하면 `node --check public/sw.js`, 안전정책 test, production 등록 여부와 offline 재실행을 확인한다.
+
+## 10. 모바일 UI와 데이터 정확성
 
 - iOS만 수정하고 끝내지 않는다. iPhone 17과 Galaxy Z Flip7의 portrait, PWA, 큰 글꼴, Flip flex mode를 함께 확인한다.
 - 가로 스크롤, safe-area 과다 여백, hinge 부근 핵심 정보 배치, native date/time input 잘림을 확인한다.
@@ -120,7 +129,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
 - UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
 
-## 10. 변경별 필수 검증
+## 11. 변경별 필수 검증
 
 ### 모든 변경
 
@@ -156,7 +165,7 @@ npm run db:test
 - 종료·pause·side 전환 후 열린 segment가 2개 이상 남지 않음
 - 상대 기기 종료가 다음 foreground sync 뒤 local 화면에서도 종료됨
 
-## 11. production 배포 점검
+## 12. production 배포 점검
 
 1. 배포 commit과 포함 파일을 확인하고 unrelated dirty file을 제외한다.
 2. 전체 자동 검증과 필요한 DB test를 통과한다.
@@ -166,7 +175,7 @@ npm run db:test
 6. 동기화 변경은 한 기기에서 먼저 확인한 뒤 두 기기 동시 편집·종료를 확인한다.
 7. 이상 시 client 배포를 먼저 멈추고 반복 요청을 차단한다. 데이터 export 전에는 project를 삭제하지 않는다.
 
-## 12. 장애 대응 순서
+## 13. 장애 대응 순서
 
 Supabase CPU 급등 또는 health check 실패 시:
 
@@ -179,7 +188,7 @@ Supabase CPU 급등 또는 health check 실패 시:
 7. 새 project 이행 시 migration, RLS, SMTP, URL, Vercel environment, owner/parent 초대를 순서대로 복구한다.
 8. 사고 원인에 대한 자동 회귀 테스트와 이 문서의 새 금지 조건을 추가한 뒤 재배포한다.
 
-## 13. 현재 남은 안전 부채
+## 14. 현재 남은 안전 부채
 
 다음은 production 장애가 확인된 항목은 아니지만, 확장 전에 반드시 해소하거나 상한을 더 명확히 해야 한다.
 
@@ -196,3 +205,4 @@ Supabase CPU 급등 또는 health check 실패 시:
 - [ADR 0007 — 수유 타이머 명령 직렬화](../decisions/0007-serialized-feeding-timer-actions.md)
 - [ADR 0008 — 여러 기기 백업 병합](../decisions/0008-multi-device-backup-merge.md)
 - [ADR 0009 — legacy release와 복원 sync 상한](../decisions/0009-bounded-legacy-release-and-restore-sync.md)
+- [ADR 0010 — 수동 service worker update](../decisions/0010-passive-service-worker-updates.md)

@@ -1391,6 +1391,45 @@ button.sync-status {
   white-space: nowrap;
 }
 
+.sync-health {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+}
+
+.sync-health > div {
+  display: grid;
+  min-width: 0;
+  gap: 0.18rem;
+  padding: 0.7rem var(--space-sm);
+}
+
+.sync-health > div:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.sync-health > div:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
+.sync-health dt {
+  color: var(--ink-faint);
+  font-size: 0.58rem;
+}
+
+.sync-health dd {
+  overflow: hidden;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sign-out-button {
   justify-self: start;
   color: var(--ink-secondary);
