@@ -165,6 +165,8 @@ export type UpdateEventInput = {
   babyId: string;
   occurredAt: string;
   note: string | null;
+  /** Used only by the explicit revision recovery flow for a soft-deleted row. */
+  restoreDeleted?: boolean;
   breast?: {
     segments: Array<{ side: FeedingSide; durationSeconds: number }>;
   };

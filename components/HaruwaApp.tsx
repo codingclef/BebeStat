@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Baby, CareEvent, DiaperAmount, DiaperDetail, FeedingDetail, FeedingSegment, Locale, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
+import { readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { useCareData } from "@/lib/use-care-data";
@@ -23,11 +24,12 @@ import {
   PlusIcon,
   SettingsIcon,
   SunIcon,
+  SystemThemeIcon,
   TimelineIcon,
 } from "./Icons";
 import { BackupRestorePanel } from "./BackupRestorePanel";
+import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 
-type Theme = "light" | "dark";
 type View = "home" | "timer" | "timeline" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | null;
 type Filter = "all" | "feeding" | "diaper";
@@ -44,7 +46,7 @@ const copy = {
     pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중 반대쪽을 누르면 바로 전환되고, 일시정지 중 반대쪽을 누르면 그쪽으로 바로 다시 시작해요. 30분이 지나면 확인만 안내하고 자동으로 종료하지 않아요.",
     timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", today: "오늘", occurredAt: "발생 시각",
     recordedBy: "기록한 사람", me: "나", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
-    light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
+    system: "시스템", light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
     undone: "실행 취소", togetherStool: "대변도 함께", togetherUrine: "소변도 함께", breastSideTitle: "어느 쪽부터 시작할까요?",
     breastSideHelp: "실제로 먼저 수유할 쪽을 선택하면 타이머가 시작돼요.", startLeft: "왼쪽부터", startRight: "오른쪽부터",
     bottleTitle: "분유 섭취량", bottleHelp: "아기가 실제로 먹은 양을 선택하거나 직접 입력해주세요.", quickAmount: "빠른 선택",
@@ -59,7 +61,7 @@ const copy = {
     pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すとすぐ切り替わり、一時停止中に反対側を押すとその側でそのまま再開します。30分後に確認を表示しますが、自動では終了しません。",
     timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", today: "今日", occurredAt: "発生時刻",
     recordedBy: "記録者", me: "自分", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
-    light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
+    system: "システム", light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
     undone: "元に戻す", togetherStool: "うんちも追加", togetherUrine: "おしっこも追加", breastSideTitle: "どちらから始めますか？",
     breastSideHelp: "最初に授乳する側を選ぶと、タイマーが始まります。", startLeft: "左から", startRight: "右から",
     bottleTitle: "ミルクの摂取量", bottleHelp: "実際に飲んだ量を選ぶか、直接入力してください。", quickAmount: "クイック選択",
@@ -141,7 +143,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   }, [syncNow]);
   const data = useCareData(scopeId, requestAutomaticSync);
   const [locale, setLocale] = useState<Locale>("ko");
-  const [theme, setTheme] = useState<Theme>("light");
+  const [themePreference, setThemePreference] = useState<ThemePreference>("system");
+  const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [view, setView] = useState<View>("home");
   const [filter, setFilter] = useState<Filter>("all");
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
@@ -163,6 +166,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
   const t = copy[locale];
+  const theme = resolveTheme(themePreference, systemPrefersDark);
 
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
   const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
@@ -197,6 +201,22 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
       return result;
     }, { feeding: 0, urine: 0, stool: 0 });
   }, [babyEvents, maps.diapers, summaryRange, tick]);
+
+  useEffect(() => {
+    const preferences = readDevicePreferences(window.localStorage);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const applySystemTheme = (event: MediaQueryListEvent | MediaQueryList) => setSystemPrefersDark(event.matches);
+    const timeout = window.setTimeout(() => {
+      setLocale(preferences.locale);
+      setThemePreference(preferences.theme);
+      applySystemTheme(media);
+    }, 0);
+    media.addEventListener("change", applySystemTheme);
+    return () => {
+      window.clearTimeout(timeout);
+      media.removeEventListener("change", applySystemTheme);
+    };
+  }, []);
 
   useEffect(() => {
     const stored = window.localStorage.getItem("haruwa-summary-range");
@@ -250,7 +270,13 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
 
   function changeLocale(nextLocale: Locale) {
     setLocale(nextLocale);
+    saveLocale(window.localStorage, nextLocale);
     setSnackbar(null);
+  }
+
+  function changeTheme(nextTheme: ThemePreference) {
+    setThemePreference(nextTheme);
+    saveThemePreference(window.localStorage, nextTheme);
   }
 
   function openBabyEntry() {
@@ -484,7 +510,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
           </section>
           <section className="setting-section">
             <div className="setting-copy"><strong>{t.theme}</strong><span>{locale === "ko" ? "새벽에는 어두운 화면을 권장해요" : "夜間はダーク画面がおすすめです"}</span></div>
-            <div className="theme-options"><button className={theme === "light" ? "active" : ""} onClick={() => setTheme("light")}><SunIcon /><span>{t.light}</span></button><button className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}><MoonIcon /><span>{t.dark}</span></button></div>
+            <div className="theme-options"><button className={themePreference === "system" ? "active" : ""} aria-pressed={themePreference === "system"} onClick={() => changeTheme("system")}><SystemThemeIcon /><span>{t.system}</span></button><button className={themePreference === "light" ? "active" : ""} aria-pressed={themePreference === "light"} onClick={() => changeTheme("light")}><SunIcon /><span>{t.light}</span></button><button className={themePreference === "dark" ? "active" : ""} aria-pressed={themePreference === "dark"} onClick={() => changeTheme("dark")}><MoonIcon /><span>{t.dark}</span></button></div>
           </section>
           <section className="baby-settings">
             <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>
@@ -518,6 +544,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
               <div><dt>{locale === "ko" ? "미해결 충돌" : "未解決競合"}</dt><dd>{data.snapshot.conflictCount}</dd></div>
               <div><dt>{locale === "ko" ? "연속 실패" : "連続失敗"}</dt><dd>{data.snapshot.syncState?.consecutiveFailures ?? 0}</dd></div>
             </dl>
+            <RevisionHistoryPanel scopeId={scopeId} locale={locale} babies={data.snapshot.babies} onRestore={async (input) => {
+              await data.updateEvent(input);
+              showSaved(locale === "ko" ? "선택한 시점의 기록으로 복원했어요" : "選択した時点の記録に戻しました");
+            }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
           <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.1 · 가족 베타" : "v0.1・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.1.0-beta" : "HARUWA 0.1.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>

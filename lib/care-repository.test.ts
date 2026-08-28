@@ -154,6 +154,28 @@ describe("CareRepository", () => {
     expect(snapshot.diaperDetails[0].stoolColor).toBe("YELLOW");
   });
 
+  it("recovers a deleted historical revision as one terminal local edit", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, amountKnown: true });
+    await repository.deleteEvent(eventId);
+    await db.localMutations.clear();
+
+    await repository.updateEvent({
+      eventId,
+      babyId: baby.id,
+      occurredAt: "2026-08-25T00:05:00.000Z",
+      note: "복원",
+      restoreDeleted: true,
+      bottle: { consumedMl: 40, amountKnown: true, milkType: "FORMULA" },
+    });
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events[0]).toMatchObject({ id: eventId, deletedAt: null, note: "복원" });
+    expect(snapshot.feedingDetails[0]).toMatchObject({ consumedMl: 40, amountKnown: true });
+    expect(await db.localMutations.toArray()).toHaveLength(1);
+    expect((await db.localMutations.toArray())[0]).toMatchObject({ entityId: eventId, operation: "RESTORE", entityType: "CARE_EVENT" });
+  });
+
   it("shifts breast feeding segments when the occurrence time is corrected", async () => {
     const baby = await createBaby();
     const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");

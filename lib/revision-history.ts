@@ -1,0 +1,153 @@
+"use client";
+
+import type { DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, UpdateEventInput } from "./domain";
+import { getHaruwaDatabase } from "./local-db";
+import { getSupabaseClient } from "./supabase-client";
+
+type JsonObject = Record<string, unknown>;
+
+export type RevisionReason = "REPLACED" | "STALE_IGNORED";
+
+export type RevisionHistoryRow = {
+  id: string;
+  entityId: string;
+  entityVersion: number;
+  editedAt: string;
+  reason: RevisionReason;
+  payload: unknown;
+  createdAt: string;
+  expiresAt: string;
+};
+
+export type RecoverableRevision = {
+  input: UpdateEventInput;
+  kind: "BREAST" | "BOTTLE" | "DIAPER";
+};
+
+function object(value: unknown): JsonObject | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : null;
+}
+
+function field(value: JsonObject, camel: string, snake = camel) {
+  return value[camel] ?? value[snake];
+}
+
+function nullableString(value: unknown) {
+  return value === null || value === undefined || value === "" ? null : String(value);
+}
+
+function nullableNumber(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function requiredString(value: unknown) {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function revisionToUpdateEventInput(payload: unknown): RecoverableRevision | null {
+  const root = object(payload);
+  const event = object(root?.event);
+  if (!root || !event) return null;
+
+  const eventId = requiredString(field(event, "id"));
+  const babyId = requiredString(field(event, "babyId", "baby_id"));
+  const eventType = requiredString(field(event, "eventType", "event_type"));
+  const occurredAt = requiredString(field(event, "occurredAt", "occurred_at"));
+  if (!eventId || !babyId || !occurredAt) return null;
+
+  const base: UpdateEventInput = {
+    eventId,
+    babyId,
+    occurredAt,
+    note: nullableString(field(event, "note")),
+    restoreDeleted: true,
+  };
+
+  if (eventType === "DIAPER") {
+    const diaper = object(root.diaper);
+    if (!diaper) return null;
+    const hasUrine = Boolean(field(diaper, "hasUrine", "has_urine"));
+    const hasStool = Boolean(field(diaper, "hasStool", "has_stool"));
+    if (!hasUrine && !hasStool) return null;
+    return {
+      kind: "DIAPER",
+      input: {
+        ...base,
+        diaper: {
+          hasUrine,
+          hasStool,
+          urineAmount: nullableString(field(diaper, "urineAmount", "urine_amount")) as DiaperDetail["urineAmount"],
+          stoolAmount: nullableString(field(diaper, "stoolAmount", "stool_amount")) as DiaperDetail["stoolAmount"],
+          stoolColor: nullableString(field(diaper, "stoolColor", "stool_color")) as DiaperDetail["stoolColor"],
+          stoolConsistency: nullableString(field(diaper, "stoolConsistency", "stool_consistency")) as DiaperDetail["stoolConsistency"],
+        },
+      },
+    };
+  }
+
+  if (eventType !== "FEEDING") return null;
+  const feeding = object(root.feeding);
+  if (!feeding) return null;
+  const method = requiredString(field(feeding, "method"));
+  if (method === "BOTTLE") {
+    const amountKnown = Boolean(field(feeding, "amountKnown", "amount_known"));
+    return {
+      kind: "BOTTLE",
+      input: {
+        ...base,
+        bottle: {
+          amountKnown,
+          consumedMl: amountKnown ? nullableNumber(field(feeding, "consumedMl", "consumed_ml")) : null,
+          offeredMl: nullableNumber(field(feeding, "offeredMl", "offered_ml")),
+          milkType: (nullableString(field(feeding, "milkType", "milk_type")) ?? "FORMULA") as NonNullable<FeedingDetail["milkType"]>,
+        },
+      },
+    };
+  }
+  if (method !== "BREAST") return null;
+
+  const segments = Array.isArray(root.segments) ? root.segments : [];
+  const breastSegments = segments.map((value) => object(value)).filter((value): value is JsonObject => Boolean(value)).map((segment) => {
+    const side = requiredString(field(segment, "side"));
+    const startedAt = requiredString(field(segment, "startedAt", "started_at"));
+    const endedAt = requiredString(field(segment, "endedAt", "ended_at"));
+    if ((side !== "LEFT" && side !== "RIGHT") || !startedAt || !endedAt) return null;
+    const durationSeconds = Math.round((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000);
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null;
+    return { side: side as FeedingSegment["side"], durationSeconds };
+  }).filter((segment): segment is { side: FeedingSegment["side"]; durationSeconds: number } => Boolean(segment));
+  if (breastSegments.length === 0) return null;
+  return { kind: "BREAST", input: { ...base, breast: { segments: breastSegments } } };
+}
+
+export async function loadRevisionHistory(scopeId: string, requestedLimit = 30): Promise<RevisionHistoryRow[]> {
+  const client = getSupabaseClient();
+  if (!client) throw new Error("Supabase 연결 설정이 없어요");
+  const limit = Math.min(50, Math.max(1, Math.floor(requestedLimit)));
+  const { data, error } = await client.from("record_revision_history")
+    .select("id, entity_id, entity_version, edited_at, reason, payload, created_at, expires_at")
+    .eq("family_id", scopeId)
+    .eq("entity_type", "CARE_EVENT")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    entityId: String(row.entity_id),
+    entityVersion: Number(row.entity_version),
+    editedAt: String(row.edited_at),
+    reason: row.reason as RevisionReason,
+    payload: row.payload,
+    createdAt: String(row.created_at),
+    expiresAt: String(row.expires_at),
+  }));
+}
+
+export async function loadUnresolvedConflicts(scopeId: string): Promise<LocalConflict[]> {
+  return getHaruwaDatabase().localConflicts.where("scopeId").equals(scopeId)
+    .filter((conflict) => !conflict.resolvedAt)
+    .limit(20)
+    .toArray();
+}

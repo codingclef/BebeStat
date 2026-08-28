@@ -400,7 +400,7 @@ export class CareRepository {
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", [this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.diaperDetails, this.db.appState, this.db.localMutations], async () => {
       const event = await this.db.careEvents.get(input.eventId);
-      if (!event || event.deletedAt) throw new Error("Record not found");
+      if (!event || (event.deletedAt && !input.restoreDeleted)) throw new Error("Record not found");
       const state = await this.appState();
       const activeTimer = state.activeTimers.find((timer) => timer.eventId === event.id);
       if (activeTimer && input.babyId !== event.babyId && state.activeTimers.some((timer) => timer.eventId !== event.id && timer.babyId === input.babyId)) {
@@ -450,7 +450,7 @@ export class CareRepository {
         })));
         shiftedEndedAt = event.endedAt ? new Date(new Date(event.endedAt).getTime() + occurredDelta).toISOString() : null;
       }
-      const updatedEvent: CareEvent = { ...event, babyId: input.babyId, occurredAt: input.occurredAt, endedAt: shiftedEndedAt, note: input.note, version: event.version + 1, updatedAt: timestamp };
+      const updatedEvent: CareEvent = { ...event, babyId: input.babyId, occurredAt: input.occurredAt, endedAt: shiftedEndedAt, note: input.note, version: event.version + 1, updatedAt: timestamp, deletedAt: input.restoreDeleted ? null : event.deletedAt };
       await this.db.careEvents.put(updatedEvent);
       if (activeTimer && activeTimer.babyId !== input.babyId) {
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((timer) => timer.eventId === event.id ? { ...timer, babyId: input.babyId } : timer), updatedAt: timestamp });
@@ -477,7 +477,7 @@ export class CareRepository {
           stoolConsistency: input.diaper.hasStool ? input.diaper.stoolConsistency ?? null : null,
         });
       }
-      await this.db.localMutations.add(mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper }, event.version));
+      await this.db.localMutations.add(mutation(this.scopeId, event.id, input.restoreDeleted && event.deletedAt ? "RESTORE" : "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper }, event.version));
     });
   }
 
