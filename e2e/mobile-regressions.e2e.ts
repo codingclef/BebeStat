@@ -64,6 +64,35 @@ test("groups records by the actual local calendar date", async ({ page }) => {
   await expect(page.locator(".timeline-date-group .date-label")).toHaveText(["오늘", "어제"]);
 });
 
+test("loads older timeline records seven days at a time", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".record-diaper .record-summary").first().click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+
+  const eightDaysAgo = await page.evaluate(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 8);
+    const part = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T12:00`;
+  });
+  await page.getByLabel("발생 시각").fill(eightDaysAgo);
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await page.getByRole("button", { name: "대변", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+
+  await expect(page.getByText("최근 7일", { exact: true })).toBeVisible();
+  await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(1);
+  await page.getByRole("button", { name: "이전 7일 더 보기", exact: true }).click();
+  await expect(page.getByText("최근 14일", { exact: true })).toBeVisible();
+  await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(2);
+});
+
 test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);
@@ -91,20 +120,11 @@ test("uses concise Japanese urine and stool labels only in hospital mode", async
 
   await page.getByRole("button", { name: "소변", exact: true }).click();
   await page.getByRole("button", { name: "대변도 함께", exact: true }).click();
-  await page.getByRole("button", { name: "타임라인", exact: true }).click();
-  await page.locator(".record-diaper .record-summary").first().click();
-  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
-  const fiveMinutesAgo = await page.evaluate(() => {
-    const date = new Date(Date.now() - 300_000);
-    const part = (value: number) => String(value).padStart(2, "0");
-    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T${part(date.getHours())}:${part(date.getMinutes())}`;
-  });
-  await page.getByLabel("발생 시각").fill(fiveMinutesAgo);
-  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
   await page.getByRole("button", { name: "더보기", exact: true }).click();
   await page.getByRole("button", { name: "병원 모드 열기", exact: true }).click();
 
   await expect(page.getByText("尿 / 便", { exact: true })).toBeVisible();
+  await expect(page.locator(".hospital-facts")).toContainText("1 / 1");
   await expect(page.locator(".hospital-timeline")).toContainText("尿 + 便");
   await expect(page.locator(".hospital-screen")).not.toContainText(/排尿|排便/);
 });

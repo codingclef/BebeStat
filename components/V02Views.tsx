@@ -190,7 +190,7 @@ export function HospitalView({ baby, snapshot, now, onBack }: { baby: Baby; snap
   const [locale, setLocale] = useState<Locale>("ja");
   const [hours, setHours] = useState<24 | 48 | 168>(24);
   const [includeMemo, setIncludeMemo] = useState(false);
-  const reportNow = Math.floor(now / 60_000) * 60_000;
+  const reportNow = now;
   const from = reportNow - hours * 3_600_000;
   const metrics = useMemo(() => calculateMetrics(snapshot, baby.id, from, reportNow), [baby.id, from, reportNow, snapshot]);
   const events = snapshot.events.filter((event) => event.babyId === baby.id && new Date(event.occurredAt).getTime() >= from && new Date(event.occurredAt).getTime() < reportNow);

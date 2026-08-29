@@ -165,6 +165,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [view, setView] = useState<View>("home");
   const [filter, setFilter] = useState<Filter>("all");
+  const [timelineWindow, setTimelineWindow] = useState({ key: "", days: 7 });
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
   const [entrySheet, setEntrySheet] = useState<EntrySheet>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -440,6 +441,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   }
 
   const filteredRecords = babyEvents.filter((event) => filter === "all" || (filter === "feeding" ? event.eventType === "FEEDING" : event.eventType === "DIAPER"));
+  const timelineWindowKey = `${activeBaby.id}:${filter}`;
+  const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
+  const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
+  const visibleTimelineRecords = filteredRecords.filter((event) => new Date(event.occurredAt).getTime() >= timelineCutoff);
+  const hasOlderTimelineRecords = filteredRecords.some((event) => new Date(event.occurredAt).getTime() < timelineCutoff);
   const canSaveBottle = bottleUnknown || (bottleAmount !== "" && Number.isFinite(Number(bottleAmount)) && Number(bottleAmount) >= 0);
   const incompleteRange = findRecordingIncompleteRange(
     data.snapshot,
@@ -447,7 +453,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
     tick - RECORDING_INCOMPLETE_WINDOW_MS,
     tick,
   );
-  const timelineGroups = groupTimelineEvents(filteredRecords, tick, locale);
+  const timelineGroups = groupTimelineEvents(visibleTimelineRecords, tick, locale);
 
   return (
     <AppShell theme={theme}>
@@ -542,13 +548,16 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
         <div className="screen timeline-screen">
           <header className="title-header"><div><p>{activeBaby.displayName}</p><h1>{t.timeline}</h1></div><button className="add-record-button" aria-label={t.addBaby} onClick={openBabyEntry}><PlusIcon /></button></header>
           <div className="filter-row" role="group" aria-label={locale === "ko" ? "기록 종류" : "記録の種類"}>
-            {(["all", "feeding", "diaper"] as const).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{value === "all" ? t.all : value === "feeding" ? t.feedingFilter : t.diaperFilter}</button>)}
+            {(["all", "feeding", "diaper"] as const).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => { setFilter(value); setExpandedRecord(null); }}>{value === "all" ? t.all : value === "feeding" ? t.feedingFilter : t.diaperFilter}</button>)}
           </div>
+          <p className="timeline-range-label">{locale === "ko" ? `최근 ${timelineWindowDays}일` : `直近${timelineWindowDays}日間`}</p>
           {timelineGroups.map((group) => <section className="timeline-date-group" key={group.key}>
             <p className="date-label">{group.label}</p>
             <RecordList events={group.events} locale={locale} maps={maps} snapshot={data.snapshot} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} detailed />
           </section>)}
           {filteredRecords.length === 0 && <EmptyRecords locale={locale} />}
+          {filteredRecords.length > 0 && visibleTimelineRecords.length === 0 && <p className="timeline-window-empty">{locale === "ko" ? `최근 ${timelineWindowDays}일에 해당 기록이 없어요.` : `直近${timelineWindowDays}日間に該当する記録はありません。`}</p>}
+          {hasOlderTimelineRecords && <button className="timeline-load-more" type="button" onClick={() => setTimelineWindow({ key: timelineWindowKey, days: timelineWindowDays + 7 })}>{locale === "ko" ? "이전 7일 더 보기" : "さらに前の7日間を表示"}</button>}
         </div>
       )}
 
@@ -680,6 +689,13 @@ function groupTimelineEvents(events: CareEvent[], now: number, locale: Locale) {
     label: timelineDateLabel(groupedEvents[0].occurredAt, now, locale),
     events: groupedEvents,
   }));
+}
+
+function timelineCutoffForDays(now: number, days: number) {
+  const cutoff = new Date(now);
+  cutoff.setHours(0, 0, 0, 0);
+  cutoff.setDate(cutoff.getDate() - Math.max(0, days - 1));
+  return cutoff.getTime();
 }
 
 function RecordList({ events, locale, maps, snapshot, expandedRecord, setExpandedRecord, onEdit, now, detailed = false }: { events: CareEvent[]; locale: Locale; maps: ReturnType<typeof eventMaps>; snapshot: ReturnType<typeof useCareData>["snapshot"]; expandedRecord: string | null; setExpandedRecord: (id: string | null) => void; onEdit: (id: string) => void; now: number; detailed?: boolean }) {

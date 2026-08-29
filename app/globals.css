@@ -1212,6 +1212,32 @@ button.sync-status {
   padding-top: var(--space-lg);
 }
 
+.timeline-range-label {
+  margin: var(--space-md) 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.timeline-window-empty {
+  margin: var(--space-xl) 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
+  line-height: 1.55;
+}
+
+.timeline-load-more {
+  width: 100%;
+  min-height: 3rem;
+  margin-top: var(--space-xl);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.9rem;
+  color: var(--sage-deep);
+  background: var(--surface-raised);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 .settings-screen {
   display: grid;
   align-content: start;
