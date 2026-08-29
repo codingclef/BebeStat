@@ -3145,6 +3145,17 @@ button.sync-status {
 .comparison-list strong { font-size: 0.74rem; }
 .comparison-list span { color: var(--ink-secondary); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
 .comparison-list small { color: oklch(0.53 0.09 62); font-size: 0.64rem; line-height: 1.5; }
+.quality-window {
+  display: grid;
+  gap: var(--space-2xs);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface-soft);
+}
+.quality-window strong { font-size: 0.72rem; }
+.quality-window span { color: var(--ink-secondary); font-size: 0.66rem; line-height: 1.55; }
+.quality-window.active { border-color: var(--sun); background: var(--sun-soft); }
 .quality-section button,
 .hospital-entry-setting > button {
   min-height: 3rem;
@@ -3156,7 +3167,7 @@ button.sync-status {
   font-size: 0.7rem;
   font-weight: 700;
 }
-.quality-section button.active { border-color: var(--sun); color: var(--ink); background: var(--sun-soft); }
+.quality-section button.quality-cancel { color: var(--ink-secondary); }
 
 .hospital-screen { display: grid; align-content: start; gap: var(--space-lg); padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 .hospital-header { display: flex; align-items: start; gap: var(--space-md); }

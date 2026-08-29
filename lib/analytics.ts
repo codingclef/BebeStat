@@ -1,4 +1,5 @@
 import type { Baby, CareSnapshot } from "./domain";
+import { findRecordingIncompleteRange } from "./recording-quality";
 
 export type DataQuality = "USABLE" | "DEGRADED" | "UNKNOWN";
 export type DataQualityReason = "PRE_APP_WINDOW" | "PENDING_SYNC" | "UNRESOLVED_CONFLICT" | "RECORDING_INCOMPLETE";
@@ -104,8 +105,7 @@ function windowQuality(snapshot: CareSnapshot, baby: Baby, from: number, to: num
   if (from < new Date(baby.createdAt).getTime()) return { quality: "UNKNOWN", reasons: ["PRE_APP_WINDOW"] };
   if (includeTransportState && snapshot.pendingCount > 0) reasons.push("PENDING_SYNC");
   if (includeTransportState && snapshot.conflictCount > 0) reasons.push("UNRESOLVED_CONFLICT");
-  const incompleteIds = new Set(snapshot.healthObservationItems.filter((item) => item.code === "RECORDING_INCOMPLETE").map((item) => item.eventId));
-  if (snapshot.events.some((event) => event.babyId === baby.id && incompleteIds.has(event.id) && new Date(event.occurredAt).getTime() >= from && new Date(event.occurredAt).getTime() < to)) reasons.push("RECORDING_INCOMPLETE");
+  if (findRecordingIncompleteRange(snapshot, baby.id, from, to)) reasons.push("RECORDING_INCOMPLETE");
   return { quality: reasons.length ? "DEGRADED" : "USABLE", reasons };
 }
 

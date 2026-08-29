@@ -7,6 +7,7 @@ import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
+import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, toDateTimeLocal, type SummaryRange } from "@/lib/time";
@@ -117,6 +118,9 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   }
   if (event.eventType === "OBSERVATION") {
     const detail = snapshot?.healthObservationItems.find((item) => item.eventId === event.id);
+    if (detail?.code === "RECORDING_INCOMPLETE") {
+      return { kind: "observation" as const, title: locale === "ko" ? "기록 누락" : "記録漏れ", detail: locale === "ko" ? "비교 제외 기간" : "比較から除外する期間" };
+    }
     return { kind: "observation" as const, title: locale === "ko" ? "특이사항" : "特記事項", detail: detail ? observationShortLabels[detail.code][locale] : "—" };
   }
   if (event.eventType === "DIAPER") {
@@ -437,11 +441,12 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
 
   const filteredRecords = babyEvents.filter((event) => filter === "all" || (filter === "feeding" ? event.eventType === "FEEDING" : event.eventType === "DIAPER"));
   const canSaveBottle = bottleUnknown || (bottleAmount !== "" && Number.isFinite(Number(bottleAmount)) && Number(bottleAmount) >= 0);
-  const incompleteRecent24Hours = babyEvents.find((event) => {
-    const occurredAt = new Date(event.occurredAt).getTime();
-    return event.eventType === "OBSERVATION" && occurredAt >= tick - 86_400_000 && occurredAt <= tick
-      && data.snapshot.healthObservationItems.some((item) => item.eventId === event.id && item.code === "RECORDING_INCOMPLETE");
-  });
+  const incompleteRange = findRecordingIncompleteRange(
+    data.snapshot,
+    activeBaby.id,
+    tick - RECORDING_INCOMPLETE_WINDOW_MS,
+    tick,
+  );
   const timelineGroups = groupTimelineEvents(filteredRecords, tick, locale);
 
   return (
@@ -547,10 +552,19 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
         </div>
       )}
 
-      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} incompleteRecent24Hours={Boolean(incompleteRecent24Hours)} onToggleIncomplete={async () => {
-        if (incompleteRecent24Hours) await data.deleteEvent(incompleteRecent24Hours.id);
-        else await data.recordObservation({ babyId: activeBaby.id, occurredAt: new Date().toISOString(), code: "RECORDING_INCOMPLETE" });
-        showSaved(incompleteRecent24Hours ? (locale === "ko" ? "최근 24시간의 기록 누락 표시를 취소했어요" : "直近24時間の記録漏れの印を取り消しました") : (locale === "ko" ? "최근 24시간 기록이 불완전하다고 표시했어요" : "直近24時間の記録が不完全だと記録しました"));
+      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
+        if (incompleteRange) {
+          await data.deleteEvent(incompleteRange.eventId);
+        } else {
+          const end = Date.now();
+          await data.recordObservation({
+            babyId: activeBaby.id,
+            occurredAt: new Date(end - RECORDING_INCOMPLETE_WINDOW_MS).toISOString(),
+            endedAt: new Date(end).toISOString(),
+            code: "RECORDING_INCOMPLETE",
+          });
+        }
+        showSaved(incompleteRange ? (locale === "ko" ? "기록 누락 표시를 취소했어요" : "記録漏れの印を取り消しました") : (locale === "ko" ? "직전 24시간을 비교 기준에서 제외했어요" : "直前の24時間を比較基準から除外しました"));
       }} />}
 
       {view === "hospital" && <HospitalView baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("settings")} />}

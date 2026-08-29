@@ -368,9 +368,12 @@ export class CareRepository {
 
   async recordObservation(input: RecordObservationInput) {
     const timestamp = await this.editTimestamp();
+    if (input.endedAt && new Date(input.endedAt).getTime() <= new Date(input.occurredAt).getTime()) {
+      throw new Error("Observation end time must be later than its start time");
+    }
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId: input.babyId, eventType: "OBSERVATION",
-      occurredAt: input.occurredAt, endedAt: null, note: input.note?.trim() || null,
+      occurredAt: input.occurredAt, endedAt: input.endedAt ?? null, note: input.note?.trim() || null,
       version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
     const item: HealthObservationItem = { id: createUuidV7(), eventId: event.id, code: input.code, value: input.value?.trim() || "PRESENT" };

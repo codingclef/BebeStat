@@ -144,6 +144,9 @@ revision history 필수 회귀 테스트:
 - 분석과 병원 요약은 local snapshot의 순수 계산이어야 하며 render나 계산 결과가 sync 또는 원격 query를 일으키면 안 된다.
 - native `datetime-local`은 `DateTimeLocalField` 공통 컴포넌트로만 렌더링한다. 새 화면에서 raw input 구조를 복사하지 않는다.
 - 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
+- 기록 누락 표시는 토글 당시의 직전 24시간을 `care_events.occurredAt`과 `endedAt`에 고정해 저장한다. 활성 상태를 현재 시각까지 계속 늘리거나 render·timer로 갱신하지 않는다.
+- 기록 누락 표시는 기존 observation event 한 건과 mutation 한 건을 사용한다. 이를 위해 별도 remote query, sync trigger, 반복 mutation 또는 새 RPC를 추가하지 않는다.
+- 종료 시각이 없는 기존 기록 누락 event는 저장 시점 직전 24시간으로 읽되, 새 기록은 반드시 명시적 시작·종료 시각을 저장한다.
 - UI 변경은 [`release-checklist-ko.md`](release-checklist-ko.md)에 따라 전체 앱이 아니라 변경 화면과 영향받는 기기·언어·theme만 실기기 확인한다.
 
 모바일 UI 필수 자동 회귀 테스트:
@@ -152,6 +155,7 @@ revision history 필수 회귀 테스트:
 - 수면을 포함한 수정 sheet의 native 날짜·시간 입력이 viewport 안에 있고 최소 높이 44 CSS px 유지
 - 타임라인의 오늘·어제 구분이 현지 calendar date 기준으로 동작
 - 분석 준비 상태에 `n=0`을 노출하지 않고 최근 24시간이 rolling window임을 명시
+- 기록 누락 표시 전에는 적용 효과를 설명하고, 표시 후에는 고정된 기간·수치 불변·취소 동작을 명시
 - 한국어 밝은 화면과 일본어 어두운 화면 조합을 최소 포함
 
 ## 11. 변경별 필수 검증

@@ -73,6 +73,15 @@ test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
   await expect(page.getByText("기저귀", { exact: true })).toBeVisible();
   await expect(page.getByText("현재 시각부터 거슬러 올라간 최근 24시간의 기록", { exact: true })).toBeVisible();
   await expect(page.locator(".analysis-screen")).not.toContainText(/n=\d+/);
+
+  await expect(page.getByText("기록을 많이 빠뜨렸나요?", { exact: true })).toBeVisible();
+  await expect(page.getByText(/수유·기저귀·수면 기록 수치는 바뀌지 않아요/)).toBeVisible();
+  await page.getByRole("button", { name: "지난 24시간 기록 누락 표시하기", exact: true }).click();
+  await expect(page.getByText("기록 누락 기간 표시됨", { exact: true })).toBeVisible();
+  await expect(page.getByText(/비교 기준에서 제외돼요/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "기록 누락 표시 취소", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "기록 누락 표시 취소", exact: true }).click();
+  await expect(page.getByText("기록을 많이 빠뜨렸나요?", { exact: true })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
 

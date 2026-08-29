@@ -41,4 +41,30 @@ describe("v0.2 analytics", () => {
     };
     expect(analyzeRecent24Hours(snapshot, baby, now).metrics.feedingCount).toBe(1);
   });
+
+  it("degrades every comparison window that overlaps a fixed recording-incomplete period", () => {
+    const now = Date.parse("2026-08-29T03:00:00.000Z");
+    const snapshot: CareSnapshot = {
+      ...empty,
+      events: [{
+        id: "missing-window",
+        scopeId: "scope",
+        babyId: "baby",
+        eventType: "OBSERVATION",
+        occurredAt: "2026-08-28T03:00:00.000Z",
+        endedAt: "2026-08-29T03:00:00.000Z",
+        note: null,
+        version: 1,
+        createdAt: "2026-08-29T03:00:00.000Z",
+        updatedAt: "2026-08-29T03:00:00.000Z",
+        deletedAt: null,
+      }],
+      healthObservationItems: [{ id: "missing-detail", eventId: "missing-window", code: "RECORDING_INCOMPLETE", value: "PRESENT" }],
+    };
+
+    const result = analyzeRecent24Hours(snapshot, baby, now);
+    expect(result.quality).toBe("DEGRADED");
+    expect(result.qualityReasons).toContain("RECORDING_INCOMPLETE");
+    expect(result.metrics.observationCount).toBe(0);
+  });
 });

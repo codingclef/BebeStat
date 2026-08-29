@@ -192,6 +192,8 @@ export type RecordMeasurementInput = {
 export type RecordObservationInput = {
   babyId: string;
   occurredAt: string;
+  /** Optional end time for interval observations such as a fixed missing-record window. */
+  endedAt?: string | null;
   code: ObservationCode;
   value?: string;
   note?: string | null;
@@ -212,7 +214,7 @@ export type UpdateEventInput = {
   bottle?: Omit<RecordBottleInput, "babyId" | "occurredAt">;
   diaper?: Omit<RecordDiaperInput, "babyId" | "occurredAt">;
   measurement?: Omit<RecordMeasurementInput, "babyId" | "occurredAt" | "note">;
-  observation?: Omit<RecordObservationInput, "babyId" | "occurredAt" | "note">;
+  observation?: Omit<RecordObservationInput, "babyId" | "occurredAt" | "endedAt" | "note">;
 };
 
 export function createUuidV7(timestamp = Date.now()) {

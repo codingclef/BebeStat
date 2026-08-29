@@ -48,4 +48,26 @@ describe("analysis view model", () => {
     expect(createAnalysisViewModel(result(0), "ko").scopeLabel).toContain("현재 시각");
     expect(createAnalysisViewModel(result(0), "ja").scopeLabel).toContain("現在時刻");
   });
+
+  it("explains what the incomplete-recording action changes before it is used", () => {
+    const korean = createAnalysisViewModel(result(0), "ko");
+    expect(korean.incompleteActive).toBe(false);
+    expect(korean.incompleteStateLabel).toBe("기록을 많이 빠뜨렸나요?");
+    expect(korean.incompleteHelpLabel).toContain("비교 기준에서 제외");
+    expect(korean.incompleteHelpLabel).toContain("기록 수치는 바뀌지 않아요");
+    expect(korean.incompleteActionLabel).toBe("지난 24시간 기록 누락 표시하기");
+  });
+
+  it("shows the fixed excluded period and an explicit cancel action", () => {
+    const range = {
+      eventId: "missing-window",
+      start: new Date("2026-08-28T03:00:00.000Z").getTime(),
+      end: new Date("2026-08-29T03:00:00.000Z").getTime(),
+    };
+    const japanese = createAnalysisViewModel(result(0, "DEGRADED"), "ja", range);
+    expect(japanese.incompleteActive).toBe(true);
+    expect(japanese.incompleteStateLabel).toBe("記録漏れの期間を設定済み");
+    expect(japanese.incompleteHelpLabel).toContain("比較基準から除外");
+    expect(japanese.incompleteActionLabel).toBe("記録漏れの印を取り消す");
+  });
 });

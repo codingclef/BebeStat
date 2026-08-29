@@ -179,6 +179,26 @@ describe("CareRepository", () => {
     expect(await db.localMutations.where("entityId").equals(observationId).count()).toBe(1);
   });
 
+  it("stores a recording-incomplete period as one observation mutation", async () => {
+    const baby = await createBaby();
+    await db.localMutations.clear();
+    const eventId = await repository.recordObservation({
+      babyId: baby.id,
+      occurredAt: "2026-08-28T03:00:00.000Z",
+      endedAt: "2026-08-29T03:00:00.000Z",
+      code: "RECORDING_INCOMPLETE",
+    });
+
+    const snapshot = await repository.snapshot();
+    expect(snapshot.events[0]).toMatchObject({
+      id: eventId,
+      occurredAt: "2026-08-28T03:00:00.000Z",
+      endedAt: "2026-08-29T03:00:00.000Z",
+    });
+    expect(snapshot.healthObservationItems[0]).toMatchObject({ eventId, code: "RECORDING_INCOMPLETE" });
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(1);
+  });
+
   it("keeps only one active sleep record per baby", async () => {
     const baby = await createBaby();
     const first = await repository.startSleep(baby.id, "2026-08-25T00:00:00.000Z");
