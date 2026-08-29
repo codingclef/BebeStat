@@ -85,6 +85,30 @@ test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
   await assertNoHorizontalOverflow(page);
 });
 
+test("uses concise Japanese urine and stool labels only in hospital mode", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await page.getByRole("button", { name: "대변도 함께", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".record-diaper .record-summary").first().click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+  const fiveMinutesAgo = await page.evaluate(() => {
+    const date = new Date(Date.now() - 300_000);
+    const part = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T${part(date.getHours())}:${part(date.getMinutes())}`;
+  });
+  await page.getByLabel("발생 시각").fill(fiveMinutesAgo);
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("button", { name: "병원 모드 열기", exact: true }).click();
+
+  await expect(page.getByText("尿 / 便", { exact: true })).toBeVisible();
+  await expect(page.locator(".hospital-timeline")).toContainText("尿 + 便");
+  await expect(page.locator(".hospital-screen")).not.toContainText(/排尿|排便/);
+});
+
 for (const appearance of [
   { locale: "ko" as const, theme: "light" as const },
   { locale: "ja" as const, theme: "dark" as const },
