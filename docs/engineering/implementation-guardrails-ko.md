@@ -144,6 +144,11 @@ revision history 필수 회귀 테스트:
 - 분석과 병원 요약은 local snapshot의 순수 계산이어야 하며 render나 계산 결과가 sync 또는 원격 query를 일으키면 안 된다.
 - native `datetime-local`은 `DateTimeLocalField` 공통 컴포넌트로만 렌더링한다. 새 화면에서 raw input 구조를 복사하지 않는다.
 - 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
+- 분석 그래프의 범위 전환, 점 선택, tooltip, 현재 시각 갱신은 읽기 전용 UI 상태다. `useEffect`에서 mutation enqueue, sync pass, remote query 또는 Realtime subscription을 호출하지 않는다.
+- `오늘 / 최근 24시간 / 7일`과 체중 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
+- 오늘·7일 경계는 공통 `Asia/Tokyo` calendar helper를 사용하고 component 안에서 `Date` 문자열 비교나 임의 자정 계산을 복제하지 않는다.
+- 7일 차트는 최대 7개 달력 bucket만 만들며 체중 `전체`가 커질 때는 표시용 downsampling만 적용한다. 원자료를 삭제·합치거나 동기화 batch 상한을 변경하지 않는다.
+- 체중 Y축은 최소 500g 표시 폭과 100g 눈금을 기본으로 하며 작은 차이를 성장 판정처럼 과장하지 않는다.
 - 기록 누락 표시는 토글 당시의 직전 24시간을 `care_events.occurredAt`과 `endedAt`에 고정해 저장한다. 활성 상태를 현재 시각까지 계속 늘리거나 render·timer로 갱신하지 않는다.
 - 기록 누락 표시는 기존 observation event 한 건과 mutation 한 건을 사용한다. 이를 위해 별도 remote query, sync trigger, 반복 mutation 또는 새 RPC를 추가하지 않는다.
 - 종료 시각이 없는 기존 기록 누락 event는 저장 시점 직전 24시간으로 읽되, 새 기록은 반드시 명시적 시작·종료 시각을 저장한다.
