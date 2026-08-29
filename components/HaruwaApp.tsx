@@ -9,7 +9,7 @@ import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, segmentSeconds, sideTotals, summaryCutoff, toDateTimeLocal, type SummaryRange } from "@/lib/time";
+import { babyAgeLabel, formatClock, formatDateTimeLocalLabel, formatDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, toDateTimeLocal, type SummaryRange } from "@/lib/time";
 import styles from "./HaruwaApp.module.css";
 import {
   ArrowLeftIcon,
@@ -133,12 +133,6 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
     ? `왼쪽 ${Math.floor(totals.LEFT / 60)}분 · 오른쪽 ${Math.floor(totals.RIGHT / 60)}분`
     : `左 ${Math.floor(totals.LEFT / 60)}分 · 右 ${Math.floor(totals.RIGHT / 60)}分`;
   return { kind: "breast" as const, title: locale === "ko" ? "모유" : "母乳", detail };
-}
-
-function editableDateTimeLabel(value: string) {
-  const [date = "", time = ""] = value.split("T");
-  const [year, month, day] = date.split("-");
-  return year && month && day && time ? `${year}/${month}/${day} ${time}` : value;
 }
 
 function syncTimeLabel(value: string | null | undefined, locale: Locale) {
@@ -442,8 +436,12 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
 
   const filteredRecords = babyEvents.filter((event) => filter === "all" || (filter === "feeding" ? event.eventType === "FEEDING" : event.eventType === "DIAPER"));
   const canSaveBottle = bottleUnknown || (bottleAmount !== "" && Number.isFinite(Number(bottleAmount)) && Number(bottleAmount) >= 0);
-  const dayStart = new Date(tick); dayStart.setHours(0, 0, 0, 0);
-  const incompleteToday = babyEvents.find((event) => event.eventType === "OBSERVATION" && new Date(event.occurredAt).getTime() >= dayStart.getTime() && data.snapshot.healthObservationItems.some((item) => item.eventId === event.id && item.code === "RECORDING_INCOMPLETE"));
+  const incompleteRecent24Hours = babyEvents.find((event) => {
+    const occurredAt = new Date(event.occurredAt).getTime();
+    return event.eventType === "OBSERVATION" && occurredAt >= tick - 86_400_000 && occurredAt <= tick
+      && data.snapshot.healthObservationItems.some((item) => item.eventId === event.id && item.code === "RECORDING_INCOMPLETE");
+  });
+  const timelineGroups = groupTimelineEvents(filteredRecords, tick, locale);
 
   return (
     <AppShell theme={theme}>
@@ -540,16 +538,18 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
           <div className="filter-row" role="group" aria-label={locale === "ko" ? "기록 종류" : "記録の種類"}>
             {(["all", "feeding", "diaper"] as const).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{value === "all" ? t.all : value === "feeding" ? t.feedingFilter : t.diaperFilter}</button>)}
           </div>
-          <p className="date-label">{t.today}</p>
-          <RecordList events={filteredRecords} locale={locale} maps={maps} snapshot={data.snapshot} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} detailed />
+          {timelineGroups.map((group) => <section className="timeline-date-group" key={group.key}>
+            <p className="date-label">{group.label}</p>
+            <RecordList events={group.events} locale={locale} maps={maps} snapshot={data.snapshot} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} detailed />
+          </section>)}
           {filteredRecords.length === 0 && <EmptyRecords locale={locale} />}
         </div>
       )}
 
-      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} incompleteToday={Boolean(incompleteToday)} onToggleIncomplete={async () => {
-        if (incompleteToday) await data.deleteEvent(incompleteToday.id);
+      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} incompleteRecent24Hours={Boolean(incompleteRecent24Hours)} onToggleIncomplete={async () => {
+        if (incompleteRecent24Hours) await data.deleteEvent(incompleteRecent24Hours.id);
         else await data.recordObservation({ babyId: activeBaby.id, occurredAt: new Date().toISOString(), code: "RECORDING_INCOMPLETE" });
-        showSaved(incompleteToday ? (locale === "ko" ? "오늘의 기록 누락 표시를 취소했어요" : "今日の記録漏れの印を取り消しました") : (locale === "ko" ? "오늘 기록이 불완전하다고 표시했어요" : "今日の記録が不完全だと記録しました"));
+        showSaved(incompleteRecent24Hours ? (locale === "ko" ? "최근 24시간의 기록 누락 표시를 취소했어요" : "直近24時間の記録漏れの印を取り消しました") : (locale === "ko" ? "최근 24시간 기록이 불완전하다고 표시했어요" : "直近24時間の記録が不完全だと記録しました"));
       }} />}
 
       {view === "hospital" && <HospitalView baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("settings")} />}
@@ -653,6 +653,20 @@ function EmptyRecords({ locale }: { locale: Locale }) {
   return <div className="empty-records"><ClockIcon /><strong>{copy[locale].noRecords}</strong><span>{copy[locale].noRecordsHelp}</span></div>;
 }
 
+function groupTimelineEvents(events: CareEvent[], now: number, locale: Locale) {
+  const groups = new Map<string, CareEvent[]>();
+  const sorted = [...events].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+  for (const event of sorted) {
+    const key = localDateKey(event.occurredAt);
+    groups.set(key, [...(groups.get(key) ?? []), event]);
+  }
+  return Array.from(groups, ([key, groupedEvents]) => ({
+    key,
+    label: timelineDateLabel(groupedEvents[0].occurredAt, now, locale),
+    events: groupedEvents,
+  }));
+}
+
 function RecordList({ events, locale, maps, snapshot, expandedRecord, setExpandedRecord, onEdit, now, detailed = false }: { events: CareEvent[]; locale: Locale; maps: ReturnType<typeof eventMaps>; snapshot: ReturnType<typeof useCareData>["snapshot"]; expandedRecord: string | null; setExpandedRecord: (id: string | null) => void; onEdit: (id: string) => void; now: number; detailed?: boolean }) {
   const t = copy[locale];
   return (
@@ -742,7 +756,7 @@ function EditRecordSheet({ event, babies, locale, maps, onClose, onSave, onDelet
     <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet edit-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-title" onMouseDown={(interaction) => interaction.stopPropagation()}><span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{copy[locale].close}</button><div className="entry-heading"><span className="entry-icon">{event.eventType === "DIAPER" ? <DiaperIcon /> : isBottle ? <BottleIcon /> : <ClockIcon />}</span><div><h2 id="edit-title">{copy[locale].edit}</h2><p>{recordCopy(event, locale, maps).detail}</p></div></div>
       <div className="edit-form">
         <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => { setBabyId(change.target.value); setMoveConfirmed(false); }}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
-        <label className="occurred-at-field"><span>{copy[locale].occurredAt}</span><span className="datetime-input-frame"><span className="datetime-input-value" aria-hidden="true">{editableDateTimeLabel(occurredAt)}</span><input type="datetime-local" value={occurredAt} aria-label={copy[locale].occurredAt} onChange={(change) => setOccurredAt(change.target.value)} /></span></label>
+        <label className="occurred-at-field"><span>{copy[locale].occurredAt}</span><span className="datetime-input-frame"><span className="datetime-input-value" aria-hidden="true">{formatDateTimeLocalLabel(occurredAt)}</span><input type="datetime-local" value={occurredAt} aria-label={copy[locale].occurredAt} onChange={(change) => setOccurredAt(change.target.value)} /></span></label>
         {isBreast && !isActiveBreast && (
           <section className="breast-segment-editor" aria-labelledby="breast-segment-title">
             <div className="segment-editor-heading">

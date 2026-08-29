@@ -25,4 +25,20 @@ describe("v0.2 analytics", () => {
     expect(result.baselineSampleCount).toBeLessThan(3);
     expect(result.comparisons).toHaveLength(0);
   });
+
+  it("uses an exact rolling 24-hour window instead of a calendar day", () => {
+    const now = Date.parse("2026-08-29T03:14:30.000Z");
+    const snapshot: CareSnapshot = {
+      ...empty,
+      events: [
+        { id: "inside", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T03:14:30.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T03:14:30.000Z", updatedAt: "2026-08-28T03:14:30.000Z", deletedAt: null },
+        { id: "outside", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T03:14:29.999Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T03:14:29.999Z", updatedAt: "2026-08-28T03:14:29.999Z", deletedAt: null },
+      ],
+      feedingDetails: [
+        { eventId: "inside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+        { eventId: "outside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+      ],
+    };
+    expect(analyzeRecent24Hours(snapshot, baby, now).metrics.feedingCount).toBe(1);
+  });
 });

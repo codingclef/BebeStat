@@ -1208,6 +1208,10 @@ button.sync-status {
   margin-top: var(--space-sm);
 }
 
+.timeline-date-group + .timeline-date-group .date-label {
+  padding-top: var(--space-lg);
+}
+
 .settings-screen {
   display: grid;
   align-content: start;
@@ -3063,8 +3067,7 @@ button.sync-status {
 .other-record-sheet select,
 .other-record-sheet textarea,
 .v02-edit-sheet select,
-.v02-edit-sheet textarea,
-.v02-edit-sheet input[type="datetime-local"] {
+.v02-edit-sheet textarea {
   width: 100%;
   min-width: 0;
   min-height: 3rem;
@@ -3113,6 +3116,7 @@ button.sync-status {
 }
 .quality-usable { border-color: var(--sage); color: var(--sage-deep); background: var(--sage-soft); }
 .quality-degraded { border-color: var(--sun); color: var(--ink); background: var(--sun-soft); }
+.quality-preparing { color: var(--ink-secondary); background: var(--surface-soft); }
 .analysis-scope,
 .analysis-disclaimer,
 .hospital-note { margin: 0; color: var(--ink-secondary); font-size: 0.68rem; line-height: 1.55; }

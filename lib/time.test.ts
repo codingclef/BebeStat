@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summaryCutoff } from "./time";
+import { formatDateTimeLocalLabel, localDateKey, summaryCutoff, timelineDateLabel } from "./time";
 
 describe("summaryCutoff", () => {
   it("uses the exact rolling 24-hour boundary", () => {
@@ -14,5 +14,19 @@ describe("summaryCutoff", () => {
     expect(cutoff.getMonth()).toBe(new Date(now).getMonth());
     expect(cutoff.getDate()).toBe(new Date(now).getDate());
     expect([cutoff.getHours(), cutoff.getMinutes(), cutoff.getSeconds(), cutoff.getMilliseconds()]).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe("timeline dates", () => {
+  it("groups records by the device-local calendar date", () => {
+    const now = new Date(2026, 7, 29, 1, 30).getTime();
+    const yesterday = new Date(2026, 7, 28, 23, 50).toISOString();
+    expect(localDateKey(yesterday)).toBe("2026-08-28");
+    expect(timelineDateLabel(yesterday, now, "ko")).toBe("어제");
+    expect(timelineDateLabel(yesterday, now, "ja")).toBe("昨日");
+  });
+
+  it("formats native datetime values without relying on browser-internal alignment", () => {
+    expect(formatDateTimeLocalLabel("2026-08-29T02:42")).toBe("2026/08/29 02:42");
   });
 });

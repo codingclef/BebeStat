@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { analyzeRecent24Hours, calculateMetrics, type DataQualityReason } from "@/lib/analytics";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "@/lib/domain";
-import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
+import { babyAgeLabel, formatClock, formatDateTimeLocalLabel, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { CheckIcon, MoonIcon } from "./Icons";
 
 const observationLabels: Record<ObservationCode, { ko: string; ja: string }> = {
@@ -21,7 +21,7 @@ const qualityReasonLabels: Record<DataQualityReason, { ko: string; ja: string }>
   PRE_APP_WINDOW: { ko: "앱 사용 시작 전 시간이 포함됨", ja: "アプリ利用開始前の時間を含む" },
   PENDING_SYNC: { ko: "미동기화 기록 있음", ja: "未同期の記録あり" },
   UNRESOLVED_CONFLICT: { ko: "미해결 충돌 있음", ja: "未解決の競合あり" },
-  RECORDING_INCOMPLETE: { ko: "기록 누락 표시 있음", ja: "記録漏れの印あり" },
+  RECORDING_INCOMPLETE: { ko: "최근 24시간 기록 불완전 표시 있음", ja: "直近24時間の記録漏れの印あり" },
 };
 
 export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObservation }: {
@@ -123,8 +123,8 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
     <div className="entry-heading"><span className="entry-icon"><MoonIcon /></span><div><h2>{title}</h2><p>{locale === "ko" ? "실제 발생 시각과 기록 내용을 고칠 수 있어요." : "実際の時刻と記録内容を修正できます。"}</p></div></div>
     <div className="edit-form">
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
-      <label><span>{event.eventType === "SLEEP" ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")}</span><input type="datetime-local" value={occurredAt} onChange={(change) => setOccurredAt(change.target.value)} /></label>
-      {event.eventType === "SLEEP" && <label><span>{locale === "ko" ? "종료 시각" : "終了時刻"}</span><input type="datetime-local" value={endedAt} onChange={(change) => setEndedAt(change.target.value)} /></label>}
+      <DateTimeField label={event.eventType === "SLEEP" ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />
+      {event.eventType === "SLEEP" && <DateTimeField label={locale === "ko" ? "종료 시각" : "終了時刻"} value={endedAt} onChange={setEndedAt} />}
       {measurement && <><label><span>{measurement.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min="0" step={measurement.kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(change) => setValue(change.target.value)} /><b>{measurement.unit === "G" ? "g" : "°C"}</b></span></label><button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button></>}
       {observationItem && <label><span>{locale === "ko" ? "관찰한 내용" : "観察した内容"}</span><select value={observation} onChange={(change) => setObservation(change.target.value as ObservationCode)}>{Object.entries(observationLabels).filter(([code]) => code !== "RECORDING_INCOMPLETE").map(([code, labels]) => <option key={code} value={code}>{labels[locale]}</option>)}</select></label>}
       <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(change) => setNote(change.target.value)} /></label>
@@ -135,30 +135,39 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
   </section></div>;
 }
 
-export function AnalysisView({ locale, baby, snapshot, now, incompleteToday, onToggleIncomplete }: {
+function DateTimeField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return <label className="occurred-at-field"><span>{label}</span><span className="datetime-input-frame"><span className="datetime-input-value" aria-hidden="true">{formatDateTimeLocalLabel(value)}</span><input type="datetime-local" value={value} aria-label={label} onChange={(event) => onChange(event.target.value)} /></span></label>;
+}
+
+export function AnalysisView({ locale, baby, snapshot, now, incompleteRecent24Hours, onToggleIncomplete }: {
   locale: Locale;
   baby: Baby;
   snapshot: CareSnapshot;
   now: number;
-  incompleteToday: boolean;
+  incompleteRecent24Hours: boolean;
   onToggleIncomplete: () => Promise<void>;
 }) {
-  const analysisNow = Math.floor(now / 60_000) * 60_000;
+  const analysisNow = now;
   const result = useMemo(() => analyzeRecent24Hours(snapshot, baby, analysisNow), [analysisNow, baby, snapshot]);
   const m = result.metrics;
+  const comparisonReady = result.baselineSampleCount >= 3;
+  const qualityLabel = !comparisonReady ? (locale === "ko" ? "비교 준비 중" : "比較準備中")
+    : result.quality === "USABLE" ? (locale === "ko" ? "비교 가능" : "比較可能")
+    : result.quality === "DEGRADED" ? (locale === "ko" ? "주의해서 보기" : "注意して確認")
+    : (locale === "ko" ? "데이터 부족" : "データ不足");
   return <div className="screen analysis-screen">
-    <header className="title-header"><div><p>{baby.displayName}</p><h1>{locale === "ko" ? "분석" : "分析"}</h1></div><span className={`quality-chip quality-${result.quality.toLowerCase()}`}>{result.quality === "USABLE" ? (locale === "ko" ? "비교 가능" : "比較可能") : result.quality === "DEGRADED" ? (locale === "ko" ? "주의해서 보기" : "注意して確認") : (locale === "ko" ? "데이터 부족" : "データ不足")}</span></header>
-    <p className="analysis-scope">{locale === "ko" ? "앱에 기록된 최근 24시간 기준" : "アプリに記録された直近24時間の集計"}</p>
+    <header className="title-header"><div><p>{baby.displayName}</p><h1>{locale === "ko" ? "분석" : "分析"}</h1></div><span className={`quality-chip ${comparisonReady ? `quality-${result.quality.toLowerCase()}` : "quality-preparing"}`}>{qualityLabel}</span></header>
+    <p className="analysis-scope">{locale === "ko" ? "현재 시각부터 거슬러 올라간 최근 24시간의 기록" : "現在時刻から遡った直近24時間の記録"}</p>
     <section className="analysis-metrics">
       <div><span>{locale === "ko" ? "수유" : "授乳"}</span><strong>{m.feedingCount}{locale === "ko" ? "회" : "回"}</strong><small>{locale === "ko" ? `모유 ${m.breastCount} · 분유 ${m.bottleCount}` : `母乳 ${m.breastCount}・ミルク ${m.bottleCount}`}</small></div>
-      <div><span>{locale === "ko" ? "배설" : "排泄"}</span><strong>{m.urineCount} / {m.stoolCount}</strong><small>{locale === "ko" ? "소변 / 대변" : "排尿 / 排便"}</small></div>
+      <div><span>{locale === "ko" ? "기저귀" : "おむつ"}</span><strong>{m.urineCount} / {m.stoolCount}</strong><small>{locale === "ko" ? "소변 / 대변" : "おしっこ / うんち"}</small></div>
       <div><span>{locale === "ko" ? "기록된 수면" : "記録された睡眠"}</span><strong>{formatDuration(m.sleepSeconds)}</strong><small>{locale === "ko" ? "누락된 수면은 포함되지 않아요" : "記録漏れの睡眠は含みません"}</small></div>
     </section>
     <section className="baseline-section">
-      <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "우리 아이의 최근 기록과 비교" : "最近の記録との比較"}</p><span>n={result.baselineSampleCount}</span></div>
-      {result.baselineSampleCount < 3 ? <p className="analysis-empty">{locale === "ko" ? "겹치지 않는 24시간 기록이 3개 이상 모이면 비교를 시작해요." : "重ならない24時間の記録が3件以上集まると比較を始めます。"}</p> : <div className="comparison-list">{result.comparisons.map((item) => <div key={item.key}><strong>{metricLabel(item.key, locale)}</strong><span>{formatMetric(item.key, item.current, locale)} → {formatMetric(item.key, item.baseline, locale)} {item.changePct === null ? "" : `(${item.changePct > 0 ? "+" : ""}${Math.round(item.changePct)}%)`}</span>{item.notable && <small>{locale === "ko" ? "우리 아이의 최근 기록 패턴과 차이가 있어요. 기록 누락 여부를 함께 확인해주세요." : "最近の記録パターンとの差があります。記録漏れもあわせて確認してください。"}</small>}</div>)}</div>}
+      <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "우리 아이의 최근 기록과 비교" : "最近の記録との比較"}</p>{comparisonReady && <span>{locale === "ko" ? `24시간 구간 ${result.baselineSampleCount}개` : `24時間区間 ${result.baselineSampleCount}件`}</span>}</div>
+      {!comparisonReady ? <p className="analysis-empty">{locale === "ko" ? "이전의 겹치지 않는 24시간 구간이 3개 이상 모이면 비교를 시작해요." : "過去の重ならない24時間区間が3件以上集まると比較を始めます。"}</p> : <div className="comparison-list">{result.comparisons.map((item) => <div key={item.key}><strong>{metricLabel(item.key, locale)}</strong><span>{formatMetric(item.key, item.current, locale)} → {formatMetric(item.key, item.baseline, locale)} {item.changePct === null ? "" : `(${item.changePct > 0 ? "+" : ""}${Math.round(item.changePct)}%)`}</span>{item.notable && <small>{locale === "ko" ? "우리 아이의 최근 기록 패턴과 차이가 있어요. 기록 누락 여부를 함께 확인해주세요." : "最近の記録パターンとの差があります。記録漏れもあわせて確認してください。"}</small>}</div>)}</div>}
     </section>
-    <section className="quality-section"><div className="setting-copy"><strong>{locale === "ko" ? "데이터 품질" : "データ品質"}</strong><span>{result.qualityReasons.length ? result.qualityReasons.map((reason) => qualityReasonLabels[reason][locale]).join(" · ") : (locale === "ko" ? "현재 확인된 미동기화·충돌·누락 표시가 없어요." : "未同期・競合・記録漏れの印は現在ありません。")}</span></div><button className={incompleteToday ? "active" : ""} onClick={() => void onToggleIncomplete()}>{incompleteToday ? (locale === "ko" ? "오늘 누락 표시 취소" : "今日の記録漏れを取消") : (locale === "ko" ? "오늘 기록을 충분히 못 했어요" : "今日は十分に記録できませんでした")}</button></section>
+    <section className="quality-section"><div className="setting-copy"><strong>{locale === "ko" ? "데이터 품질" : "データ品質"}</strong><span>{result.qualityReasons.length ? result.qualityReasons.map((reason) => qualityReasonLabels[reason][locale]).join(" · ") : (locale === "ko" ? "현재 확인된 미동기화·충돌·누락 표시가 없어요." : "未同期・競合・記録漏れの印は現在ありません。")}</span></div><button className={incompleteRecent24Hours ? "active" : ""} onClick={() => void onToggleIncomplete()}>{incompleteRecent24Hours ? (locale === "ko" ? "최근 24시간 누락 표시 취소" : "直近24時間の記録漏れを取消") : (locale === "ko" ? "최근 24시간 기록이 불완전해요" : "直近24時間の記録が不完全です")}</button></section>
     <p className="analysis-disclaimer">{locale === "ko" ? "이 비교는 의료 기준이나 정상·비정상 판정이 아니며, 앱에 기록된 값만 요약합니다." : "この比較は医学的な基準や正常・異常の判定ではなく、アプリに記録された値のみを要約します。"}</p>
   </div>;
 }
