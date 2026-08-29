@@ -12,6 +12,7 @@
 - iPhone 크기의 WebKit과 Flip 접힘 크기의 Chromium에서 가로 overflow가 없는지
 - 수면 수정 화면의 날짜 필드가 viewport 안에 있고 높이 44 CSS px 이상인지
 - 한국어 밝은 화면과 일본어 어두운 화면의 핵심 흐름이 유지되는지
+- 현재 월령의 성장·놀이 홈 카드, 상세 안전 문구, 출처 link가 iPhone WebKit과 Flip Chromium에서 가로 overflow 없이 보이는지
 
 ## 2. 변경 화면별 실기기 확인
 
@@ -46,6 +47,7 @@
 | 문구만 변경 | 영향 언어와 작은 viewport. layout 길이가 달라지면 두 언어 |
 | 타이머·background·화면 켜짐 | 두 실제 기기, 잠금·복귀·상대 기기 종료 포함 |
 | local-only 계산 또는 내부 refactor | 자동 검사. 화면 출력이 바뀐 경우에만 관련 실기기 |
+| 성장·놀이 콘텐츠·카드 | iPhone과 Flip의 작은 viewport, 한국어 밝게 + 일본어 어둡게, 외부 출처 link와 펼침 동작 |
 
 ## 4. 배포 승인 기록
 

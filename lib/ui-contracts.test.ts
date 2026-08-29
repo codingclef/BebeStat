@@ -26,4 +26,13 @@ describe("user-interface architecture contracts", () => {
     expect(source).not.toContain("baselineSampleCount");
     expect(source).not.toMatch(/[`'\"]n=/);
   });
+
+  it("keeps reviewed development content read-only and outside every sync path", () => {
+    const viewSource = readFileSync(join(componentsDirectory, "DevelopmentGuidesView.tsx"), "utf8");
+    const contentSource = readFileSync(join(process.cwd(), "lib", "development-guides.ts"), "utf8");
+    const forbiddenRuntimeCalls = /supabase|remote-sync|care-repository|localMutations|useLiveQuery|fetch\s*\(/i;
+
+    expect(viewSource).not.toMatch(forbiddenRuntimeCalls);
+    expect(contentSource).not.toMatch(forbiddenRuntimeCalls);
+  });
 });

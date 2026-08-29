@@ -162,6 +162,16 @@ revision history 필수 회귀 테스트:
 
 ## 11. 변경별 필수 검증
 
+### 검수 콘텐츠
+
+- 성장·놀이 화면 render, 시기 전환, 출처 link 표시는 Supabase query, IndexedDB write, local mutation, sync trigger를 만들지 않는다.
+- 모든 콘텐츠는 고유 ID, 적용 시기, content version, 한 개 이상의 출처, 출처 확인일, 다음 검토일을 가진다.
+- 시기마다 홈 대표 팁은 정확히 한 건이어야 한다.
+- 적용 시기 밖의 팁을 현재 월령 추천처럼 표시하지 않는다.
+- 엎드려 놀기 콘텐츠는 깨어 있음, 지속 관찰, 바로 눕혀 자기, 특별한 건강상황의 의료진 상담 문구를 한국어·일본어 모두 포함한다.
+- 사용자 반응, 완료, 점수, 발달 판정 상태를 기록 데이터에 추가하지 않는다.
+- 콘텐츠 source 또는 구조를 변경하면 unit test와 iPhone WebKit·Flip Chromium overflow test를 함께 실행한다.
+
 ### 모든 변경
 
 ```bash

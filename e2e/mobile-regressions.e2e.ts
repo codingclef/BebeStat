@@ -7,15 +7,20 @@ async function configureDevice(page: Page, locale: "ko" | "ja" = "ko", theme: "l
   }, { localeValue: locale, themeValue: theme });
 }
 
-async function onboard(page: Page, locale: "ko" | "ja" = "ko") {
+async function onboard(page: Page, locale: "ko" | "ja" = "ko", birthDate = "2020-01-01") {
   await page.goto("/");
   const nameLabel = locale === "ko" ? "표시 이름" : "表示名";
   const birthLabel = locale === "ko" ? "출생일 · 필수" : "生年月日・必須";
   const startLabel = locale === "ko" ? "기록 시작하기" : "記録を始める";
   await page.getByLabel(nameLabel).fill(locale === "ko" ? "테스트 아이" : "テスト赤ちゃん");
-  await page.getByLabel(birthLabel).fill("2020-01-01");
+  await page.getByLabel(birthLabel).fill(birthDate);
   await page.getByRole("button", { name: startLabel, exact: true }).click();
   await expect(page.locator(".screen-home")).toBeVisible();
+}
+
+function localDateInputValue(date = new Date()) {
+  const part = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
 }
 
 async function assertNoHorizontalOverflow(page: Page) {
@@ -128,6 +133,32 @@ test("uses concise Japanese urine and stool labels only in hospital mode", async
   await expect(page.locator(".hospital-timeline")).toContainText("尿 + 便");
   await expect(page.locator(".hospital-screen")).not.toContainText(/排尿|排便/);
 });
+
+for (const appearance of [
+  { locale: "ko" as const, theme: "light" as const },
+  { locale: "ja" as const, theme: "dark" as const },
+]) {
+  test(`shows reviewed age-based play guides without mobile overflow in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
+    await configureDevice(page, appearance.locale, appearance.theme);
+    await onboard(page, appearance.locale, localDateInputValue());
+
+    const cardTitle = appearance.locale === "ko" ? "가까이서 얼굴을 보며 말 걸기" : "近くで顔を見せて話しかける";
+    const pageTitle = appearance.locale === "ko" ? "성장·놀이" : "成長・あそび";
+    const safetyTitle = appearance.locale === "ko" ? "안전하게 해요" : "安全のポイント";
+    await expect(page.getByText(cardTitle, { exact: true })).toBeVisible();
+    await page.locator(".home-guide-card").click();
+    await expect(page.getByRole("heading", { name: pageTitle, exact: true })).toBeVisible();
+    await expect(page.locator(".development-guide[open] .development-safety > strong")).toHaveText(safetyTitle);
+    await expect(page.locator(".development-guide[open] .development-sources a").first()).toHaveAttribute("href", /^https:\/\//);
+    await assertNoHorizontalOverflow(page);
+
+    const nextStage = appearance.locale === "ko" ? "다음 시기" : "次の時期";
+    await page.getByRole("button", { name: nextStage, exact: true }).click();
+    await expect(page.locator(".development-stage-picker select")).toHaveValue("ONE_TO_THREE");
+    await expect(page.locator(".prototype-root")).toHaveAttribute("data-theme", appearance.theme);
+    await assertNoHorizontalOverflow(page);
+  });
+}
 
 for (const appearance of [
   { locale: "ko" as const, theme: "light" as const },

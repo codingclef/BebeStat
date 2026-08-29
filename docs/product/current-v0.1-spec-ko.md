@@ -1,11 +1,11 @@
 # HARUWA v0.1 동결 사양
 
-> 상태: v0.1 종료 시점의 동결 기록. 현재 production 기준은 [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md)
+> 상태: v0.1 종료 시점의 동결 기록. 현재 production 기준은 [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)
 > 확인일: 2026-08-29
 > 확인 기준 commit: `97ba5f2`
 > 배포: <https://haruwa.vercel.app>
 
-이 문서는 v0.1 종료 시점의 구현을 보존한 역사 기록이다. 현재 앱의 동작을 판정할 때는 [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md)를 사용한다. 장래 계획은 [`roadmap-ko.md`](roadmap-ko.md), 설계 배경은 [`newborn-health-product-technical-design-ko.md`](newborn-health-product-technical-design-ko.md)를 따른다.
+이 문서는 v0.1 종료 시점의 구현을 보존한 역사 기록이다. 현재 앱의 동작을 판정할 때는 [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)를 사용한다. 장래 계획은 [`roadmap-ko.md`](roadmap-ko.md), 설계 배경은 [`newborn-health-product-technical-design-ko.md`](newborn-health-product-technical-design-ko.md)를 따른다.
 
 ## 1. 제공 범위
 

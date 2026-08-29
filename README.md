@@ -2,7 +2,7 @@
 
 HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 함께 쓰는 신생아 건강 기록 PWA입니다.
 
-현재는 부모 2명이 실제 기기에서 사용하는 **비공개 가족용 v0.2 beta**입니다.
+현재는 부모 2명이 실제 기기에서 사용하는 **비공개 가족용 v0.3 beta**입니다.
 
 - Live prototype: https://haruwa.vercel.app
 
@@ -27,12 +27,13 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - 수면 시작·종료·수정, 체중·체온·특이사항 원자료 기록
 - 기록 누락·동기화 상태를 포함한 데이터 품질과 개인 24시간 baseline 비교
 - 일본어 기본 병원 모드, CSV 내보내기와 인쇄/PDF 저장
+- 현재 월령에 맞는 한국어·일본어 성장·놀이 카드와 출처·안전 안내
 
 ## 문서 기준
 
 - [문서 안내](docs/README.md): 어떤 문서가 무엇의 기준인지 설명
-- [현재 v0.2 사양](docs/product/current-v0.2-spec-ko.md): 운영 앱에서 실제 제공하는 동작의 기준 문서
-- [제품 로드맵](docs/product/roadmap-ko.md): 아직 제공하지 않는 v0.2 이후 계획
+- [현재 v0.3 사양](docs/product/current-v0.3-spec-ko.md): 운영 앱에서 실제 제공하는 동작의 기준 문서
+- [제품 로드맵](docs/product/roadmap-ko.md): 아직 제공하지 않는 후속 계획
 - [구현 안전수칙](docs/engineering/implementation-guardrails-ko.md): 데이터 손실과 Supabase 과부하를 막는 필수 규칙·배포 체크리스트
 - [변경 화면 실기기 확인표](docs/engineering/release-checklist-ko.md): iPhone·Flip에서 바뀐 화면만 효율적으로 확인하는 기준
 - [종합 제품·기술 설계](docs/product/newborn-health-product-technical-design-ko.md): 배경, 검토 내용, 장기 설계 참고

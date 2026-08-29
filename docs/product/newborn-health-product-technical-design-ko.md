@@ -5,7 +5,7 @@
 > 대상: 부모 2명과 한 가족의 여러 아이를 지원하는 가족용 PWA  
 > working name: **HARUWA** — 한국어 `하루와`, 일본어 `ハルワ`
 
-> 현재 production 동작의 기준은 [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md), 미구현 범위는 [`roadmap-ko.md`](roadmap-ko.md), 구현 금지사항과 회귀 기준은 [`../engineering/implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)를 따른다. 이 문서에는 초기 검토와 장기 설계가 함께 남아 있으므로 현재 구현 여부를 단독으로 판정하는 데 사용하지 않는다.
+> 현재 production 동작의 기준은 [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md), 미구현 범위는 [`roadmap-ko.md`](roadmap-ko.md), 구현 금지사항과 회귀 기준은 [`../engineering/implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)를 따른다. 이 문서에는 초기 검토와 장기 설계가 함께 남아 있으므로 현재 구현 여부를 단독으로 판정하는 데 사용하지 않는다.
 
 ## 0. 결론 요약
 

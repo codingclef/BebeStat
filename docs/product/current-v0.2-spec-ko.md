@@ -1,10 +1,10 @@
-# HARUWA 현재 v0.2 사양
+# HARUWA v0.2 종료 사양
 
-> 상태: production 기준 현재 사양
+> 상태: v0.2 종료 시점의 동결 기록. 현재 production 기준은 [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)
 > 확인일: 2026-08-29
 > 배포: <https://haruwa.vercel.app>
 
-이 문서는 실제 가족용 앱에서 제공하는 동작의 기준이다. v0.1에서 고정한 인증, 가족 권한, 아이 관리, 모유·분유·기저귀 기록, 로컬 우선 저장, 제한된 동기화, 암호화 백업과 복구 규칙은 유지한다.
+이 문서는 v0.2 종료 시점의 구현을 보존한 역사 기록이다. 현재 앱의 동작은 [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)를 기준으로 판정한다.
 
 ## 1. 제공 범위와 화면
 

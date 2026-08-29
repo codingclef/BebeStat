@@ -30,10 +30,11 @@ import {
 } from "./Icons";
 import { BackupRestorePanel } from "./BackupRestorePanel";
 import { DateTimeLocalField } from "./DateTimeLocalField";
+import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 
-type View = "home" | "timer" | "timeline" | "analysis" | "hospital" | "settings";
+type View = "home" | "timer" | "timeline" | "analysis" | "development" | "hospital" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
 type Filter = "all" | "feeding" | "diaper";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
@@ -184,6 +185,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [familyInvite, setFamilyInvite] = useState<FamilyInvite | null>(null);
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
+  const [developmentReturnView, setDevelopmentReturnView] = useState<"home" | "settings">("home");
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
 
@@ -302,6 +304,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   function changeTheme(nextTheme: ThemePreference) {
     setThemePreference(nextTheme);
     saveThemePreference(window.localStorage, nextTheme);
+  }
+
+  function openDevelopment(returnView: "home" | "settings") {
+    setDevelopmentReturnView(returnView);
+    setView("development");
   }
 
   function openBabyEntry() {
@@ -511,6 +518,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             </div>
           </section>
 
+          <DevelopmentTipCard baby={activeBaby} locale={locale} now={tick} onOpen={() => openDevelopment("home")} />
+
           <section className="recent-section" aria-labelledby="recent-title">
             <div className="section-heading"><p className="eyebrow" id="recent-title">{t.recent}</p><button onClick={() => navigate("timeline")}>{t.seeAll}</button></div>
             <RecordList events={babyEvents.slice(0, 3)} locale={locale} maps={maps} snapshot={data.snapshot} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} />
@@ -576,6 +585,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
         showSaved(incompleteRange ? (locale === "ko" ? "기록 누락 표시를 취소했어요" : "記録漏れの印を取り消しました") : (locale === "ko" ? "직전 24시간을 비교 기준에서 제외했어요" : "直前の24時間を比較基準から除外しました"));
       }} />}
 
+      {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} onBack={() => navigate(developmentReturnView)} />}
+
       {view === "hospital" && <HospitalView baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("settings")} />}
 
       {view === "settings" && (
@@ -606,6 +617,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
               </div>;
             })}
           </section>
+          <section className="setting-section development-entry-setting">
+            <div className="setting-copy"><strong>{locale === "ko" ? "성장·놀이" : "成長・あそび"}</strong><span>{locale === "ko" ? "현재 시기에 함께 해볼 수 있는 놀이와 안전 안내를 확인해요." : "今の時期に一緒にできるあそびと安全のポイントを確認できます。"}</span></div>
+            <button onClick={() => openDevelopment("settings")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
+          </section>
           <section className="setting-section hospital-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "병원에 보여주기" : "医療機関に見せる"}</strong><span>{locale === "ko" ? "일본어 기본 화면으로 원자료를 정리하고 CSV·PDF로 저장해요." : "日本語を基本に記録をまとめ、CSV・PDFで保存できます。"}</span></div>
             <button onClick={() => navigate("hospital")}>{locale === "ko" ? "병원 모드 열기" : "病院モードを開く"}</button>
@@ -631,11 +646,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.2 · 가족 베타" : "v0.2・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.2.0-beta" : "HARUWA 0.2.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3 · 가족 베타" : "v0.3・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.0-beta" : "HARUWA 0.3.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 
-      {view !== "timer" && view !== "hospital" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
+      {view !== "timer" && view !== "hospital" && view !== "development" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
 
       {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}
