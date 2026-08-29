@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Baby, CareSnapshot } from "./domain";
-import { analyzeRecent24Hours, calculateMetrics } from "./analytics";
+import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics } from "./analytics";
 
 const baby: Baby = { id: "baby", scopeId: "scope", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
 const empty: CareSnapshot = { babies: [baby], activeBabyId: baby.id, activeTimers: [], events: [], feedingDetails: [], feedingSegments: [], diaperDetails: [], measurementDetails: [], healthObservationItems: [], syncState: null, pendingCount: 0, conflictCount: 0 };
@@ -40,6 +40,22 @@ describe("v0.2 analytics", () => {
       ],
     };
     expect(analyzeRecent24Hours(snapshot, baby, now).metrics.feedingCount).toBe(1);
+  });
+
+  it("uses Tokyo midnight for today and excludes the prior calendar day", () => {
+    const now = Date.parse("2026-08-29T03:00:00.000Z");
+    const snapshot: CareSnapshot = {
+      ...empty,
+      events: [
+        { id: "today", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T15:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T15:00:00.000Z", updatedAt: "2026-08-28T15:00:00.000Z", deletedAt: null },
+        { id: "yesterday", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T14:59:59.999Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T14:59:59.999Z", updatedAt: "2026-08-28T14:59:59.999Z", deletedAt: null },
+      ],
+      feedingDetails: [
+        { eventId: "today", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+        { eventId: "yesterday", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+      ],
+    };
+    expect(analyzeTodaySoFar(snapshot, baby, now).metrics.feedingCount).toBe(1);
   });
 
   it("degrades every comparison window that overlaps a fixed recording-incomplete period", () => {

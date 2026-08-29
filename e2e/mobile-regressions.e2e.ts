@@ -102,9 +102,10 @@ test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);
   await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
 
   await expect(page.getByText("비교 준비 중", { exact: true })).toBeVisible();
-  await expect(page.getByText("기저귀", { exact: true })).toBeVisible();
+  await expect(page.locator(".analysis-metrics").getByText("기저귀", { exact: true })).toBeVisible();
   await expect(page.getByText("현재 시각부터 거슬러 올라간 최근 24시간의 기록", { exact: true })).toBeVisible();
   await expect(page.locator(".analysis-screen")).not.toContainText(/n=\d+/);
 
@@ -116,6 +117,61 @@ test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
   await expect(page.getByRole("button", { name: "기록 누락 표시 취소", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "기록 누락 표시 취소", exact: true }).click();
   await expect(page.getByText("기록을 많이 빠뜨렸나요?", { exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+});
+
+test("shows responsive analysis ranges, weekly charts, and the weight detail path", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+
+  await expect(page.getByRole("button", { name: "오늘", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("heading", { name: "오늘의 흐름", exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "7일간의 변화", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "수유 횟수", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "기저귀", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "기록된 수면", exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+
+  await page.locator(".analysis-weight-entry").click();
+  await expect(page.getByRole("heading", { name: "다른 기록", exact: true })).toBeVisible();
+  await page.locator(".other-record-sheet input[type=number]").fill("3500");
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(page.locator(".other-record-sheet")).toBeHidden();
+  await expect(page.locator(".analysis-weight-entry")).toContainText("3,500g");
+
+  await page.locator(".analysis-weight-entry").click();
+  await expect(page.getByRole("heading", { name: "체중 변화", exact: true })).toBeVisible();
+  await expect(page.getByText("3,500g", { exact: true })).toBeVisible();
+  await expect(page.getByText("기록이 하나라 아직 변화선을 그리지 않아요.", { exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: /체중 기록하기/, exact: false }).click();
+  await page.locator(".other-record-sheet input[type=number]").fill("3600");
+  await page.getByRole("button", { name: "병원에서 측정", exact: true }).click();
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "측정 기록", exact: true })).toBeVisible();
+  await expect(page.locator(".weight-point-targets button")).toHaveCount(2);
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: "분석으로 돌아가기", exact: true }).click();
+  await expect(page.getByRole("button", { name: "7일", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("keeps Japanese dark analysis charts readable without mobile overflow", async ({ page }) => {
+  await configureDevice(page, "ja", "dark");
+  await onboard(page, "ja");
+  await page.getByRole("button", { name: "分析", exact: true }).click();
+  await page.getByRole("button", { name: "7日", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "7日間の変化", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "授乳回数", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "おむつ", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "記録された睡眠", exact: true })).toBeVisible();
+  await expect(page.locator(".prototype-root")).toHaveAttribute("data-theme", "dark");
   await assertNoHorizontalOverflow(page);
 });
 

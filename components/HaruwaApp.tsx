@@ -1,13 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Baby, CareEvent, DiaperAmount, DiaperDetail, FeedingDetail, FeedingSegment, Locale, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
+import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import { useCareData } from "@/lib/use-care-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, toDateTimeLocal, type SummaryRange } from "@/lib/time";
@@ -33,8 +34,9 @@ import { DateTimeLocalField } from "./DateTimeLocalField";
 import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
+import { WeightChangeView } from "./AnalysisVisualization";
 
-type View = "home" | "timer" | "timeline" | "analysis" | "development" | "hospital" | "settings";
+type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
 type Filter = "all" | "feeding" | "diaper";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
@@ -185,7 +187,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [familyInvite, setFamilyInvite] = useState<FamilyInvite | null>(null);
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
+  const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
   const [developmentReturnView, setDevelopmentReturnView] = useState<"home" | "settings">("home");
+  const analysisScrollRef = useRef(0);
+  const restoreAnalysisScrollRef = useRef<number | null>(null);
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
 
@@ -247,9 +252,21 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
     return () => window.clearTimeout(timeout);
   }, []);
 
+  useEffect(() => {
+    const stored = window.localStorage.getItem("haruwa-analysis-range");
+    if (stored !== "TODAY" && stored !== "LAST_24_HOURS" && stored !== "SEVEN_DAYS") return;
+    const timeout = window.setTimeout(() => setAnalysisRange(stored), 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
   function changeSummaryRange(nextRange: SummaryRange) {
     setSummaryRange(nextRange);
     window.localStorage.setItem("haruwa-summary-range", nextRange);
+  }
+
+  function changeAnalysisRange(nextRange: AnalysisRange) {
+    setAnalysisRange(nextRange);
+    window.localStorage.setItem("haruwa-analysis-range", nextRange);
   }
 
   useEffect(() => {
@@ -263,8 +280,15 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   }, []);
 
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "instant" });
-    document.querySelector<HTMLElement>(".app-frame > .screen")?.scrollTo({ top: 0, behavior: "instant" });
+    const restorePosition = view === "analysis" ? restoreAnalysisScrollRef.current : null;
+    restoreAnalysisScrollRef.current = null;
+    const frameScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
+    const framePosition = restorePosition ?? 0;
+    const animationFrame = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: framePosition, behavior: "instant" });
+      frameScreen?.scrollTo({ top: framePosition, behavior: "instant" });
+    });
+    return () => window.cancelAnimationFrame(animationFrame);
   }, [view]);
 
   useEffect(() => {
@@ -398,8 +422,25 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   }
 
   function navigate(next: Exclude<View, "timer">) {
+    restoreAnalysisScrollRef.current = null;
     setView(next);
     setExpandedRecord(null);
+  }
+
+  function openWeightFromAnalysis() {
+    if (!activeBaby) return;
+    if (getWeightRecords(data.snapshot, activeBaby.id, tick).length === 0) {
+      setEntrySheet("other");
+      return;
+    }
+    const frameScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
+    analysisScrollRef.current = frameScreen?.scrollTop || window.scrollY;
+    setView("weight");
+  }
+
+  function returnToAnalysis() {
+    restoreAnalysisScrollRef.current = analysisScrollRef.current;
+    setView("analysis");
   }
 
   async function signOut() {
@@ -570,7 +611,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
         </div>
       )}
 
-      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
+      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} range={analysisRange} onRangeChange={changeAnalysisRange} onOpenWeight={openWeightFromAnalysis} onEditEvent={setEditingId} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
         if (incompleteRange) {
           await data.deleteEvent(incompleteRange.eventId);
         } else {
@@ -584,6 +625,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
         }
         showSaved(incompleteRange ? (locale === "ko" ? "기록 누락 표시를 취소했어요" : "記録漏れの印を取り消しました") : (locale === "ko" ? "직전 24시간을 비교 기준에서 제외했어요" : "直前の24時間を比較基準から除外しました"));
       }} />}
+
+      {view === "weight" && <WeightChangeView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={returnToAnalysis} onRecord={() => setEntrySheet("other")} onEditEvent={setEditingId} />}
 
       {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} onBack={() => navigate(developmentReturnView)} />}
 
@@ -646,11 +689,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3 · 가족 베타" : "v0.3・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.0-beta" : "HARUWA 0.3.0-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.1 · 가족 베타" : "v0.3.1・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.1-beta" : "HARUWA 0.3.1-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 
-      {view !== "timer" && view !== "hospital" && view !== "development" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
+      {view !== "timer" && view !== "hospital" && view !== "development" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" || view === "weight" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
 
       {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}

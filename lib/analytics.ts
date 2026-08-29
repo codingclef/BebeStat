@@ -1,5 +1,6 @@
 import type { Baby, CareSnapshot } from "./domain";
 import { findRecordingIncompleteRange } from "./recording-quality";
+import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
 
 export type DataQuality = "USABLE" | "DEGRADED" | "UNKNOWN";
 export type DataQualityReason = "PRE_APP_WINDOW" | "PENDING_SYNC" | "UNRESOLVED_CONFLICT" | "RECORDING_INCOMPLETE";
@@ -118,15 +119,37 @@ const thresholds = {
 } as const;
 
 export function analyzeRecent24Hours(snapshot: CareSnapshot, baby: Baby, now = Date.now()): AnalysisResult {
-  const day = 86_400_000;
-  const from = now - day;
-  const metrics = calculateMetrics(snapshot, baby.id, from, now);
-  const currentQuality = windowQuality(snapshot, baby, from, now, true);
+  const from = now - TOKYO_DAY_MS;
   const samples = Array.from({ length: 5 }, (_, index) => {
-    const to = from - index * day;
-    const start = to - day;
-    return { metrics: calculateMetrics(snapshot, baby.id, start, to), ...windowQuality(snapshot, baby, start, to) };
-  }).filter((sample) => sample.quality === "USABLE");
+    const to = from - index * TOKYO_DAY_MS;
+    return { from: to - TOKYO_DAY_MS, to };
+  });
+  return analyzeWindow(snapshot, baby, from, now, samples);
+}
+
+export function analyzeTodaySoFar(snapshot: CareSnapshot, baby: Baby, now = Date.now()): AnalysisResult {
+  const from = tokyoDayStart(now);
+  const elapsed = Math.max(0, now - from);
+  const samples = Array.from({ length: 5 }, (_, index) => {
+    const start = from - (index + 1) * TOKYO_DAY_MS;
+    return { from: start, to: start + elapsed };
+  });
+  return analyzeWindow(snapshot, baby, from, now, samples);
+}
+
+function analyzeWindow(
+  snapshot: CareSnapshot,
+  baby: Baby,
+  from: number,
+  to: number,
+  sampleWindows: Array<{ from: number; to: number }>,
+): AnalysisResult {
+  const metrics = calculateMetrics(snapshot, baby.id, from, to);
+  const currentQuality = windowQuality(snapshot, baby, from, to, true);
+  const samples = sampleWindows.map((window) => ({
+    metrics: calculateMetrics(snapshot, baby.id, window.from, window.to),
+    ...windowQuality(snapshot, baby, window.from, window.to),
+  })).filter((sample) => sample.quality === "USABLE");
   const keys = Object.keys(thresholds) as Array<keyof typeof thresholds>;
   const comparisons = keys.map((key): MetricComparison | null => {
     if (samples.length < 3) return null;

@@ -35,4 +35,13 @@ describe("user-interface architecture contracts", () => {
     expect(viewSource).not.toMatch(forbiddenRuntimeCalls);
     expect(contentSource).not.toMatch(forbiddenRuntimeCalls);
   });
+
+  it("keeps analysis visualization read-only and outside every sync path", () => {
+    const viewSource = readFileSync(join(componentsDirectory, "AnalysisVisualization.tsx"), "utf8");
+    const calculationSource = readFileSync(join(process.cwd(), "lib", "analysis-visualization.ts"), "utf8");
+    const forbiddenRuntimeCalls = /supabase|remote-sync|care-repository|localMutations|useLiveQuery|fetch\s*\(|\.put\s*\(|\.add\s*\(|\.delete\s*\(/i;
+
+    expect(viewSource).not.toMatch(forbiddenRuntimeCalls);
+    expect(calculationSource).not.toMatch(forbiddenRuntimeCalls);
+  });
 });

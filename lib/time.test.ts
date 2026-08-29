@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTimeLocalLabel, localDateKey, summaryCutoff, timelineDateLabel } from "./time";
+import { formatDateTimeLocalLabel, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart } from "./time";
 
 describe("summaryCutoff", () => {
   it("uses the exact rolling 24-hour boundary", () => {
@@ -28,5 +28,12 @@ describe("timeline dates", () => {
 
   it("formats native datetime values without relying on browser-internal alignment", () => {
     expect(formatDateTimeLocalLabel("2026-08-29T02:42")).toBe("2026/08/29 02:42");
+  });
+});
+
+describe("Tokyo calendar boundaries", () => {
+  it("finds Tokyo midnight independently of the device timezone", () => {
+    const value = Date.parse("2026-08-29T03:14:30.000Z");
+    expect(new Date(tokyoDayStart(value)).toISOString()).toBe("2026-08-28T15:00:00.000Z");
   });
 });
