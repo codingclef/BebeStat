@@ -38,6 +38,7 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
 }) {
   const [kind, setKind] = useState<"WEIGHT" | "TEMPERATURE" | "OBSERVATION">("WEIGHT");
   const [value, setValue] = useState("");
+  const [occurredAt, setOccurredAt] = useState(() => toDateTimeLocal(new Date().toISOString()));
   const [observation, setObservation] = useState<ObservationCode>("ALERTNESS");
   const [note, setNote] = useState("");
   const [facility, setFacility] = useState(false);
@@ -46,12 +47,15 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
   async function save() {
     setError("");
     try {
+      if (!occurredAt) throw new Error(locale === "ko" ? "발생 시각을 선택해주세요" : "発生時刻を選択してください");
+      const occurredAtIso = fromDateTimeLocal(occurredAt);
+      if (new Date(occurredAtIso).getTime() > Date.now() + 300_000) throw new Error(locale === "ko" ? "현재보다 5분 넘게 미래인 시각은 저장할 수 없어요." : "現在より5分以上先の時刻は保存できません。");
       if (kind === "OBSERVATION") {
-        await onObservation({ babyId: baby.id, occurredAt: new Date().toISOString(), code: observation, note: note || null });
+        await onObservation({ babyId: baby.id, occurredAt: occurredAtIso, code: observation, note: note || null });
       } else {
         const numeric = Number(value);
         if (!Number.isFinite(numeric) || numeric <= 0) throw new Error(locale === "ko" ? "측정값을 입력해주세요" : "測定値を入力してください");
-        await onMeasurement({ babyId: baby.id, occurredAt: new Date().toISOString(), kind, value: kind === "WEIGHT" ? numeric : Math.round(numeric * 10) / 10, measuredAtFacility: facility, note: note || null });
+        await onMeasurement({ babyId: baby.id, occurredAt: occurredAtIso, kind, value: kind === "WEIGHT" ? numeric : Math.round(numeric * 10) / 10, measuredAtFacility: facility, note: note || null });
       }
       onClose();
     } catch (cause) {
@@ -68,8 +72,9 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
       <button className={kind === "OBSERVATION" ? "active" : ""} onClick={() => setKind("OBSERVATION")}>{locale === "ko" ? "특이사항" : "特記事項"}</button>
     </div>
     <div className="sheet-form">
+      <DateTimeLocalField label={locale === "ko" ? "발생 시각" : "発生時刻"} value={occurredAt} onChange={setOccurredAt} />
       {kind !== "OBSERVATION" ? <>
-        <label><span>{kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input autoFocus type="number" inputMode="decimal" min="0" step={kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(event) => setValue(event.target.value)} /><b>{kind === "WEIGHT" ? "g" : "°C"}</b></span></label>
+        <label><span>{kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min="0" step={kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(event) => setValue(event.target.value)} /><b>{kind === "WEIGHT" ? "g" : "°C"}</b></span></label>
         <button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button>
       </> : <label><span>{locale === "ko" ? "관찰한 내용" : "観察した内容"}</span><select value={observation} onChange={(event) => setObservation(event.target.value as ObservationCode)}>{Object.entries(observationLabels).filter(([code]) => code !== "RECORDING_INCOMPLETE").map(([code, labels]) => <option key={code} value={code}>{labels[locale]}</option>)}</select></label>}
       <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>

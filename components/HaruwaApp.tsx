@@ -35,10 +35,11 @@ import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesVi
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { WeightChangeView } from "./AnalysisVisualization";
+import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
-type Filter = "all" | "feeding" | "diaper";
+type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
 type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
@@ -50,7 +51,7 @@ const copy = {
     seeAll: "전체 보기", home: "홈", records: "타임라인", settings: "설정", feedingNow: "모유 수유 중", screenOn: "화면 켜짐",
     wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
     pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중 반대쪽을 누르면 바로 전환되고, 일시정지 중 반대쪽을 누르면 그쪽으로 바로 다시 시작해요. 30분이 지나면 확인만 안내하고 자동으로 종료하지 않아요.",
-    timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", today: "오늘", occurredAt: "발생 시각",
+    timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", sleepFilter: "수면", measurementFilter: "측정", observationFilter: "특이사항", today: "오늘", occurredAt: "발생 시각",
     recordedBy: "기록한 사람", me: "나", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
     system: "시스템", light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
     undone: "실행 취소", togetherStool: "대변도 함께", togetherUrine: "소변도 함께", breastSideTitle: "어느 쪽부터 시작할까요?",
@@ -65,7 +66,7 @@ const copy = {
     seeAll: "すべて見る", home: "ホーム", records: "履歴", settings: "設定", feedingNow: "授乳中", screenOn: "画面オン",
     wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
     pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すとすぐ切り替わり、一時停止中に反対側を押すとその側でそのまま再開します。30分後に確認を表示しますが、自動では終了しません。",
-    timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", today: "今日", occurredAt: "発生時刻",
+    timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", sleepFilter: "睡眠", measurementFilter: "測定", observationFilter: "特記事項", today: "今日", occurredAt: "発生時刻",
     recordedBy: "記録者", me: "自分", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
     system: "システム", light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
     undone: "元に戻す", togetherStool: "うんちも追加", togetherUrine: "おしっこも追加", breastSideTitle: "どちらから始めますか？",
@@ -193,6 +194,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const restoreAnalysisScrollRef = useRef<number | null>(null);
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
+  useEntrySheetBehavior(entrySheet !== null || editingId !== null);
 
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
   const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
@@ -488,7 +490,14 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
     return <AppShell theme={theme}><Onboarding locale={locale} scopeId={scopeId} canRestore={role === "owner"} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onSubmit={createBaby} onRestored={syncRestoredBackup} onLocale={changeLocale} /></AppShell>;
   }
 
-  const filteredRecords = babyEvents.filter((event) => filter === "all" || (filter === "feeding" ? event.eventType === "FEEDING" : event.eventType === "DIAPER"));
+  const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> = {
+    feeding: "FEEDING",
+    diaper: "DIAPER",
+    sleep: "SLEEP",
+    measurement: "MEASUREMENT",
+    observation: "OBSERVATION",
+  };
+  const filteredRecords = babyEvents.filter((event) => filter === "all" || event.eventType === filterEventTypes[filter]);
   const timelineWindowKey = `${activeBaby.id}:${filter}`;
   const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
   const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
@@ -598,7 +607,14 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
         <div className="screen timeline-screen">
           <header className="title-header"><div><p>{activeBaby.displayName}</p><h1>{t.timeline}</h1></div><button className="add-record-button" aria-label={t.addBaby} onClick={openBabyEntry}><PlusIcon /></button></header>
           <div className="filter-row" role="group" aria-label={locale === "ko" ? "기록 종류" : "記録の種類"}>
-            {(["all", "feeding", "diaper"] as const).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => { setFilter(value); setExpandedRecord(null); }}>{value === "all" ? t.all : value === "feeding" ? t.feedingFilter : t.diaperFilter}</button>)}
+            {([
+              ["all", t.all],
+              ["feeding", t.feedingFilter],
+              ["diaper", t.diaperFilter],
+              ["sleep", t.sleepFilter],
+              ["measurement", t.measurementFilter],
+              ["observation", t.observationFilter],
+            ] as const).map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => { setFilter(value); setExpandedRecord(null); }}>{label}</button>)}
           </div>
           <p className="timeline-range-label">{locale === "ko" ? `최근 ${timelineWindowDays}일` : `直近${timelineWindowDays}日間`}</p>
           {timelineGroups.map((group) => <section className="timeline-date-group" key={group.key}>
@@ -689,7 +705,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.1 · 가족 베타" : "v0.3.1・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.1-beta" : "HARUWA 0.3.1-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.2 · 가족 베타" : "v0.3.2・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.2-beta" : "HARUWA 0.3.2-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 
@@ -715,13 +731,14 @@ function AppShell({ theme, children }: { theme: Theme; children: React.ReactNode
 }
 
 function Onboarding({ locale, scopeId, canRestore, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onSubmit, onRestored, onLocale }: { locale: Locale; scopeId: string; canRestore: boolean; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onSubmit: () => Promise<void>; onRestored: (result: RestoreLocalBackupResult) => void; onLocale: (locale: Locale) => void }) {
+  const [maxBirthDate] = useState(() => localDateKey(new Date()));
   return (
     <div className="onboarding-screen">
       <div className="onboarding-brand"><Image src="/icon.svg" alt="" width="56" height="56" priority /><span>HARUWA</span></div>
       <div className="onboarding-copy"><p>{locale === "ko" ? "첫 기록을 준비해요" : "最初の記録を準備します"}</p><h1>{locale === "ko" ? "아이를 등록해주세요" : "赤ちゃんを登録してください"}</h1><span>{locale === "ko" ? "출생일만 필수예요. 이름과 시각은 나중에도 바꿀 수 있어요." : "生年月日のみ必須です。名前と時刻は後から変更できます。"}</span></div>
       <form className="onboarding-form" onSubmit={(event) => { event.preventDefault(); void onSubmit(); }}>
         <label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input value={babyName} placeholder={locale === "ko" ? "아기 1" : "赤ちゃん 1"} onChange={(event) => setBabyName(event.target.value)} /></label>
-        <label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input required type="date" max={new Date().toISOString().slice(0, 10)} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label>
+        <label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input required type="date" max={maxBirthDate} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label>
         <label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label>
         <button className="onboarding-submit" disabled={!birthDate}>{locale === "ko" ? "기록 시작하기" : "記録を始める"}</button>
       </form>
@@ -776,12 +793,13 @@ function RecordList({ events, locale, maps, snapshot, expandedRecord, setExpande
 
 function EntrySheetView({ type, locale, bottleAmount, setBottleAmount, bottleUnknown, setBottleUnknown, canSaveBottle, onSaveBottle, onStartTimer, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onCreateBaby, onClose }: { type: Exclude<EntrySheet, null>; locale: Locale; bottleAmount: string; setBottleAmount: (value: string) => void; bottleUnknown: boolean; setBottleUnknown: (value: boolean) => void; canSaveBottle: boolean; onSaveBottle: () => void; onStartTimer: (side: "LEFT" | "RIGHT") => void; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onCreateBaby: () => void; onClose: () => void }) {
   const t = copy[locale];
+  const [maxBirthDate] = useState(() => localDateKey(new Date()));
   const title = type === "breast" ? t.breastSideTitle : type === "bottle" ? t.bottleTitle : t.addBaby;
   return (
     <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet" role="dialog" aria-modal="true" aria-labelledby="entry-sheet-title" onMouseDown={(event) => event.stopPropagation()}><span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{t.close}</button>
       {type === "breast" && <><div className="entry-heading"><span className="entry-icon"><ClockIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{t.breastSideHelp}</p></div></div><div className="side-start-grid"><button autoFocus onClick={() => onStartTimer("LEFT")}><span>{t.left}</span><strong>{t.startLeft}</strong></button><button onClick={() => onStartTimer("RIGHT")}><span>{t.right}</span><strong>{t.startRight}</strong></button></div></>}
       {type === "bottle" && <><div className="entry-heading"><span className="entry-icon"><BottleIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{t.bottleHelp}</p></div></div><fieldset className="amount-choice"><legend>{t.quickAmount}</legend><div className="amount-chips">{[40, 60, 80, 100].map((amount) => <button type="button" key={amount} autoFocus={amount === 40} className={!bottleUnknown && bottleAmount === String(amount) ? "active" : ""} aria-pressed={!bottleUnknown && bottleAmount === String(amount)} onClick={() => { setBottleAmount(String(amount)); setBottleUnknown(false); }}>{amount}<span>ml</span></button>)}</div></fieldset><label className="amount-field"><span>{t.amountLabel}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min="0" step="1" value={bottleUnknown ? "" : bottleAmount} disabled={bottleUnknown} placeholder="0" onChange={(event) => { setBottleAmount(event.target.value); setBottleUnknown(false); }} /><b>ml</b></span></label><button className={`unknown-amount${bottleUnknown ? " active" : ""}`} type="button" aria-pressed={bottleUnknown} onClick={() => { setBottleUnknown(!bottleUnknown); setBottleAmount(""); }}><span>{bottleUnknown && <CheckIcon />}</span>{t.amountUnknown}</button><button className="entry-submit" type="button" disabled={!canSaveBottle} onClick={onSaveBottle}>{t.saveBottle}</button></>}
-      {type === "baby" && <><div className="entry-heading"><span className="entry-icon"><PlusIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{locale === "ko" ? "출생일만 필수로 입력하면 바로 기록할 수 있어요." : "生年月日のみ入力すれば、すぐに記録できます。"}</p></div></div><div className="sheet-form"><label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input autoFocus value={babyName} onChange={(event) => setBabyName(event.target.value)} /></label><label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input type="date" required max={new Date().toISOString().slice(0, 10)} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label><label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label></div><button className="entry-submit" disabled={!birthDate} onClick={onCreateBaby}>{locale === "ko" ? "아이 추가하기" : "赤ちゃんを追加"}</button></>}
+      {type === "baby" && <><div className="entry-heading"><span className="entry-icon"><PlusIcon /></span><div><h2 id="entry-sheet-title">{title}</h2><p>{locale === "ko" ? "출생일만 필수로 입력하면 바로 기록할 수 있어요." : "生年月日のみ入力すれば、すぐに記録できます。"}</p></div></div><div className="sheet-form"><label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input autoFocus value={babyName} onChange={(event) => setBabyName(event.target.value)} /></label><label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input type="date" required max={maxBirthDate} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label><label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label></div><button className="entry-submit" disabled={!birthDate} onClick={onCreateBaby}>{locale === "ko" ? "아이 추가하기" : "赤ちゃんを追加"}</button></>}
     </section></div>
   );
 }

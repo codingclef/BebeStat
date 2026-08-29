@@ -69,6 +69,93 @@ test("groups records by the actual local calendar date", async ({ page }) => {
   await expect(page.locator(".timeline-date-group .date-label")).toHaveText(["오늘", "어제"]);
 });
 
+test("keeps record sheets isolated and saves a past measurement minute", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "다른 기록", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-entry-sheet-open", "true");
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).position)).toBe("fixed");
+  await expect.poll(() => page.locator(".app-frame > .screen").evaluate((screen) => getComputedStyle(screen).overflow)).toBe("hidden");
+
+  const weightInput = page.locator(".other-record-sheet input[type=number]");
+  await expect(weightInput).toBeVisible();
+  expect(await weightInput.evaluate((input) => document.activeElement === input)).toBe(false);
+  await assertDateFieldsFit(page);
+
+  const future = await page.evaluate(() => {
+    const date = new Date(Date.now() + 10 * 60_000);
+    const part = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T${part(date.getHours())}:${part(date.getMinutes())}`;
+  });
+  await page.getByLabel("발생 시각").fill(future);
+  await weightInput.fill("3520");
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(page.getByText("현재보다 5분 넘게 미래인 시각은 저장할 수 없어요.", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(page.locator("html")).not.toHaveAttribute("data-entry-sheet-open", "true");
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).position)).not.toBe("fixed");
+
+  await page.getByRole("button", { name: "다른 기록", exact: true }).click();
+  const yesterday = await page.evaluate(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    const part = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T13:24`;
+  });
+  await page.getByLabel("발생 시각").fill(yesterday);
+  await weightInput.fill("3520");
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.getByRole("button", { name: "측정", exact: true }).click();
+  await expect(page.locator(".timeline-date-group .date-label")).toHaveText(["어제"]);
+  await expect(page.locator(".record-measurement")).toContainText("3520g");
+  await expect(page.locator(".record-measurement time")).toHaveText("13:24");
+  await assertNoHorizontalOverflow(page);
+});
+
+test("filters every shipped timeline record category without horizontal overflow", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "분유 기록", exact: true }).click();
+  await page.locator(".amount-chips button").first().click();
+  await page.getByRole("button", { name: "분유 기록하기", exact: true }).click();
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await page.getByRole("button", { name: "수면 시작", exact: true }).click();
+  await page.locator(".active-sleep-banner").click();
+
+  await page.getByRole("button", { name: "다른 기록", exact: true }).click();
+  await page.locator(".other-record-sheet input[type=number]").fill("3600");
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+  await page.getByRole("button", { name: "다른 기록", exact: true }).click();
+  await page.getByRole("button", { name: "특이사항", exact: true }).click();
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  const filters = page.locator(".filter-row button");
+  await expect(filters).toHaveCount(6);
+  expect(await page.locator(".filter-row").evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(" ").length)).toBe(3);
+
+  for (const [label, selector] of [
+    ["수유", ".record-bottle"],
+    ["기저귀", ".record-diaper"],
+    ["수면", ".record-sleep"],
+    ["측정", ".record-measurement"],
+    ["특이사항", ".record-observation"],
+  ] as const) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(1);
+    await expect(page.locator(selector)).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "전체", exact: true }).click();
+  await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(5);
+  await assertNoHorizontalOverflow(page);
+});
+
 test("loads older timeline records seven days at a time", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);

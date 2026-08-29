@@ -143,6 +143,8 @@ revision history 필수 회귀 테스트:
 - 화면 전환 시 새 화면은 맨 위에서 시작하고 iOS·Android 모두 document 너비를 넘지 않아야 한다.
 - 분석과 병원 요약은 local snapshot의 순수 계산이어야 하며 render나 계산 결과가 sync 또는 원격 query를 일으키면 안 된다.
 - native `datetime-local`은 `DateTimeLocalField` 공통 컴포넌트로만 렌더링한다. 새 화면에서 raw input 구조를 복사하지 않는다.
+- 기록 sheet를 열 때는 공통 `useEntrySheetBehavior`로 document와 app screen의 배경 scroll을 함께 잠그고, 닫을 때 이전 위치를 복원한다. 개별 sheet에서 body lock이나 고정 keyboard offset을 복제하지 않는다.
+- 숫자 입력을 가진 복합 sheet는 열자마자 입력창에 `autoFocus`하지 않는다. 사용자가 입력을 선택했을 때 `visualViewport` 기준으로 활성 control을 키보드 위에 유지한다.
 - 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
 - 분석 그래프의 범위 전환, 점 선택, tooltip, 현재 시각 갱신은 읽기 전용 UI 상태다. `useEffect`에서 mutation enqueue, sync pass, remote query 또는 Realtime subscription을 호출하지 않는다.
 - `오늘 / 최근 24시간 / 7일`과 체중 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
@@ -158,6 +160,9 @@ revision history 필수 회귀 테스트:
 
 - iPhone 크기의 WebKit과 Flip 접힘 크기의 Chromium 모두 document 너비를 넘지 않음
 - 수면을 포함한 수정 sheet의 native 날짜·시간 입력이 viewport 안에 있고 최소 높이 44 CSS px 유지
+- 기록 sheet가 열린 동안 뒤 화면 scroll이 잠기고 닫은 뒤 원래 위치로 복원되며, `다른 기록`의 숫자 키보드가 자동으로 열리지 않음
+- 체중·체온·특이사항의 과거 시·분이 저장 시 UTC instant로 변환되고 타임라인의 현지 날짜·시각에 반영됨
+- 타임라인의 6종 필터가 각 event type만 표시하고 344 CSS px에서 전체 page 가로 overflow를 만들지 않음
 - 타임라인의 오늘·어제 구분이 현지 calendar date 기준으로 동작
 - 타임라인은 최근 7일만 먼저 렌더링하고 `이전 7일 더 보기`마다 정확히 7일씩 확장하며, 숨긴 기록을 로컬·서버에서 삭제하지 않음
 - 분석 준비 상태에 `n=0`을 노출하지 않고 최근 24시간이 rolling window임을 명시
