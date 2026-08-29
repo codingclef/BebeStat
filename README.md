@@ -34,6 +34,7 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - [현재 v0.2 사양](docs/product/current-v0.2-spec-ko.md): 운영 앱에서 실제 제공하는 동작의 기준 문서
 - [제품 로드맵](docs/product/roadmap-ko.md): 아직 제공하지 않는 v0.2 이후 계획
 - [구현 안전수칙](docs/engineering/implementation-guardrails-ko.md): 데이터 손실과 Supabase 과부하를 막는 필수 규칙·배포 체크리스트
+- [변경 화면 실기기 확인표](docs/engineering/release-checklist-ko.md): iPhone·Flip에서 바뀐 화면만 효율적으로 확인하는 기준
 - [종합 제품·기술 설계](docs/product/newborn-health-product-technical-design-ko.md): 배경, 검토 내용, 장기 설계 참고
 - [ADR](docs/decisions): 중요한 기술·제품 결정과 변경 이유
 
@@ -52,8 +53,11 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
+npm run test:e2e
 npm run db:test
 ```
+
+GitHub PR은 `Code quality`와 `Mobile regressions` 검사를 통과해야 `main`에 병합한다. 모바일 검사는 local-only production build 서버에서 iPhone 크기의 WebKit과 Galaxy Z Flip 접힘 크기의 Chromium을 실행하므로 Supabase에 요청을 보내지 않는다. 실제 Safari/Chrome picker와 물리적 hinge는 변경 화면 실기기 확인표로 보완한다.
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL과 publishable key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`와 `HARUWA_INVITE_SECRET`은 최초 Auth user 준비와 가족 초대 Route Handler에서만 사용하며 브라우저 bundle에는 포함하지 않습니다.
 

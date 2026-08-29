@@ -1,0 +1,100 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function configureDevice(page: Page, locale: "ko" | "ja" = "ko", theme: "light" | "dark" = "light") {
+  await page.addInitScript(({ localeValue, themeValue }) => {
+    window.localStorage.setItem("haruwa-locale", localeValue);
+    window.localStorage.setItem("haruwa-theme", themeValue);
+  }, { localeValue: locale, themeValue: theme });
+}
+
+async function onboard(page: Page, locale: "ko" | "ja" = "ko") {
+  await page.goto("/");
+  const nameLabel = locale === "ko" ? "표시 이름" : "表示名";
+  const birthLabel = locale === "ko" ? "출생일 · 필수" : "生年月日・必須";
+  const startLabel = locale === "ko" ? "기록 시작하기" : "記録を始める";
+  await page.getByLabel(nameLabel).fill(locale === "ko" ? "테스트 아이" : "テスト赤ちゃん");
+  await page.getByLabel(birthLabel).fill("2020-01-01");
+  await page.getByRole("button", { name: startLabel, exact: true }).click();
+  await expect(page.locator(".screen-home")).toBeVisible();
+}
+
+async function assertNoHorizontalOverflow(page: Page) {
+  const dimensions = await page.evaluate(() => ({
+    viewportWidth: window.innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+  }));
+  expect(dimensions.documentWidth).toBeLessThanOrEqual(dimensions.viewportWidth);
+}
+
+async function assertDateFieldsFit(page: Page) {
+  const fields = page.locator(".datetime-input-frame");
+  await expect(fields.first()).toBeVisible();
+  const count = await fields.count();
+  for (let index = 0; index < count; index += 1) {
+    const box = await fields.nth(index).boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual((page.viewportSize()?.width ?? 0) + 0.5);
+    expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
+  }
+}
+
+test("groups records by the actual local calendar date", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".record-diaper .record-summary").first().click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+
+  const yesterday = await page.evaluate(() => {
+    const date = new Date();
+    date.setDate(date.getDate() - 1);
+    const part = (value: number) => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}T12:00`;
+  });
+  await page.getByLabel("발생 시각").fill(yesterday);
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await page.getByRole("button", { name: "대변", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+
+  await expect(page.locator(".timeline-date-group .date-label")).toHaveText(["오늘", "어제"]);
+});
+
+test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+
+  await expect(page.getByText("비교 준비 중", { exact: true })).toBeVisible();
+  await expect(page.getByText("기저귀", { exact: true })).toBeVisible();
+  await expect(page.getByText("현재 시각부터 거슬러 올라간 최근 24시간의 기록", { exact: true })).toBeVisible();
+  await expect(page.locator(".analysis-screen")).not.toContainText(/n=\d+/);
+  await assertNoHorizontalOverflow(page);
+});
+
+for (const appearance of [
+  { locale: "ko" as const, theme: "light" as const },
+  { locale: "ja" as const, theme: "dark" as const },
+]) {
+  test(`keeps sleep datetime fields inside the sheet in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
+    await configureDevice(page, appearance.locale, appearance.theme);
+    await onboard(page, appearance.locale);
+
+    const sleepStart = appearance.locale === "ko" ? "수면 시작" : "睡眠開始";
+    const timeline = appearance.locale === "ko" ? "타임라인" : "履歴";
+    const edit = appearance.locale === "ko" ? "기록 수정" : "記録を編集";
+    await page.getByRole("button", { name: sleepStart, exact: true }).click();
+    await page.locator(".active-sleep-banner").click();
+    await page.getByRole("button", { name: timeline, exact: true }).click();
+    await page.locator(".record-sleep .record-summary").first().click();
+    await page.getByRole("button", { name: edit, exact: true }).click();
+
+    await assertNoHorizontalOverflow(page);
+    await assertDateFieldsFit(page);
+    await expect(page.locator(".prototype-root")).toHaveAttribute("data-theme", appearance.theme);
+  });
+}

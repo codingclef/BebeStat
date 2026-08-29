@@ -5,7 +5,7 @@
 > 대상: 부모 2명과 한 가족의 여러 아이를 지원하는 가족용 PWA  
 > working name: **HARUWA** — 한국어 `하루와`, 일본어 `ハルワ`
 
-> 현재 production 동작의 기준은 [`current-v0.1-spec-ko.md`](current-v0.1-spec-ko.md), 미구현 범위는 [`roadmap-ko.md`](roadmap-ko.md), 구현 금지사항과 회귀 기준은 [`../engineering/implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)를 따른다. 이 문서에는 초기 검토와 장기 설계가 함께 남아 있으므로 현재 구현 여부를 단독으로 판정하는 데 사용하지 않는다.
+> 현재 production 동작의 기준은 [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md), 미구현 범위는 [`roadmap-ko.md`](roadmap-ko.md), 구현 금지사항과 회귀 기준은 [`../engineering/implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md)를 따른다. 이 문서에는 초기 검토와 장기 설계가 함께 남아 있으므로 현재 구현 여부를 단독으로 판정하는 데 사용하지 않는다.
 
 ## 0. 결론 요약
 
@@ -1142,7 +1142,7 @@ W5 [T-144h, T-120h)
 - baseline이 0이면 비율을 계산하지 않고 절대차만 표시
 - 현재 값과 baseline 모두 raw로 표시
 - `changePct = (current - baseline) / baseline × 100`
-- 비교 문구에는 `n=3` 같은 표본 수 또는 “과거 3일 기록” 표시
+- 비교가 가능할 때만 “24시간 구간 3개”처럼 부모가 이해할 수 있는 단위로 표본 범위를 표시한다. 준비 중에는 `n=0` 같은 내부 통계 표기를 노출하지 않는다.
 
 초기 생후 수일은 baseline이 없는 것이 올바른 결과다. 일반 reference로 빈자리를 몰래 채우지 않는다. 앱은 부모가 모든 실제 사건을 빠짐없이 기록했는지 객관적으로 알 수 없으므로 `COMPLETE`라고 단정하지 않는다.
 

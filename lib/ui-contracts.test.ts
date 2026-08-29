@@ -1,0 +1,29 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const componentsDirectory = join(process.cwd(), "components");
+
+function componentSources() {
+  return readdirSync(componentsDirectory)
+    .filter((file) => file.endsWith(".tsx"))
+    .map((file) => ({ file, source: readFileSync(join(componentsDirectory, file), "utf8") }));
+}
+
+describe("user-interface architecture contracts", () => {
+  it("renders every datetime-local input through the shared mobile-safe component", () => {
+    const owners = componentSources()
+      .filter(({ source }) => source.includes('type="datetime-local"'))
+      .map(({ file }) => file);
+
+    expect(owners).toEqual(["DateTimeLocalField.tsx"]);
+    expect(readFileSync(join(componentsDirectory, "HaruwaApp.tsx"), "utf8")).toContain("<DateTimeLocalField");
+    expect(readFileSync(join(componentsDirectory, "V02Views.tsx"), "utf8")).toContain("<DateTimeLocalField");
+  });
+
+  it("keeps raw analysis sample counts out of the view component", () => {
+    const source = readFileSync(join(componentsDirectory, "V02Views.tsx"), "utf8");
+    expect(source).not.toContain("baselineSampleCount");
+    expect(source).not.toMatch(/[`'\"]n=/);
+  });
+});

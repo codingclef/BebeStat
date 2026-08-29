@@ -5,7 +5,7 @@
 > 확인 기준 commit: `97ba5f2`
 > 배포: <https://haruwa.vercel.app>
 
-이 문서는 지금 실제 앱에서 사용할 수 있는 기능의 기준이다. 장래 계획은 [`roadmap-ko.md`](roadmap-ko.md), 설계 배경은 [`newborn-health-product-technical-design-ko.md`](newborn-health-product-technical-design-ko.md)를 따른다.
+이 문서는 v0.1 종료 시점의 구현을 보존한 역사 기록이다. 현재 앱의 동작을 판정할 때는 [`current-v0.2-spec-ko.md`](current-v0.2-spec-ko.md)를 사용한다. 장래 계획은 [`roadmap-ko.md`](roadmap-ko.md), 설계 배경은 [`newborn-health-product-technical-design-ko.md`](newborn-health-product-technical-design-ko.md)를 따른다.
 
 ## 1. 제공 범위
 

@@ -142,6 +142,17 @@ revision history 필수 회귀 테스트:
 - UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
 - 화면 전환 시 새 화면은 맨 위에서 시작하고 iOS·Android 모두 document 너비를 넘지 않아야 한다.
 - 분석과 병원 요약은 local snapshot의 순수 계산이어야 하며 render나 계산 결과가 sync 또는 원격 query를 일으키면 안 된다.
+- native `datetime-local`은 `DateTimeLocalField` 공통 컴포넌트로만 렌더링한다. 새 화면에서 raw input 구조를 복사하지 않는다.
+- 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
+- UI 변경은 [`release-checklist-ko.md`](release-checklist-ko.md)에 따라 전체 앱이 아니라 변경 화면과 영향받는 기기·언어·theme만 실기기 확인한다.
+
+모바일 UI 필수 자동 회귀 테스트:
+
+- iPhone 크기의 WebKit과 Flip 접힘 크기의 Chromium 모두 document 너비를 넘지 않음
+- 수면을 포함한 수정 sheet의 native 날짜·시간 입력이 viewport 안에 있고 최소 높이 44 CSS px 유지
+- 타임라인의 오늘·어제 구분이 현지 calendar date 기준으로 동작
+- 분석 준비 상태에 `n=0`을 노출하지 않고 최근 24시간이 rolling window임을 명시
+- 한국어 밝은 화면과 일본어 어두운 화면 조합을 최소 포함
 
 ## 11. 변경별 필수 검증
 
@@ -154,6 +165,14 @@ npm test
 npm run build
 git diff --check
 ```
+
+UI 또는 사용자 입력에 영향을 주는 변경은 추가로 실행한다.
+
+```bash
+npm run test:e2e
+```
+
+GitHub의 `Code quality`와 `Mobile regressions`를 `main` 병합 필수 검사로 유지한다. production 자동 배포는 검사를 통과한 PR만 `main`에 병합되는 흐름으로 제한한다.
 
 ### Supabase schema/RPC/RLS 변경
 

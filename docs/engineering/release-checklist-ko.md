@@ -1,0 +1,59 @@
+# HARUWA 변경 화면 실기기 확인표
+
+> 목적: 자동 검사가 잡기 어려운 iOS native control, Android PWA, safe area, Flip hinge 문제를 변경 화면 단위로 확인한다.
+
+이 체크리스트는 매번 앱 전체를 다시 시험하라는 뜻이 아니다. `git diff`로 사용자에게 보이는 변경 화면을 먼저 정하고, 영향받는 항목과 기기만 확인한다. 내부 refactor처럼 화면과 입력 동작이 전혀 바뀌지 않은 변경은 자동 검사만으로 충분하다.
+
+## 1. 자동 검사가 먼저 확인하는 범위
+
+- `DateTimeLocalField` 외부에서 `datetime-local`을 직접 만들지 않는지
+- 분석 화면이 raw sample 표현인 `n=0`을 노출하지 않는지
+- 타임라인이 현지 calendar date로 오늘·어제·날짜를 나누는지
+- iPhone 크기의 WebKit과 Flip 접힘 크기의 Chromium에서 가로 overflow가 없는지
+- 수면 수정 화면의 날짜 필드가 viewport 안에 있고 높이 44 CSS px 이상인지
+- 한국어 밝은 화면과 일본어 어두운 화면의 핵심 흐름이 유지되는지
+
+## 2. 변경 화면별 실기기 확인
+
+### 공통
+
+- [ ] 변경 화면이 좌우로 움직이지 않는다.
+- [ ] 버튼과 입력 영역이 한 손으로 누를 수 있고 주요 touch target이 44×44 CSS px 이상이다.
+- [ ] 화면 하단 내용과 메뉴가 safe area에 가려지지 않으며 불필요한 여백도 생기지 않는다.
+- [ ] 키보드·native picker를 열고 닫아도 sheet와 scroll 위치가 깨지지 않는다.
+
+### iPhone 17 — Safari와 홈 화면 PWA
+
+- [ ] 한국어와 일본어에서 변경된 제목·라벨이 잘리지 않는다.
+- [ ] 밝은 화면과 어두운 화면에서 입력값·focus·disabled 상태를 구분할 수 있다.
+- [ ] 날짜·시간 입력의 표시값, tap 영역, picker에서 돌아온 값이 일치한다.
+- [ ] 상단 Dynamic Island와 하단 home indicator safe area가 핵심 동작을 가리지 않는다.
+
+### Galaxy Z Flip7 — Chrome과 홈 화면 PWA
+
+- [ ] 펼친 portrait에서 iPhone과 같은 핵심 기능이 동작한다.
+- [ ] flex mode 또는 약 344×620 CSS px 높이에서 타이머와 주 동작이 hinge 위쪽의 편한 위치에 있다.
+- [ ] Samsung/Chrome native 날짜·시간 입력이 잘리지 않고 값이 왼쪽부터 정상 정렬된다.
+- [ ] 접기·펼치기 뒤에 viewport, scroll, 진행 중 타이머가 올바르게 복원된다.
+
+## 3. 변경 종류별 최소 조합
+
+| 변경 | 최소 실기기 확인 |
+|---|---|
+| 공통 layout, sheet, bottom navigation | iPhone Safari/PWA + Flip Chrome/PWA |
+| 날짜·시간·숫자 native input | iPhone Safari + Flip Chrome, 한국어/일본어 |
+| 색상·theme | 영향 화면의 밝게/어둡게, 두 기기 중 최소 1대. 공통 token 변경은 두 기기 |
+| 문구만 변경 | 영향 언어와 작은 viewport. layout 길이가 달라지면 두 언어 |
+| 타이머·background·화면 켜짐 | 두 실제 기기, 잠금·복귀·상대 기기 종료 포함 |
+| local-only 계산 또는 내부 refactor | 자동 검사. 화면 출력이 바뀐 경우에만 관련 실기기 |
+
+## 4. 배포 승인 기록
+
+PR 설명에는 다음만 짧게 남긴다.
+
+- 확인한 기기·브라우저·PWA 여부
+- 확인한 화면과 언어·theme
+- 확인하지 않은 조합과 그 이유
+- 발견한 차이와 후속 issue
+
+자동 Playwright는 실제 Safari/Chrome UI나 물리적 hinge를 완전히 대체하지 않는다. 반대로 실기기 확인만으로 계산·문구 계약과 지속적인 회귀를 보장할 수도 없으므로 둘을 함께 사용한다.
