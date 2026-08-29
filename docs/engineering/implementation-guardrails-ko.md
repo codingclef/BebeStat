@@ -172,7 +172,7 @@ UI 또는 사용자 입력에 영향을 주는 변경은 추가로 실행한다.
 npm run test:e2e
 ```
 
-GitHub의 `Code quality`와 `Mobile regressions`를 `main` 병합 필수 검사로 유지한다. production 자동 배포는 검사를 통과한 PR만 `main`에 병합되는 흐름으로 제한한다.
+GitHub의 `Code quality`와 `Mobile regressions`를 `main` 병합 승인 기준으로 유지한다. 현재 비공개 GitHub Free 저장소는 server-side required check를 제공하지 않으므로 `npm run hooks:install`로 활성화한 pre-push hook이 `main` 직접 push 전에 같은 검사를 실행해야 한다. PR은 두 GitHub 검사 성공을 확인한 뒤 병합한다. GitHub Pro로 전환하거나 저장소를 공개할 때 두 검사를 branch protection의 required check로 즉시 승격한다.
 
 ### Supabase schema/RPC/RLS 변경
 

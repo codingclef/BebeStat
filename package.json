@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium webkit",
+    "hooks:install": "git config core.hooksPath .githooks",
     "supabase:start": "supabase start",
     "db:reset": "supabase db reset --local",
     "db:test": "supabase test db --local"
