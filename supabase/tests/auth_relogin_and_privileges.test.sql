@@ -1,6 +1,22 @@
 begin;
 set local search_path = extensions, public, auth;
-select plan(14);
+select plan(17);
+
+select ok(
+  has_function_privilege('anon', 'public.haruwa_health()', 'execute'),
+  'anonymous clients can run the side-effect-free health probe'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.haruwa_health()', 'execute'),
+  'authenticated clients can run the side-effect-free health probe'
+);
+set local role anon;
+select results_eq(
+  $$select public.haruwa_health()$$,
+  array[true],
+  'the public health probe returns true without reading application data'
+);
+reset role;
 
 select ok(
   not has_function_privilege('anon', 'public.haruwa_member_for_email(text)', 'execute'),
