@@ -5,6 +5,7 @@ import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics, type DataQua
 import { createAnalysisViewModel } from "@/lib/analysis-view-model";
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "@/lib/domain";
+import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
@@ -54,7 +55,7 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
         await onObservation({ babyId: baby.id, occurredAt: occurredAtIso, code: observation, note: note || null });
       } else {
         const numeric = Number(value);
-        if (!Number.isFinite(numeric) || numeric <= 0) throw new Error(locale === "ko" ? "측정값을 입력해주세요" : "測定値を入力してください");
+        if (!isMeasurementValueValid(kind, numeric)) throw new Error(measurementValueError(kind, locale));
         await onMeasurement({ babyId: baby.id, occurredAt: occurredAtIso, kind, value: kind === "WEIGHT" ? numeric : Math.round(numeric * 10) / 10, measuredAtFacility: facility, note: note || null });
       }
       onClose();
@@ -74,7 +75,7 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
     <div className="sheet-form">
       <DateTimeLocalField label={locale === "ko" ? "발생 시각" : "発生時刻"} value={occurredAt} onChange={setOccurredAt} />
       {kind !== "OBSERVATION" ? <>
-        <label><span>{kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min="0" step={kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(event) => setValue(event.target.value)} /><b>{kind === "WEIGHT" ? "g" : "°C"}</b></span></label>
+        <label><span>{kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min={kind === "WEIGHT" ? MIN_WEIGHT_G : MIN_TEMPERATURE_C} max={kind === "WEIGHT" ? MAX_WEIGHT_G : MAX_TEMPERATURE_C} step={kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(event) => setValue(event.target.value)} /><b>{kind === "WEIGHT" ? "g" : "°C"}</b></span></label>
         <button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button>
       </> : <label><span>{locale === "ko" ? "관찰한 내용" : "観察した内容"}</span><select value={observation} onChange={(event) => setObservation(event.target.value as ObservationCode)}>{Object.entries(observationLabels).filter(([code]) => code !== "RECORDING_INCOMPLETE").map(([code, labels]) => <option key={code} value={code}>{labels[locale]}</option>)}</select></label>}
       <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
@@ -118,7 +119,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       if (new Date(startIso).getTime() > Date.now() + 300_000 || (endIso && new Date(endIso).getTime() > Date.now() + 300_000)) throw new Error(locale === "ko" ? "현재보다 5분 넘게 미래인 시각은 저장할 수 없어요." : "現在より5分以上先の時刻は保存できません。");
       if (intervalEvent && (!endIso || new Date(endIso).getTime() <= new Date(startIso).getTime())) throw new Error(locale === "ko" ? "종료 시각은 시작 시각보다 늦어야 해요." : "終了時刻は開始時刻より後にしてください。");
       const numeric = Number(value);
-      if (event.eventType === "MEASUREMENT" && (!Number.isFinite(numeric) || numeric <= 0)) throw new Error(locale === "ko" ? "측정값을 확인해주세요." : "測定値を確認してください。");
+      if (measurement && !isMeasurementValueValid(measurement.kind, numeric)) throw new Error(measurementValueError(measurement.kind, locale));
       await onSave({
         eventId: event.id,
         babyId,
@@ -143,7 +144,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
       <DateTimeLocalField label={event.eventType === "SLEEP" || incompleteObservation ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />
       {(event.eventType === "SLEEP" || incompleteObservation) && <DateTimeLocalField label={locale === "ko" ? "종료 시각" : "終了時刻"} value={endedAt} onChange={setEndedAt} />}
-      {measurement && <><label><span>{measurement.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min="0" step={measurement.kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(change) => setValue(change.target.value)} /><b>{measurement.unit === "G" ? "g" : "°C"}</b></span></label><button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button></>}
+      {measurement && <><label><span>{measurement.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min={measurement.kind === "WEIGHT" ? MIN_WEIGHT_G : MIN_TEMPERATURE_C} max={measurement.kind === "WEIGHT" ? MAX_WEIGHT_G : MAX_TEMPERATURE_C} step={measurement.kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(change) => setValue(change.target.value)} /><b>{measurement.unit === "G" ? "g" : "°C"}</b></span></label><button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button></>}
       {observationItem && !incompleteObservation && <label><span>{locale === "ko" ? "관찰한 내용" : "観察した内容"}</span><select value={observation} onChange={(change) => setObservation(change.target.value as ObservationCode)}>{Object.entries(observationLabels).filter(([code]) => code !== "RECORDING_INCOMPLETE").map(([code, labels]) => <option key={code} value={code}>{labels[locale]}</option>)}</select></label>}
       <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(change) => setNote(change.target.value)} /></label>
     </div>

@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail } from "./domain";
 import { createUuidV7, nowIso } from "./domain";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
+import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
 
 type RemoteRow = Record<string, unknown>;
@@ -170,6 +171,23 @@ async function markMutationFailure(db: HaruwaDatabase, group: LocalMutation[], m
   });
 }
 
+async function markMutationBlocked(db: HaruwaDatabase, group: LocalMutation[], message: string) {
+  await db.transaction("rw", db.localMutations, async () => {
+    const current = (await db.localMutations.bulkGet(group.map((item) => item.id)))
+      .filter((item): item is LocalMutation => Boolean(item));
+    const lastError = `${LOCAL_VALIDATION_ERROR_PREFIX}${message}`;
+    const changed = current.filter((item) => item.lastError !== lastError);
+    if (changed.length > 0) await db.localMutations.bulkPut(changed.map((item) => ({ ...item, lastError })));
+  });
+}
+
+function localPayloadValidationError(payload: Awaited<ReturnType<typeof currentCarePayload>>) {
+  if (payload.event.deletedAt || payload.event.eventType !== "MEASUREMENT") return null;
+  const measurement = payload.measurement;
+  if (!measurement) return "MEASUREMENT_DETAIL_REQUIRED";
+  return isMeasurementValueValid(measurement.kind, measurement.value) ? null : "MEASUREMENT_VALUE_OUT_OF_RANGE";
+}
+
 function isVersionConflict(error: { code?: string; message?: string }) {
   return error.code === "40001" || error.code === "55000"
     || error.message?.includes("VERSION_CONFLICT") || error.message?.includes("SYNC_CONFLICT");
@@ -198,6 +216,11 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
         if (error) throw error;
       } else {
         const payload = localPayload as Awaited<ReturnType<typeof currentCarePayload>>;
+        const validationError = localPayloadValidationError(payload);
+        if (validationError) {
+          await markMutationBlocked(db, group, validationError);
+          continue;
+        }
         if (!payload.deviceId) throw new Error("동기화할 기기 ID가 없어요");
         const { error } = await client.rpc("sync_care_event_v2", { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
         if (error) throw error;

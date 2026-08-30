@@ -3,7 +3,7 @@ import type { Baby, CareSnapshot } from "./domain";
 import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics } from "./analytics";
 
 const baby: Baby = { id: "baby", scopeId: "scope", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
-const empty: CareSnapshot = { babies: [baby], activeBabyId: baby.id, activeTimers: [], events: [], feedingDetails: [], feedingSegments: [], diaperDetails: [], measurementDetails: [], healthObservationItems: [], syncState: null, pendingCount: 0, conflictCount: 0 };
+const empty: CareSnapshot = { babies: [baby], activeBabyId: baby.id, activeTimers: [], events: [], feedingDetails: [], feedingSegments: [], diaperDetails: [], measurementDetails: [], healthObservationItems: [], syncState: null, pendingCount: 0, blockedCount: 0, conflictCount: 0 };
 
 describe("v0.2 analytics", () => {
   it("clips sleep intervals to the requested window and keeps raw measurements", () => {

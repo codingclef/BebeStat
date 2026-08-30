@@ -28,6 +28,7 @@ declare
   v_baby_id uuid := gen_random_uuid();
   v_event_id uuid := gen_random_uuid();
   v_observation_event_id uuid := gen_random_uuid();
+  v_deleted_measurement_event_id uuid := gen_random_uuid();
   v_device_id uuid := gen_random_uuid();
   v_created_at timestamptz := now() - interval '3 minutes';
   v_result jsonb;
@@ -55,6 +56,20 @@ begin
     'observations', jsonb_build_array(), 'deviceId', v_device_id, 'editId', gen_random_uuid()
   ), null);
   if v_result ->> '_syncOutcome' <> 'APPLIED' then raise exception 'V02_MEASUREMENT_CREATE_FAILED: %', v_result; end if;
+
+  v_result := public.sync_care_event_v2(jsonb_build_object(
+    'event', jsonb_build_object(
+      'id', v_deleted_measurement_event_id, 'babyId', v_baby_id, 'eventType', 'MEASUREMENT',
+      'occurredAt', v_created_at, 'endedAt', null, 'note', null,
+      'version', 1, 'createdAt', v_created_at, 'updatedAt', v_created_at, 'deletedAt', v_created_at
+    ),
+    'measurement', jsonb_build_object('kind', 'WEIGHT', 'value', 30230000, 'unit', 'G', 'measuredAtFacility', false),
+    'observations', jsonb_build_array(), 'deviceId', v_device_id, 'editId', gen_random_uuid()
+  ), null);
+  if v_result ->> '_syncOutcome' <> 'APPLIED' then raise exception 'V02_INVALID_MEASUREMENT_DELETE_FAILED: %', v_result; end if;
+  if exists (select 1 from public.measurement_details where event_id = v_deleted_measurement_event_id) then
+    raise exception 'V02_INVALID_MEASUREMENT_DETAIL_REINSERTED';
+  end if;
 
   v_result := public.sync_care_event_v2(jsonb_build_object(
     'event', jsonb_build_object(

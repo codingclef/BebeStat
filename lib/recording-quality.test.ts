@@ -5,7 +5,7 @@ import { findRecordingIncompleteRange, recordingIncompleteRanges } from "./recor
 const baby: Baby = { id: "baby", scopeId: "scope", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
 
 function snapshot(event: CareEvent, detail: HealthObservationItem): CareSnapshot {
-  return { babies: [baby], activeBabyId: baby.id, activeTimers: [], events: [event], feedingDetails: [], feedingSegments: [], diaperDetails: [], measurementDetails: [], healthObservationItems: [detail], syncState: null, pendingCount: 0, conflictCount: 0 };
+  return { babies: [baby], activeBabyId: baby.id, activeTimers: [], events: [event], feedingDetails: [], feedingSegments: [], diaperDetails: [], measurementDetails: [], healthObservationItems: [detail], syncState: null, pendingCount: 0, blockedCount: 0, conflictCount: 0 };
 }
 
 function event(occurredAt: string, endedAt: string | null): CareEvent {

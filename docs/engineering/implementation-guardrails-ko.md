@@ -30,6 +30,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 7. IndexedDB schema migration은 forward-only transaction으로 작성한다. 실패했다고 DB를 초기화하거나 기존 table을 통째로 지우지 않는다.
 8. 기본 화면 snapshot은 기간 상한을 둔다. 오래된 원자료는 삭제하지 않고 compound index를 사용한 명시적 구간 조회로만 추가한다.
 9. 지원하는 browser에서는 `navigator.storage.persist()`를 한 번 요청하되 거절·미지원이 기록 실패가 되어서는 안 된다.
+10. 측정값 range validation은 UI, repository, 백업 복원, sync 전송, DB constraint에 같은 기준으로 적용한다. 어느 한 경로도 IndexedDB 직접 입력을 신뢰하지 않는다.
 
 필수 회귀 테스트:
 
@@ -66,6 +67,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - legacy `VERSION_CONFLICT`/`SYNC_CONFLICT`: mutation을 한 번 conflict로 격리하고 자동 재전송하지 않음.
 - 503, timeout, offline 같은 일시적 오류: mutation을 보존하고 attempts/error를 기록한 뒤 bounded backoff로 다음 자동 기회를 기다림.
 - 인증·권한·validation 오류: 자동 반복으로 해결되지 않으므로 사용자 또는 운영 확인 상태로 종료해야 함.
+- 영구 validation 오류가 있는 entity는 RPC 호출 없이 `확인 필요`로 표시하고 같은 sync pass의 다른 entity 처리를 계속한다. 한 불량 mutation 때문에 전체 queue를 throw로 중단하지 않는다.
 
 격리된 legacy conflict의 migration mutation에는 원본 conflict ID를 남긴다. 그 migration mutation만 있는 group이 다시 conflict를 받으면 mutation을 제거하고 새 conflict를 만들지 않는다. 사용자의 새 수정 mutation이 같은 group에 있으면 별개의 edit이므로 이 terminal 처리에 포함하지 않는다.
 
@@ -159,6 +161,7 @@ revision history 필수 회귀 테스트:
 - 오늘·7일 경계는 공통 `Asia/Tokyo` calendar helper를 사용하고 component 안에서 `Date` 문자열 비교나 임의 자정 계산을 복제하지 않는다.
 - 7일 차트는 최대 7개 달력 bucket만 만들며 체중 `전체`가 커질 때는 표시용 downsampling만 적용한다. 원자료를 삭제·합치거나 동기화 batch 상한을 변경하지 않는다.
 - 체중 Y축은 최소 500g 표시 폭과 100g 눈금을 기본으로 하며 작은 차이를 성장 판정처럼 과장하지 않는다.
+- 체중 Y축은 데이터 span과 무관하게 최대 8개 이하 눈금만 만든다. 범위 밖의 로컬 legacy 값은 차트에서 제외하되 사용자가 수정·삭제할 수 있는 경로를 유지한다.
 - 기록 누락 표시는 토글 당시의 직전 24시간을 `care_events.occurredAt`과 `endedAt`에 고정해 저장한다. 활성 상태를 현재 시각까지 계속 늘리거나 render·timer로 갱신하지 않는다.
 - 기록 누락 표시는 기존 observation event 한 건과 mutation 한 건을 사용한다. 이를 위해 별도 remote query, sync trigger, 반복 mutation 또는 새 RPC를 추가하지 않는다.
 - 종료 시각이 없는 기존 기록 누락 event는 저장 시점 직전 24시간으로 읽되, 새 기록은 반드시 명시적 시작·종료 시각을 저장한다.

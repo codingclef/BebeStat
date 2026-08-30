@@ -19,6 +19,7 @@ import type {
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
 import { HaruwaDatabase } from "./local-db";
+import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
 
@@ -167,12 +168,12 @@ export class CareRepository {
 
   async snapshot(historyDays = DEFAULT_SNAPSHOT_HISTORY_DAYS): Promise<CareSnapshot> {
     const cutoffIso = new Date(Date.now() - historyDays * 86_400_000).toISOString();
-    const [babies, storedState, events, syncState, pendingCount, conflictCount] = await Promise.all([
+    const [babies, storedState, events, syncState, pendingMutations, conflictCount] = await Promise.all([
       this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
       this.db.appState.get(this.scopeId),
       this.db.careEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
       this.db.syncStates.get(this.scopeId),
-      this.db.localMutations.where("scopeId").equals(this.scopeId).count(),
+      this.db.localMutations.where("scopeId").equals(this.scopeId).toArray(),
       this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
     ]);
     if (!storedState) throw new Error("Local app state is not initialized");
@@ -205,7 +206,8 @@ export class CareRepository {
       measurementDetails,
       healthObservationItems,
       syncState: syncState ?? null,
-      pendingCount,
+      pendingCount: pendingMutations.length,
+      blockedCount: new Set(pendingMutations.filter((item) => item.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX)).map((item) => item.entityId)).size,
       conflictCount,
     };
   }
@@ -382,8 +384,7 @@ export class CareRepository {
   }
 
   async recordMeasurement(input: RecordMeasurementInput) {
-    if (!Number.isFinite(input.value) || input.value <= 0) throw new Error("측정값을 확인해주세요");
-    if (input.kind === "TEMPERATURE" && (input.value < 30 || input.value > 45)) throw new Error("체온 입력값을 확인해주세요");
+    if (!isMeasurementValueValid(input.kind, input.value)) throw new Error(measurementValueError(input.kind));
     const timestamp = await this.editTimestamp();
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId: input.babyId, eventType: "MEASUREMENT",
@@ -517,6 +518,9 @@ export class CareRepository {
   }
 
   async updateEvent(input: UpdateEventInput) {
+    if (input.measurement && !isMeasurementValueValid(input.measurement.kind, input.measurement.value)) {
+      throw new Error(measurementValueError(input.measurement.kind));
+    }
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", [this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.diaperDetails, this.db.measurementDetails, this.db.healthObservationItems, this.db.appState, this.db.localMutations], async () => {
       const event = await this.db.careEvents.get(input.eventId);

@@ -192,6 +192,16 @@ describe("CareRepository", () => {
     expect(await db.localMutations.where("entityId").equals(observationId).count()).toBe(1);
   });
 
+  it("rejects out-of-range measurements before writing local data or mutations", async () => {
+    const baby = await createBaby();
+    await db.localMutations.clear();
+
+    await expect(repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-25T02:00:00.000Z", kind: "WEIGHT", value: 30_230_000, measuredAtFacility: false })).rejects.toThrow("99,999g");
+    await expect(repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-25T02:00:00.000Z", kind: "TEMPERATURE", value: 450, measuredAtFacility: false })).rejects.toThrow("45.0°C");
+    expect(await db.measurementDetails.count()).toBe(0);
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
   it("stores a recording-incomplete period as one observation mutation", async () => {
     const baby = await createBaby();
     await db.localMutations.clear();

@@ -11,6 +11,7 @@ import type {
   LocalSyncState,
   MeasurementDetail,
 } from "./domain";
+import { isMeasurementValueValid } from "./measurement-validation";
 import { createUuidV7 } from "./domain";
 import type { HaruwaDatabase } from "./local-db";
 
@@ -555,6 +556,10 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
   if (new Set(diaperEventIds).size !== diaperEventIds.length) throw new Error("BACKUP_DATA_INVALID");
   const measurementEventIds = (backup.tables.measurementDetails ?? []).map((detail) => detail.eventId);
   if (new Set(measurementEventIds).size !== measurementEventIds.length) throw new Error("BACKUP_DATA_INVALID");
+  if ((backup.tables.measurementDetails ?? []).some((detail) =>
+    !isMeasurementValueValid(detail.kind, detail.value)
+    || (detail.kind === "WEIGHT" ? detail.unit !== "G" : detail.unit !== "CELSIUS")
+  )) throw new Error("BACKUP_DATA_INVALID");
   const segmentIds = backup.tables.feedingSegments.map((segment) => segment.id);
   if (new Set(segmentIds).size !== segmentIds.length) throw new Error("BACKUP_DATA_INVALID");
 }

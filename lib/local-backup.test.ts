@@ -212,4 +212,14 @@ describe("local rescue backup", () => {
 
     expect(() => analyzeLocalBackupMerge([{ id: "invalid", label: "invalid.backup", backup: invalid }])).toThrow("BACKUP_DATA_INVALID");
   });
+
+  it("rejects an out-of-range measurement before it can poison a restored sync queue", () => {
+    const baby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
+    const event = { id: "weight-event", scopeId: "old-family", babyId: baby.id, eventType: "MEASUREMENT" as const, occurredAt: "2026-08-30T00:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-30T00:00:00.000Z", updatedAt: "2026-08-30T00:00:00.000Z", deletedAt: null };
+    const invalid = backupFixture("invalid-weight", [baby], [event], {
+      measurementDetails: [{ eventId: event.id, kind: "WEIGHT", value: 30_230_000, unit: "G", measuredAtFacility: false }],
+    });
+
+    expect(() => analyzeLocalBackupMerge([{ id: "invalid", label: "invalid.backup", backup: invalid }])).toThrow("BACKUP_DATA_INVALID");
+  });
 });

@@ -20,6 +20,7 @@ const emptySnapshot: CareSnapshot = {
   healthObservationItems: [],
   syncState: null,
   pendingCount: 0,
+  blockedCount: 0,
   conflictCount: 0,
 };
 

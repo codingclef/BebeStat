@@ -43,6 +43,23 @@ describe("pushMutations conflict safety", () => {
     ]);
   });
 
+  it("isolates an invalid local measurement and still pushes later valid records", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.where("entityType").equals("BABY").delete();
+    const invalidId = await repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-26T00:00:00.000Z", kind: "WEIGHT", value: 3_300, measuredAtFacility: false });
+    await db.measurementDetails.update(invalidId, { value: 30_230_000 });
+    const validId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-26T01:00:00.000Z", consumedMl: 60, amountKnown: true });
+    const rpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "APPLIED" }, error: null });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(await db.localMutations.where("entityId").equals(validId).count()).toBe(0);
+    const blocked = await db.localMutations.where("entityId").equals(invalidId).toArray();
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0]).toMatchObject({ attempts: 0, lastError: "LOCAL_VALIDATION:MEASUREMENT_VALUE_OUT_OF_RANGE" });
+  });
+
   it("quarantines a version conflict and never sends it again", async () => {
     const { eventId } = await pendingBottle();
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });

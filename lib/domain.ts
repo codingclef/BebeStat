@@ -151,6 +151,7 @@ export type CareSnapshot = {
   healthObservationItems: HealthObservationItem[];
   syncState: LocalSyncState | null;
   pendingCount: number;
+  blockedCount: number;
   conflictCount: number;
 };
 

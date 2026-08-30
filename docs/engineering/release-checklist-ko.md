@@ -18,6 +18,7 @@
 - 한국어 밝은 화면과 일본어 어두운 화면의 핵심 흐름이 유지되는지
 - 현재 월령의 성장·놀이 홈 카드, 상세 안전 문구, 출처 link가 iPhone WebKit과 Flip Chromium에서 가로 overflow 없이 보이는지
 - `오늘 / 최근 24시간 / 7일` 분석 범위, 흐름·추세 그래프와 체중 0개·1개 진입이 두 모바일 엔진에서 가로 overflow 없이 동작하는지
+- 범위 밖 체중이 차트를 늘리지 않고 `기록 확인하기`로 격리되며, 같은 queue의 정상 기록은 동기화되는지
 - 한국어·일본어 선택에 따라 document 언어가 바뀌고 pinch zoom을 막는 viewport 설정이 없는지
 - sheet가 열리면 뒤 화면이 접근성 tree와 Tab 순서에서 빠지고 닫을 때 이전 button으로 focus가 돌아가는지
 - production 응답에 CSP, frame/MIME/referrer/device API 제한 header가 있는지

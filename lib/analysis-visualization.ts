@@ -1,5 +1,6 @@
 import type { Baby, CareSnapshot, FeedingMethod } from "./domain";
 import { calculateMetrics, type RecordedMetrics } from "./analytics";
+import { isMeasurementValueValid } from "./measurement-validation";
 import { findRecordingIncompleteRange } from "./recording-quality";
 import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
 
@@ -155,7 +156,7 @@ export function createAnalysisVisualization(
   };
 }
 
-export function getWeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): WeightRecord[] {
+function collectWeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): WeightRecord[] {
   const measurements = new Map(snapshot.measurementDetails.map((detail) => [detail.eventId, detail]));
   return snapshot.events.flatMap((event): WeightRecord[] => {
     if (event.babyId !== babyId || event.deletedAt || event.eventType !== "MEASUREMENT") return [];
@@ -176,14 +177,24 @@ export function getWeightRecords(snapshot: CareSnapshot, babyId: string, now = D
   }).sort((left, right) => left.timestamp - right.timestamp || left.eventId.localeCompare(right.eventId));
 }
 
+export function getWeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): WeightRecord[] {
+  return collectWeightRecords(snapshot, babyId, now).filter((record) => isMeasurementValueValid("WEIGHT", record.valueG));
+}
+
+export function getInvalidWeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): WeightRecord[] {
+  return collectWeightRecords(snapshot, babyId, now).filter((record) => !isMeasurementValueValid("WEIGHT", record.valueG));
+}
+
 export function createWeightScale(records: WeightRecord[]): WeightScale | null {
   if (records.length === 0) return null;
   const values = records.map((record) => record.valueG);
   const valueMin = Math.min(...values);
   const valueMax = Math.max(...values);
   const paddedSpan = Math.max(500, valueMax - valueMin + 200);
-  const preferredSteps = [100, 200, 500, 1_000, 2_000];
-  const step = preferredSteps.find((candidate) => paddedSpan / candidate <= 5) ?? 5_000;
+  const roughStep = paddedSpan / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalizedStep = roughStep / magnitude;
+  const step = (normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 5 ? 5 : 10) * magnitude;
   const center = (valueMin + valueMax) / 2;
   let min = Math.floor((center - paddedSpan / 2) / step) * step;
   let max = Math.ceil((center + paddedSpan / 2) / step) * step;

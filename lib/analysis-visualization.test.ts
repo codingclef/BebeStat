@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Baby, CareEvent, CareSnapshot } from "./domain";
-import { createAnalysisVisualization, createWeightScale, getWeightRecords } from "./analysis-visualization";
+import { createAnalysisVisualization, createWeightScale, getInvalidWeightRecords, getWeightRecords } from "./analysis-visualization";
 
 const baby: Baby = {
   id: "baby",
@@ -27,6 +27,7 @@ const empty: CareSnapshot = {
   healthObservationItems: [],
   syncState: null,
   pendingCount: 0,
+  blockedCount: 0,
   conflictCount: 0,
 };
 
@@ -107,5 +108,28 @@ describe("weight visualization", () => {
     expect(scale).not.toBeNull();
     expect(scale!.max - scale!.min).toBeGreaterThanOrEqual(500);
     expect(scale!.ticks).toContain(3_300);
+  });
+
+  it("keeps an out-of-range local weight out of the chart and exposes it for repair", () => {
+    const now = Date.parse("2026-08-29T03:00:00.000Z");
+    const snapshot: CareSnapshot = {
+      ...empty,
+      events: [event("valid", "MEASUREMENT", "2026-08-28T01:00:00.000Z"), event("invalid", "MEASUREMENT", "2026-08-28T02:00:00.000Z")],
+      measurementDetails: [
+        { eventId: "valid", kind: "WEIGHT", value: 3_300, unit: "G", measuredAtFacility: false },
+        { eventId: "invalid", kind: "WEIGHT", value: 30_230_000, unit: "G", measuredAtFacility: true },
+      ],
+    };
+    expect(getWeightRecords(snapshot, baby.id, now).map((record) => record.eventId)).toEqual(["valid"]);
+    expect(getInvalidWeightRecords(snapshot, baby.id, now).map((record) => record.eventId)).toEqual(["invalid"]);
+  });
+
+  it("always bounds the number of vertical ticks even for a corrupt span", () => {
+    const scale = createWeightScale([
+      { eventId: "a", occurredAt: "2026-08-20T00:00:00.000Z", timestamp: 1, valueG: 3_300, measuredAtFacility: false, note: null },
+      { eventId: "b", occurredAt: "2026-08-21T00:00:00.000Z", timestamp: 2, valueG: 30_230_000, measuredAtFacility: false, note: null },
+    ]);
+    expect(scale).not.toBeNull();
+    expect(scale!.ticks.length).toBeLessThanOrEqual(8);
   });
 });

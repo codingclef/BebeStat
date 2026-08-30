@@ -5,6 +5,7 @@ import type { Baby, CareSnapshot, Locale } from "@/lib/domain";
 import {
   createAnalysisVisualization,
   createWeightScale,
+  getInvalidWeightRecords,
   getWeightRecords,
   type AnalysisDay,
   type AnalysisRange,
@@ -26,6 +27,7 @@ const copy = {
     tapPoint: "점을 누르면 상세보기", recordWeight: "체중 기록하기", noWeight: "아직 체중 기록이 없어요",
     noWeightHelp: "측정한 값을 남기면 두 번째 기록부터 변화를 선으로 확인할 수 있어요.", oneWeight: "기록이 하나라 아직 변화선을 그리지 않아요.",
     noRangeWeight: "최근 30일에 기록된 체중이 없어요. 전체 범위에서 이전 기록을 볼 수 있어요.",
+    invalidWeight: "입력 범위를 벗어난 체중 기록은 차트에서 제외했어요.", invalidWeightAction: "기록 확인하기",
     disclaimer: "측정 기기, 옷, 수유 전후에 따라 값이 달라질 수 있어요. HARUWA는 입력한 체중의 변화만 보여주며 성장 상태를 판정하지 않아요.",
   },
   ja: {
@@ -40,6 +42,7 @@ const copy = {
     tapPoint: "点を押すと詳細を表示", recordWeight: "体重を記録", noWeight: "体重の記録はまだありません",
     noWeightHelp: "測定値を記録すると、2件目から変化を線で確認できます。", oneWeight: "記録が1件のため、変化の線はまだ表示しません。",
     noRangeWeight: "直近30日に体重の記録はありません。すべての期間で以前の記録を確認できます。",
+    invalidWeight: "入力範囲外の体重記録はグラフから除外しました。", invalidWeightAction: "記録を確認",
     disclaimer: "測定機器、衣服、授乳の前後で値が変わることがあります。HARUWAは入力した体重の変化だけを表示し、成長状態を判定しません。",
   },
 } as const;
@@ -236,6 +239,7 @@ export function WeightChangeView({ locale, baby, snapshot, now, onBack, onRecord
   const t = copy[locale];
   const [range, setRange] = useState<"30" | "ALL">("30");
   const allRecords = useMemo(() => getWeightRecords(snapshot, baby.id, now), [baby.id, now, snapshot]);
+  const invalidRecords = useMemo(() => getInvalidWeightRecords(snapshot, baby.id, now), [baby.id, now, snapshot]);
   const records = useMemo(() => range === "ALL" ? allRecords : allRecords.filter((record) => record.timestamp >= now - 30 * 86_400_000), [allRecords, now, range]);
   const scale = useMemo(() => createWeightScale(records), [records]);
   const latest = allRecords.at(-1) ?? null;
@@ -252,6 +256,7 @@ export function WeightChangeView({ locale, baby, snapshot, now, onBack, onRecord
   return <div className="screen weight-change-screen">
     <header className="weight-change-header"><button className="icon-button" type="button" aria-label={t.back} onClick={onBack}><ArrowLeftIcon /></button><div><p>{baby.displayName}</p><h1>{t.weightChange}</h1></div></header>
     <div className="weight-range-tabs" role="group" aria-label={locale === "ko" ? "체중 기간" : "体重の期間"}><button aria-pressed={range === "30"} onClick={() => setRange("30")}>{t.recent30}</button><button aria-pressed={range === "ALL"} onClick={() => setRange("ALL")}>{t.all}</button></div>
+    {invalidRecords.length > 0 && <button className="weight-invalid-alert" type="button" onClick={() => onEditEvent(invalidRecords[0].eventId)}><span><strong>{t.invalidWeight}</strong><small>{locale === "ko" ? `${invalidRecords.length}건 · 수정하거나 삭제해주세요.` : `${invalidRecords.length}件・修正または削除してください。`}</small></span><b>{t.invalidWeightAction} ›</b></button>}
     {!latest ? <section className="weight-empty"><strong>{t.noWeight}</strong><span>{t.noWeightHelp}</span><button type="button" onClick={onRecord}>{t.recordWeight}</button></section> : <>
       <section className="weight-latest"><div><span>{t.latestWeight}</span><strong>{formatWeight(latest.valueG)}</strong><small>{formatDate(latest.timestamp, locale, true)} · {latest.measuredAtFacility ? t.facilityMeasure : t.homeMeasure}</small></div><button type="button" onClick={onRecord}>＋ {t.recordWeight}</button></section>
       {records.length === 0 ? <p className="weight-one-record">{t.noRangeWeight}</p> : records.length < 2 ? <p className="weight-one-record">{t.oneWeight}</p> : scale && <section className="weight-chart-section" aria-labelledby="weight-chart-title">
