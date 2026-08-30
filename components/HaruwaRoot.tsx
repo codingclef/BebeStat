@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
+import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
 import type { Locale } from "@/lib/domain";
 import { getHaruwaDatabase } from "@/lib/local-db";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
@@ -119,6 +120,17 @@ export function HaruwaRoot() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = documentLanguage(locale);
+  }, [locale]);
+
+  useEffect(() => {
     if (!client) return;
     let cancelled = false;
     void client.auth.getSession().then(({ data }) => { if (!cancelled) { setSession(data.session); if (!data.session) setReady(true); } });
@@ -163,6 +175,12 @@ export function HaruwaRoot() {
     if (!client) return;
     if (family) await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
     await client.auth.signOut();
+    setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
+  }
+
+  function changeLocale(nextLocale: Locale) {
+    setLocale(nextLocale);
+    saveLocale(window.localStorage, nextLocale);
   }
 
   async function acceptInvite(code: string) {
@@ -217,7 +235,7 @@ export function HaruwaRoot() {
 
   if (!configured) return <HaruwaApp />;
   if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
-  if (!session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={setLocale} /></div></div>;
+  if (!session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
   if (needsInvite) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   return <HaruwaApp scopeId={family.familyId} authEmail={session.user.email ?? ""} role={family.role} onCreateInvite={createInvite} onSignOut={signOut} />;

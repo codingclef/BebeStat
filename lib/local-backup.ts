@@ -19,6 +19,8 @@ const ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
 const BACKUP_VERSION = 1;
 const PBKDF2_ITERATIONS = 250_000;
 
+export const LAST_BACKUP_AT_STORAGE_KEY = "haruwa-last-backup-at";
+
 export type LocalBackupPayload = {
   format: typeof BACKUP_FORMAT;
   version: typeof BACKUP_VERSION;

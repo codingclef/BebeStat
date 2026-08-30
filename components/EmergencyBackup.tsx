@@ -6,6 +6,7 @@ import {
   backupFileName,
   collectLocalBackup,
   encryptLocalBackup,
+  LAST_BACKUP_AT_STORAGE_KEY,
   summarizeLocalBackup,
   type LocalBackupPayload,
 } from "@/lib/local-backup";
@@ -91,10 +92,12 @@ export function EmergencyBackup() {
       } else {
         savePreparedFile(prepared);
       }
+      window.localStorage.setItem(LAST_BACKUP_AT_STORAGE_KEY, new Date().toISOString());
       setMessage("백업 파일 저장을 요청했어요. 파일 앱이나 다운로드 목록에서 파일을 확인해주세요.");
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
       savePreparedFile(prepared);
+      window.localStorage.setItem(LAST_BACKUP_AT_STORAGE_KEY, new Date().toISOString());
       setMessage("다운로드를 시작했어요. 다운로드 목록에서 파일을 확인해주세요.");
     }
   }

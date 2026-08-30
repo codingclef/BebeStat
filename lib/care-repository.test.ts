@@ -82,6 +82,19 @@ describe("CareRepository", () => {
     expect(details.some((detail) => !detail.amountKnown && detail.consumedMl === null)).toBe(true);
   });
 
+  it("keeps the live app snapshot bounded while loading older timeline details on demand", async () => {
+    const baby = await createBaby();
+    const oldEventId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-01-10T00:00:00.000Z", consumedMl: 50, amountKnown: true });
+    await repository.recordDiaper({ babyId: baby.id, occurredAt: new Date().toISOString(), hasUrine: true, hasStool: false });
+
+    const liveSnapshot = await repository.snapshot(30);
+    expect(liveSnapshot.events.some((event) => event.id === oldEventId)).toBe(false);
+
+    const timeline = await repository.timelineSnapshot(baby.id, Date.parse("2026-01-01T00:00:00.000Z"), "FEEDING");
+    expect(timeline.events.map((event) => event.id)).toContain(oldEventId);
+    expect(timeline.feedingDetails).toEqual([expect.objectContaining({ eventId: oldEventId, consumedMl: 50 })]);
+  });
+
   it("updates one diaper event when urine and stool occur together", async () => {
     const baby = await createBaby();
     const eventId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: true, hasStool: false });

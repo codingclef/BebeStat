@@ -5,6 +5,7 @@ import {
   parseLocale,
   parseThemePreference,
   readDevicePreferences,
+  resolveInitialLocale,
   resolveTheme,
   saveLocale,
   saveThemePreference,
@@ -38,5 +39,11 @@ describe("device preferences", () => {
     expect(resolveTheme("system", false)).toBe("light");
     expect(resolveTheme("light", true)).toBe("light");
     expect(resolveTheme("dark", false)).toBe("dark");
+  });
+
+  it("uses a saved locale first and otherwise follows a Japanese device", () => {
+    expect(resolveInitialLocale("ko", ["ja-JP"])).toBe("ko");
+    expect(resolveInitialLocale(null, ["ja-JP", "en-US"])).toBe("ja");
+    expect(resolveInitialLocale(null, ["en-US"])).toBe("ko");
   });
 });

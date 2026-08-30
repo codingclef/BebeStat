@@ -63,9 +63,9 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
     }
   }
 
-  return <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet other-record-sheet" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
+  return <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet other-record-sheet" role="dialog" aria-modal="true" aria-labelledby="other-record-title" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
     <span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{locale === "ko" ? "닫기" : "閉じる"}</button>
-    <div className="entry-heading"><span className="entry-icon"><CheckIcon /></span><div><h2>{locale === "ko" ? "다른 기록" : "その他の記録"}</h2><p>{locale === "ko" ? `${baby.displayName}의 측정값이나 눈으로 본 사실만 기록해요.` : `${baby.displayName}の測定値や観察した事実だけを記録します。`}</p></div></div>
+    <div className="entry-heading"><span className="entry-icon"><CheckIcon /></span><div><h2 id="other-record-title">{locale === "ko" ? "다른 기록" : "その他の記録"}</h2><p>{locale === "ko" ? `${baby.displayName}의 측정값이나 눈으로 본 사실만 기록해요.` : `${baby.displayName}の測定値や観察した事実だけを記録します。`}</p></div></div>
     <div className="record-kind-tabs" role="group">
       <button className={kind === "WEIGHT" ? "active" : ""} onClick={() => setKind("WEIGHT")}>{locale === "ko" ? "체중" : "体重"}</button>
       <button className={kind === "TEMPERATURE" ? "active" : ""} onClick={() => setKind("TEMPERATURE")}>{locale === "ko" ? "체온" : "体温"}</button>
@@ -136,9 +136,9 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
   const title = incompleteObservation
     ? locale === "ko" ? "기록 누락 기간 수정" : "記録漏れの期間を編集"
     : event.eventType === "SLEEP" ? (locale === "ko" ? "수면 기록 수정" : "睡眠記録を編集") : event.eventType === "MEASUREMENT" ? (locale === "ko" ? "측정 기록 수정" : "測定記録を編集") : (locale === "ko" ? "특이사항 수정" : "特記事項を編集");
-  return <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet edit-sheet v02-edit-sheet" role="dialog" aria-modal="true" onMouseDown={(interaction) => interaction.stopPropagation()}>
+  return <div className="entry-backdrop" onMouseDown={onClose}><section className="entry-sheet edit-sheet v02-edit-sheet" role="dialog" aria-modal="true" aria-labelledby="v02-edit-title" tabIndex={-1} onMouseDown={(interaction) => interaction.stopPropagation()}>
     <span className="entry-sheet-handle" aria-hidden="true" /><button className="entry-close" onClick={onClose}>{locale === "ko" ? "닫기" : "閉じる"}</button>
-    <div className="entry-heading"><span className="entry-icon"><MoonIcon /></span><div><h2>{title}</h2><p>{incompleteObservation ? (locale === "ko" ? "비교 기준에서 제외할 기간을 고칠 수 있어요." : "比較基準から除外する期間を変更できます。") : (locale === "ko" ? "실제 발생 시각과 기록 내용을 고칠 수 있어요." : "実際の時刻と記録内容を修正できます。")}</p></div></div>
+    <div className="entry-heading"><span className="entry-icon"><MoonIcon /></span><div><h2 id="v02-edit-title">{title}</h2><p>{incompleteObservation ? (locale === "ko" ? "비교 기준에서 제외할 기간을 고칠 수 있어요." : "比較基準から除外する期間を変更できます。") : (locale === "ko" ? "실제 발생 시각과 기록 내용을 고칠 수 있어요." : "実際の時刻と記録内容を修正できます。")}</p></div></div>
     <div className="edit-form">
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
       <DateTimeLocalField label={event.eventType === "SLEEP" || incompleteObservation ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />

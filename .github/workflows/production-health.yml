@@ -1,0 +1,30 @@
+name: Production health
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */6 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-health
+  cancel-in-progress: true
+
+jobs:
+  availability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.HARUWA_SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.HARUWA_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Check app shell
+        run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 https://haruwa.vercel.app/ > /dev/null
+      - name: Check Supabase Auth
+        if: env.SUPABASE_URL != '' && env.SUPABASE_PUBLISHABLE_KEY != ''
+        run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 -H "apikey:${SUPABASE_PUBLISHABLE_KEY}" "${SUPABASE_URL}/auth/v1/health" > /dev/null
+      - name: Check Supabase Data API
+        if: env.SUPABASE_URL != '' && env.SUPABASE_PUBLISHABLE_KEY != ''
+        run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 -H "apikey:${SUPABASE_PUBLISHABLE_KEY}" -H "Authorization:Bearer ${SUPABASE_PUBLISHABLE_KEY}" "${SUPABASE_URL}/rest/v1/babies?select=id&limit=1" > /dev/null

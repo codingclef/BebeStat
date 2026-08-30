@@ -3,7 +3,7 @@
 > 상태: production 기준 현재 사양
 > 확인일: 2026-08-30
 > 배포: <https://haruwa.vercel.app>
-> 앱 버전: v0.3.2
+> 앱 버전: v0.3.3
 
 이 문서는 실제 가족용 앱에서 제공하는 동작의 기준이다. v0.2에서 확정한 인증, 가족 권한, 기록, 분석, 병원 모드, 로컬 우선 저장, 제한된 동기화, 암호화 백업과 복구 규칙은 모두 유지한다.
 
@@ -27,6 +27,7 @@
 - 체중·체온·특이사항은 기본 현재 시각 또는 사용자가 고른 과거 날짜와 시·분으로 기록한다. 현재보다 5분 넘는 미래 시각은 저장하지 않는다.
 - 기록 sheet를 열면 숫자 키보드를 자동으로 띄우지 않는다. sheet 내부만 스크롤되고 뒤 화면은 고정되며, 키보드가 열리면 활성 입력란을 보이는 영역에 유지한다.
 - 모든 기록은 먼저 IndexedDB transaction에 event/detail과 mutation을 함께 저장한다.
+- 사용자가 허용한 browser에서는 IndexedDB 영구 저장을 한 번 요청한다. 거절되거나 지원하지 않아도 기록 흐름은 중단하지 않으며 암호화 파일 백업을 함께 제공한다.
 
 ## 3. 분석과 데이터 품질
 
@@ -68,13 +69,27 @@
 - 성장·놀이 콘텐츠는 건강 기록이 아니며 IndexedDB, Supabase, 백업 파일에 복제하지 않는다. 앱 업데이트로 검수된 최신 콘텐츠 묶음을 교체한다.
 - 분석 그래프는 현재 IndexedDB snapshot을 읽어 화면에서만 계산한다. 탭 전환, 그래프 render와 값 선택은 IndexedDB write, Supabase query·mutation, sync trigger, polling 또는 Realtime 구독을 추가하지 않는다.
 - `SLEEP / MEASUREMENT / OBSERVATION` 상세값도 암호화 백업, 선택 복원, 로그아웃 scope 제거에 포함한다.
+- 일반 화면 snapshot은 최근 120일 기록과 진행 중 수유·전체 체중만 읽는다. 더 오래된 원자료는 삭제하지 않고 타임라인에서 7일 단위로 별도 조회한다.
+- `더보기`에서 이 기기의 암호화 백업 화면을 열 수 있고 마지막 파일 저장 요청 시각을 기기별로 표시한다.
+- 초대가 이미 수락된 부모는 일회용 초대코드가 없어도 같은 이메일로 다시 OTP를 요청할 수 있다.
 
-## 7. 현재 제한
+## 7. 보안·접근성·운영 경계
+
+- 브라우저 응답에는 CSP, frame 차단, MIME sniffing 차단, referrer 및 사용하지 않는 device API 제한 header를 적용한다.
+- 외부 font 요청 없이 기기의 system font를 사용한다.
+- 표시 언어에 맞게 document 언어를 `ko-KR` 또는 `ja-JP`로 바꾸고 사용자의 화면 확대를 막지 않는다.
+- modal sheet가 열리면 뒤 화면을 접근성 tree와 keyboard focus에서 제외하고 focus를 sheet 안에 가둔 뒤 닫을 때 이전 control로 돌려준다.
+- GitHub 자동 검사에는 unit/lint/type/build, iPhone·Flip Playwright와 local Supabase RLS/RPC pgTAP을 포함한다.
+- 6시간 간격 production app health check를 실행한다. GitHub secret이 설정된 환경에서는 Supabase Auth/Data API도 함께 확인한다.
+
+## 8. 현재 제한
 
 - Realtime은 아직 사용하지 않는다.
 - 생후 12개월 이후 콘텐츠는 아직 제공하지 않는다.
 - 콘텐츠를 원격에서 즉시 수정하거나 회수하는 CMS는 없다. 내용 변경은 새 콘텐츠 버전과 앱 배포가 필요하다.
 - 재태기간·교정 연령 자동 계산, 팁 알림, 완료 체크, AI 대화는 제공하지 않는다.
 - 공개 서비스용 약관·지원·계정 복구는 후속 범위다.
+- 가족 beta의 browser session은 기기에서 명시적으로 로그아웃할 때까지 유지된다. 공개 제공 전에는 session 목록·원격 철회·지원 절차를 추가한다.
+- 암호화 백업은 현재 사용자가 직접 파일로 저장해야 하며 자동 원격 백업은 제공하지 않는다.
 
-동기화와 배포 안전 조건은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md), 성장·놀이 저장 결정은 [ADR 0013](../decisions/0013-versioned-bundled-development-guides.md)을 따른다.
+동기화와 배포 안전 조건은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md), 성장·놀이 저장 결정은 [ADR 0014](../decisions/0014-versioned-bundled-development-guides.md), 인증 재로그인과 최소 권한은 [ADR 0016](../decisions/0016-accepted-member-relogin-and-least-privilege.md)을 따른다.

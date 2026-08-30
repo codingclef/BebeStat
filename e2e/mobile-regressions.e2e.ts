@@ -44,6 +44,39 @@ async function assertDateFieldsFit(page: Page) {
   }
 }
 
+test("serves restrictive browser security headers", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response).not.toBeNull();
+  const headers = response!.headers();
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+  expect(headers["content-security-policy"]).toContain("object-src 'none'");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["referrer-policy"]).toBe("no-referrer");
+});
+
+test("updates document language, permits zoom, and contains modal focus", async ({ page }) => {
+  await configureDevice(page, "ja", "dark");
+  await onboard(page, "ja");
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja-JP");
+  const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
+  expect(viewport ?? "").not.toContain("maximum-scale");
+
+  const openButton = page.getByRole("button", { name: "記録", exact: true });
+  await openButton.focus();
+  await openButton.click();
+  const dialog = page.locator('.entry-sheet[role="dialog"]');
+  await expect(dialog).toBeVisible();
+  await expect(page.locator(".app-frame > .screen")).toHaveAttribute("inert", "");
+  await expect(page.locator(".app-frame > .screen")).toHaveAttribute("aria-hidden", "true");
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.entry-sheet[role="dialog"]')))).toBe(true);
+  await page.keyboard.press("Shift+Tab");
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.entry-sheet[role="dialog"]')))).toBe(true);
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  await expect(openButton).toBeFocused();
+});
+
 test("groups records by the actual local calendar date", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);

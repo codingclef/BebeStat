@@ -1,6 +1,6 @@
-@import url("https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap");
-
 :root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  --font-soft: "Arial Rounded MT Bold", "Apple SD Gothic Neo", "Hiragino Maru Gothic ProN", var(--font-ui);
   --space-2xs: 0.25rem;
   --space-xs: 0.5rem;
   --space-sm: 0.75rem;
@@ -25,7 +25,7 @@ body {
   margin: 0;
   color: oklch(0.27 0.012 76);
   background: oklch(0.91 0.012 91);
-  font-family: "Noto Sans KR", "Noto Sans JP", sans-serif;
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -263,7 +263,7 @@ button.sync-status {
 .auth-brand {
   margin: 0;
   color: var(--sage-deep);
-  font-family: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  font-family: var(--font-soft);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.12em;
@@ -273,7 +273,7 @@ button.sync-status {
   max-width: 11ch;
   margin: 0;
   color: var(--ink);
-  font-family: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  font-family: var(--font-soft);
   font-size: 2rem;
   font-weight: 700;
   line-height: 1.22;
@@ -430,7 +430,7 @@ button.sync-status {
 }
 
 .metric-row strong {
-  font-family: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  font-family: var(--font-soft);
   font-size: 1.65rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -1077,7 +1077,7 @@ button.sync-status {
 
 .timer-clock strong {
   color: oklch(0.92 0.09 90);
-  font-family: "Gowun Dodum", "Noto Sans KR", sans-serif;
+  font-family: var(--font-soft);
   font-size: clamp(4.4rem, 22vw, 6.3rem);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -1691,7 +1691,7 @@ button.sync-status {
 
 .loading-state strong {
   color: var(--ink);
-  font-family: "Gowun Dodum", sans-serif;
+  font-family: var(--font-soft);
   font-size: 1.25rem;
   letter-spacing: 0.08em;
 }
@@ -1772,7 +1772,7 @@ button.sync-status {
 
 .rescue-header h1 {
   max-width: 14ch;
-  font-family: "Gowun Dodum", sans-serif;
+  font-family: var(--font-soft);
   font-size: 1.75rem;
   font-weight: 400;
   line-height: 1.18;
@@ -2004,7 +2004,7 @@ button.sync-status {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
-  font-family: "Gowun Dodum", sans-serif;
+  font-family: var(--font-soft);
   letter-spacing: 0.08em;
 }
 
@@ -3181,7 +3181,7 @@ button.sync-status {
 .analysis-metrics span,
 .hospital-facts span { color: var(--ink-secondary); font-size: 0.66rem; }
 .analysis-metrics strong,
-.hospital-facts strong { font-family: "Gowun Dodum", sans-serif; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.hospital-facts strong { font-family: var(--font-soft); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 .analysis-metrics small,
 .hospital-facts small { color: var(--ink-faint); font-size: 0.6rem; line-height: 1.4; }
 .baseline-section,
@@ -3206,7 +3206,10 @@ button.sync-status {
 .quality-window.active { border-color: var(--sun); background: var(--sun-soft); }
 .quality-section button,
 .hospital-entry-setting > button,
-.development-entry-setting > button {
+.development-entry-setting > button,
+.backup-entry-setting > a {
+  display: inline-grid;
+  place-items: center;
   min-height: 3rem;
   padding: var(--space-sm);
   border: 1px solid var(--line-strong);
@@ -3215,10 +3218,11 @@ button.sync-status {
   background: var(--surface-raised);
   font-size: 0.7rem;
   font-weight: 700;
+  text-decoration: none;
 }
 .quality-section button.quality-cancel { color: var(--ink-secondary); }
 
-/* v0.3.1: local-snapshot analysis visualization */
+/* v0.3: local-snapshot analysis visualization */
 .analysis-range-tabs,
 .weight-range-tabs {
   display: grid;
@@ -3366,7 +3370,7 @@ button.sync-status {
 .weight-latest { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-md); padding-bottom: var(--space-md); border-bottom: 1px solid var(--line); }
 .weight-latest > div { display: grid; min-width: 0; gap: var(--space-2xs); }
 .weight-latest span { color: var(--ink-secondary); font-size: 0.64rem; font-weight: 700; }
-.weight-latest strong { font-family: "Gowun Dodum", sans-serif; font-size: 1.85rem; font-variant-numeric: tabular-nums; letter-spacing: -0.05em; }
+.weight-latest strong { font-family: var(--font-soft); font-size: 1.85rem; font-variant-numeric: tabular-nums; letter-spacing: -0.05em; }
 .weight-latest small { color: var(--ink-faint); font-size: 0.58rem; line-height: 1.45; }
 .weight-latest button { padding: var(--space-xs) var(--space-sm); white-space: nowrap; }
 .weight-one-record { margin: 0; padding: var(--space-md); border: 1px solid var(--line); border-radius: 0.9rem; color: var(--ink-secondary); background: var(--surface-soft); font-size: 0.68rem; line-height: 1.55; }
@@ -3482,7 +3486,7 @@ button.sync-status {
 
 .home-guide-card > strong {
   max-width: 19rem;
-  font-family: "Gowun Dodum", "Noto Sans KR", "Noto Sans JP", sans-serif;
+  font-family: var(--font-soft);
   font-size: 1rem;
   line-height: 1.35;
   letter-spacing: -0.025em;
@@ -3533,7 +3537,7 @@ button.sync-status {
 
 .development-header h1 {
   margin-top: var(--space-2xs);
-  font-family: "Gowun Dodum", "Noto Sans KR", "Noto Sans JP", sans-serif;
+  font-family: var(--font-soft);
   font-size: 1.55rem;
   letter-spacing: -0.045em;
 }
@@ -3657,7 +3661,7 @@ button.sync-status {
 }
 
 .development-guide summary > strong {
-  font-family: "Gowun Dodum", "Noto Sans KR", "Noto Sans JP", sans-serif;
+  font-family: var(--font-soft);
   font-size: 0.9rem;
   line-height: 1.4;
 }
@@ -3881,7 +3885,7 @@ button.sync-status {
   }
 
   .brand-lockup strong {
-    font-family: "Gowun Dodum", sans-serif;
+    font-family: var(--font-soft);
     font-size: 1.55rem;
     font-weight: 400;
     letter-spacing: 0.08em;
@@ -3902,7 +3906,7 @@ button.sync-status {
   .brand-statement p {
     margin: 0;
     color: oklch(0.3 0.02 80);
-    font-family: "Gowun Dodum", sans-serif;
+    font-family: var(--font-soft);
     font-size: clamp(3.4rem, 5vw, 5.5rem);
     line-height: 1.04;
     letter-spacing: -0.055em;

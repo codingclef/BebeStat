@@ -1,4 +1,4 @@
-import type { EntityTable } from "dexie";
+import Dexie, { type EntityTable } from "dexie";
 import type {
   ActiveTimer,
   Baby,
@@ -19,6 +19,12 @@ import type {
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
 import { HaruwaDatabase } from "./local-db";
+
+const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
+
+export type TimelineSnapshot = Pick<CareSnapshot, "events" | "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems"> & {
+  hasOlder: boolean;
+};
 
 function mutation(
   scopeId: string,
@@ -131,18 +137,7 @@ export class CareRepository {
     return state;
   }
 
-  async snapshot(): Promise<CareSnapshot> {
-    const [babies, storedState, events, syncState, pendingCount, conflictCount] = await Promise.all([
-      this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
-      this.db.appState.get(this.scopeId),
-      this.db.careEvents.where("scopeId").equals(this.scopeId).filter((event) => !event.deletedAt).toArray(),
-      this.db.syncStates.get(this.scopeId),
-      this.db.localMutations.where("scopeId").equals(this.scopeId).count(),
-      this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
-    ]);
-    if (!storedState) throw new Error("Local app state is not initialized");
-    const state = storedState;
-    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+  private async detailsForEvents(events: CareEvent[]) {
     const eventIds = events.map((event) => event.id);
     const [feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems] = eventIds.length === 0
       ? [[], [], [], [], []]
@@ -153,6 +148,48 @@ export class CareRepository {
           this.db.measurementDetails.where("eventId").anyOf(eventIds).toArray(),
           this.db.healthObservationItems.where("eventId").anyOf(eventIds).toArray(),
         ]);
+    return { feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems };
+  }
+
+  async timelineSnapshot(babyId: string, from: number, eventType: CareEvent["eventType"] | null): Promise<TimelineSnapshot> {
+    const fromIso = new Date(from).toISOString();
+    const events = await this.db.careEvents.where("[babyId+occurredAt]")
+      .between([babyId, fromIso], [babyId, Dexie.maxKey], true, true)
+      .filter((event) => event.scopeId === this.scopeId && !event.deletedAt && (!eventType || event.eventType === eventType))
+      .toArray();
+    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+    const older = await this.db.careEvents.where("[babyId+occurredAt]")
+      .below([babyId, fromIso])
+      .filter((event) => event.babyId === babyId && event.scopeId === this.scopeId && !event.deletedAt && (!eventType || event.eventType === eventType))
+      .first();
+    return { events, ...await this.detailsForEvents(events), hasOlder: Boolean(older) };
+  }
+
+  async snapshot(historyDays = DEFAULT_SNAPSHOT_HISTORY_DAYS): Promise<CareSnapshot> {
+    const cutoffIso = new Date(Date.now() - historyDays * 86_400_000).toISOString();
+    const [babies, storedState, events, syncState, pendingCount, conflictCount] = await Promise.all([
+      this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
+      this.db.appState.get(this.scopeId),
+      this.db.careEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
+      this.db.syncStates.get(this.scopeId),
+      this.db.localMutations.where("scopeId").equals(this.scopeId).count(),
+      this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
+    ]);
+    if (!storedState) throw new Error("Local app state is not initialized");
+    const state = storedState;
+    const loadedIds = new Set(events.map((event) => event.id));
+    const alwaysIncludedIds = new Set(state.activeTimers.map((timer) => timer.eventId));
+    const weightDetailRows = await this.db.measurementDetails.where("kind").equals("WEIGHT").toArray();
+    weightDetailRows.forEach((detail) => alwaysIncludedIds.add(detail.eventId));
+    const alwaysIncludedEvents = await this.db.careEvents.bulkGet([...alwaysIncludedIds]);
+    for (const event of alwaysIncludedEvents) {
+      if (event && event.scopeId === this.scopeId && !event.deletedAt && !loadedIds.has(event.id)) {
+        loadedIds.add(event.id);
+        events.push(event);
+      }
+    }
+    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+    const { feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems } = await this.detailsForEvents(events);
     const validBabyIds = new Set(babies.map((baby) => baby.id));
     const activeBabyId = state.activeBabyId && validBabyIds.has(state.activeBabyId)
       ? state.activeBabyId

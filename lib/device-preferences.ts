@@ -13,6 +13,15 @@ export function parseLocale(value: string | null): Locale {
   return value === "ja" ? "ja" : "ko";
 }
 
+export function resolveInitialLocale(value: string | null, browserLanguages: readonly string[] = []): Locale {
+  if (value === "ko" || value === "ja") return value;
+  return browserLanguages.some((language) => language.toLowerCase().startsWith("ja")) ? "ja" : "ko";
+}
+
+export function documentLanguage(locale: Locale) {
+  return locale === "ja" ? "ja-JP" : "ko-KR";
+}
+
 export function parseThemePreference(value: string | null): ThemePreference {
   return value === "light" || value === "dark" ? value : "system";
 }

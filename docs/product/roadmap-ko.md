@@ -10,7 +10,7 @@
 - 가족 dogfood에서 iPhone 17과 Galaxy Z Flip7 핵심 흐름 반복 검증
 - 백업 checksum manifest와 대용량 복원 진행 재개
 - owner 소유권 이전과 owner 계정 상실 시 지원 절차
-- Supabase/Vercel의 요청량·RPC 실패율·DB CPU를 건강정보 없이 수집하고 자동 경보하는 운영 지표
+- production app과 Supabase Auth/Data API의 6시간 가용성 검사는 적용 완료. 공개 제공 전에는 요청량·RPC 실패율·DB CPU 자동 경보를 추가
 
 ## v0.2 후속 안정화
 

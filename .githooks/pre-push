@@ -16,4 +16,5 @@ echo "Running HARUWA main-branch quality gates..."
 npm run typecheck
 npm run lint
 npm test
+npm run build
 npm run test:e2e

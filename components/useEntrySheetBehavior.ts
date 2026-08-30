@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 type SavedStyle = {
   overflow: string;
@@ -35,12 +35,27 @@ function keepFocusedControlVisible(target: HTMLElement) {
  * scroll chaining into the page behind it on iOS Safari and Android Chrome.
  */
 export function useEntrySheetBehavior(open: boolean) {
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (open) return;
+    const rememberOpener = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      openerRef.current = event.target.closest<HTMLElement>("button, a[href], [role='button']");
+    };
+    document.addEventListener("pointerdown", rememberOpener, true);
+    return () => document.removeEventListener("pointerdown", rememberOpener, true);
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
 
     const root = document.documentElement;
     const body = document.body;
+    const sheet = document.querySelector<HTMLElement>(".entry-sheet");
     const backgroundScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
+    const activeElement = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previouslyFocused = openerRef.current?.isConnected ? openerRef.current : activeElement;
     const windowScrollY = window.scrollY;
     const backgroundScrollTop = backgroundScreen?.scrollTop ?? 0;
     const rootOverflow = root.style.overflow;
@@ -54,6 +69,8 @@ export function useEntrySheetBehavior(open: boolean) {
     };
     const screenOverflow = backgroundScreen?.style.overflow ?? "";
     const screenOverscroll = backgroundScreen?.style.overscrollBehavior ?? "";
+    const screenAriaHidden = backgroundScreen?.getAttribute("aria-hidden") ?? null;
+    const screenWasInert = backgroundScreen?.inert ?? false;
     const pendingFocusChecks = new Set<number>();
 
     root.dataset.entrySheetOpen = "true";
@@ -67,6 +84,8 @@ export function useEntrySheetBehavior(open: boolean) {
     if (backgroundScreen) {
       backgroundScreen.style.overflow = "hidden";
       backgroundScreen.style.overscrollBehavior = "none";
+      backgroundScreen.inert = true;
+      backgroundScreen.setAttribute("aria-hidden", "true");
     }
 
     const updateVisualViewport = () => {
@@ -89,16 +108,51 @@ export function useEntrySheetBehavior(open: boolean) {
       queueVisibilityCheck(event.target, 320);
     };
 
+    const focusableSelector = [
+      "button:not([disabled])",
+      "input:not([disabled])",
+      "select:not([disabled])",
+      "textarea:not([disabled])",
+      "a[href]",
+      "[tabindex]:not([tabindex='-1'])",
+    ].join(",");
+    const handleTab = (event: KeyboardEvent) => {
+      if (event.key !== "Tab" || !sheet) return;
+      const focusable = Array.from(sheet.querySelectorAll<HTMLElement>(focusableSelector)).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) {
+        event.preventDefault();
+        sheet.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable.at(-1)!;
+      if (event.shiftKey && (document.activeElement === first || !sheet.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !sheet.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const focusFrame = window.requestAnimationFrame(() => {
+      if (!sheet || sheet.contains(document.activeElement)) return;
+      (sheet.querySelector<HTMLElement>("[autofocus]") ?? sheet.querySelector<HTMLElement>(focusableSelector) ?? sheet).focus();
+    });
+
     updateVisualViewport();
     window.visualViewport?.addEventListener("resize", updateVisualViewport);
     window.visualViewport?.addEventListener("scroll", updateVisualViewport);
     document.addEventListener("focusin", handleFocus);
+    document.addEventListener("keydown", handleTab);
 
     return () => {
+      window.cancelAnimationFrame(focusFrame);
       pendingFocusChecks.forEach((timeout) => window.clearTimeout(timeout));
       window.visualViewport?.removeEventListener("resize", updateVisualViewport);
       window.visualViewport?.removeEventListener("scroll", updateVisualViewport);
       document.removeEventListener("focusin", handleFocus);
+      document.removeEventListener("keydown", handleTab);
       delete root.dataset.entrySheetOpen;
       root.style.overflow = rootOverflow;
       root.style.removeProperty("--entry-viewport-height");
@@ -112,9 +166,19 @@ export function useEntrySheetBehavior(open: boolean) {
       if (backgroundScreen) {
         backgroundScreen.style.overflow = screenOverflow;
         backgroundScreen.style.overscrollBehavior = screenOverscroll;
+        backgroundScreen.inert = screenWasInert;
+        if (screenAriaHidden === null) backgroundScreen.removeAttribute("aria-hidden");
+        else backgroundScreen.setAttribute("aria-hidden", screenAriaHidden);
       }
       window.scrollTo({ top: windowScrollY, behavior: "instant" });
       backgroundScreen?.scrollTo({ top: backgroundScrollTop, behavior: "instant" });
+      if (previouslyFocused?.isConnected) {
+        // WebKit may apply the closing button's default focus after this
+        // effect cleanup. Restore on the next frame so the opener wins.
+        window.requestAnimationFrame(() => {
+          if (previouslyFocused.isConnected) previouslyFocused.focus();
+        });
+      }
     };
   }, [open]);
 }

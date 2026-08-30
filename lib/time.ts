@@ -4,6 +4,7 @@ export type SummaryRange = "TODAY" | "LAST_24_HOURS";
 
 export const TOKYO_DAY_MS = 86_400_000;
 const TOKYO_OFFSET_MS = 9 * 3_600_000;
+export const FAMILY_TIME_ZONE = "Asia/Tokyo";
 
 /** Calendar-day boundary used by HARUWA's family beta, independent of device travel timezone. */
 export function tokyoDayStart(value: number | Date) {
@@ -14,19 +15,15 @@ export function tokyoDayStart(value: number | Date) {
 
 export function summaryCutoff(range: SummaryRange, now: number) {
   if (range === "LAST_24_HOURS") return now - 86_400_000;
-  const localMidnight = new Date(now);
-  localMidnight.setHours(0, 0, 0, 0);
-  return localMidnight.getTime();
+  return tokyoDayStart(now);
 }
 
 export function toDateTimeLocal(iso: string) {
-  const date = new Date(iso);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  return new Date(new Date(iso).getTime() + TOKYO_OFFSET_MS).toISOString().slice(0, 16);
 }
 
 export function fromDateTimeLocal(value: string) {
-  return new Date(value).toISOString();
+  return new Date(`${value}:00+09:00`).toISOString();
 }
 
 export function formatDateTimeLocalLabel(value: string) {
@@ -36,24 +33,25 @@ export function formatDateTimeLocalLabel(value: string) {
 }
 
 export function localDateKey(value: string | number | Date) {
-  const date = value instanceof Date ? value : new Date(value);
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
+  const timestamp = value instanceof Date ? value.getTime() : typeof value === "number" ? value : new Date(value).getTime();
+  const date = new Date(timestamp + TOKYO_OFFSET_MS);
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
 
 export function timelineDateLabel(iso: string, now: number, locale: "ko" | "ja") {
-  const today = new Date(now);
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
   const key = localDateKey(iso);
-  if (key === localDateKey(today)) return locale === "ko" ? "오늘" : "今日";
-  if (key === localDateKey(yesterday)) return locale === "ko" ? "어제" : "昨日";
+  if (key === localDateKey(now)) return locale === "ko" ? "오늘" : "今日";
+  if (key === localDateKey(now - TOKYO_DAY_MS)) return locale === "ko" ? "어제" : "昨日";
+  const todayYear = new Date(now + TOKYO_OFFSET_MS).getUTCFullYear();
+  const eventYear = new Date(new Date(iso).getTime() + TOKYO_OFFSET_MS).getUTCFullYear();
   return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "ja-JP", {
-    year: new Date(iso).getFullYear() === today.getFullYear() ? undefined : "numeric",
+    year: eventYear === todayYear ? undefined : "numeric",
     month: "long",
     day: "numeric",
+    timeZone: FAMILY_TIME_ZONE,
   }).format(new Date(iso));
 }
 
@@ -62,6 +60,7 @@ export function formatClock(iso: string, locale: "ko" | "ja") {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
+    timeZone: FAMILY_TIME_ZONE,
   }).format(new Date(iso));
 }
 
@@ -85,7 +84,7 @@ export function sideTotals(segments: FeedingSegment[], now = Date.now()) {
 }
 
 export function babyAgeLabel(baby: Baby, locale: "ko" | "ja", now = new Date()) {
-  const birth = new Date(`${baby.birthDate}T${baby.birthTime ?? "00:00"}:00`);
+  const birth = new Date(`${baby.birthDate}T${baby.birthTime ?? "00:00"}:00+09:00`);
   const elapsedMs = Math.max(0, now.getTime() - birth.getTime());
   const days = Math.floor(elapsedMs / 86_400_000);
   if (!baby.birthTime) return locale === "ko" ? `생후 ${days}일` : `生後${days}日`;

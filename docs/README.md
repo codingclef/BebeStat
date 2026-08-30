@@ -14,6 +14,7 @@
 | [`product/analysis-visualization-design-ko.md`](product/analysis-visualization-design-ko.md) | 아직 제공하지 않는 분석·체중 그래프의 확정 설계와 구현 경계 | 그래프 범위, 집계, 진입 흐름이나 안전조건이 바뀔 때 |
 | [`engineering/implementation-guardrails-ko.md`](engineering/implementation-guardrails-ko.md) | 구현 금지사항, 불변 조건, 회귀 테스트와 배포 점검 | 장애·근접 사고가 있었거나 안전 경계가 바뀔 때 |
 | [`engineering/release-checklist-ko.md`](engineering/release-checklist-ko.md) | 변경 화면별 iPhone·Flip 실기기 확인 범위 | UI·입력·타이머 등 실제 기기 확인 범위가 바뀔 때 |
+| [`engineering/operations-runbook-ko.md`](engineering/operations-runbook-ko.md) | 가족 beta의 가용성 확인, 백업, 배포와 장애 대응 순서 | 운영 검사·백업·배포 절차가 바뀔 때 |
 | [`product/newborn-health-product-technical-design-ko.md`](product/newborn-health-product-technical-design-ko.md) | 초기 검토, 배경, 전체 구조와 장기 설계 참고 | 큰 설계 방향이 바뀔 때. 현재 구현 판정에는 사용하지 않음 |
 | [`decisions/`](decisions) | 특정 결정을 내린 이유와 결과를 남기는 ADR | 되돌리기 어려운 제품·기술 결정을 할 때 새 ADR 추가 |
 

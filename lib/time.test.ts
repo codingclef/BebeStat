@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTimeLocalLabel, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart } from "./time";
+import { formatClock, formatDateTimeLocalLabel, fromDateTimeLocal, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
 
 describe("summaryCutoff", () => {
   it("uses the exact rolling 24-hour boundary", () => {
@@ -7,20 +7,16 @@ describe("summaryCutoff", () => {
     expect(summaryCutoff("LAST_24_HOURS", now)).toBe(now - 86_400_000);
   });
 
-  it("uses midnight in the device timezone for today's summary", () => {
+  it("uses Tokyo midnight for today's summary", () => {
     const now = new Date("2026-08-27T18:00:00+09:00").getTime();
-    const cutoff = new Date(summaryCutoff("TODAY", now));
-    expect(cutoff.getFullYear()).toBe(new Date(now).getFullYear());
-    expect(cutoff.getMonth()).toBe(new Date(now).getMonth());
-    expect(cutoff.getDate()).toBe(new Date(now).getDate());
-    expect([cutoff.getHours(), cutoff.getMinutes(), cutoff.getSeconds(), cutoff.getMilliseconds()]).toEqual([0, 0, 0, 0]);
+    expect(new Date(summaryCutoff("TODAY", now)).toISOString()).toBe("2026-08-26T15:00:00.000Z");
   });
 });
 
 describe("timeline dates", () => {
-  it("groups records by the device-local calendar date", () => {
-    const now = new Date(2026, 7, 29, 1, 30).getTime();
-    const yesterday = new Date(2026, 7, 28, 23, 50).toISOString();
+  it("groups records by the Tokyo family calendar date", () => {
+    const now = Date.parse("2026-08-28T16:30:00.000Z");
+    const yesterday = "2026-08-28T14:50:00.000Z";
     expect(localDateKey(yesterday)).toBe("2026-08-28");
     expect(timelineDateLabel(yesterday, now, "ko")).toBe("어제");
     expect(timelineDateLabel(yesterday, now, "ja")).toBe("昨日");
@@ -28,6 +24,9 @@ describe("timeline dates", () => {
 
   it("formats native datetime values without relying on browser-internal alignment", () => {
     expect(formatDateTimeLocalLabel("2026-08-29T02:42")).toBe("2026/08/29 02:42");
+    expect(toDateTimeLocal("2026-08-28T17:42:00.000Z")).toBe("2026-08-29T02:42");
+    expect(fromDateTimeLocal("2026-08-29T02:42")).toBe("2026-08-28T17:42:00.000Z");
+    expect(formatClock("2026-08-28T17:42:00.000Z", "ja")).toBe("02:42");
   });
 });
 

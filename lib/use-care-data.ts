@@ -6,6 +6,7 @@ import { CareRepository } from "./care-repository";
 import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "./domain";
 import { LOCAL_SCOPE_ID } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
+import { requestPersistentStorage } from "./storage-persistence";
 
 const emptySnapshot: CareSnapshot = {
   babies: [],
@@ -35,6 +36,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void) {
     let subscription: { unsubscribe: () => void } | null = null;
     void repository.initialize().then(() => {
       if (cancelled) return;
+      void requestPersistentStorage();
       subscription = liveQuery(() => repository.snapshot()).subscribe({
         next: (nextSnapshot) => {
           setSnapshot(nextSnapshot);

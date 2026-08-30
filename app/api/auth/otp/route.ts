@@ -27,7 +27,15 @@ export async function POST(request: Request) {
 
   const adminClient = createAdminClient(config);
   const isOwner = parseAllowedEmails(process.env.HARUWA_BETA_ALLOWED_EMAILS).has(email);
+  let isExistingMember = false;
   if (!isOwner) {
+    const { data: memberRows, error: memberError } = await adminClient.rpc("haruwa_member_for_email", { p_email: email });
+    if (memberError) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
+    const member = Array.isArray(memberRows) ? memberRows[0] : memberRows;
+    isExistingMember = Boolean(member?.user_id);
+  }
+
+  if (!isOwner && !isExistingMember) {
     const invitedEmailHmac = hashInviteValue(config.inviteSecret, "email", email);
     const { data: invite, error: inviteError } = await adminClient
       .from("family_invites")
@@ -43,21 +51,25 @@ export async function POST(request: Request) {
   }
 
   const onboardingRole = isOwner ? "OWNER" : "INVITED_PARENT";
-  const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-    email,
-    email_confirm: true,
-    app_metadata: { haruwa_onboarding: onboardingRole },
-  });
-  if (createError && !isExistingUserError(createError.code)) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
-
-  if (!created.user) {
-    const { data: users, error: listError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
-    const existingUser = users?.users.find((user) => user.email?.toLowerCase() === email);
-    if (listError || !existingUser) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
-    const { error: updateError } = await adminClient.auth.admin.updateUserById(existingUser.id, {
-      app_metadata: { ...existingUser.app_metadata, haruwa_onboarding: onboardingRole },
+  // An accepted member already has a confirmed Auth user and family row. Do
+  // not require the consumed invite or make another admin mutation.
+  if (!isExistingMember) {
+    const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      app_metadata: { haruwa_onboarding: onboardingRole },
     });
-    if (updateError) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
+    if (createError && !isExistingUserError(createError.code)) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
+
+    if (!created?.user) {
+      const { data: users, error: listError } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      const existingUser = users?.users.find((user) => user.email?.toLowerCase() === email);
+      if (listError || !existingUser) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
+      const { error: updateError } = await adminClient.auth.admin.updateUserById(existingUser.id, {
+        app_metadata: { ...existingUser.app_metadata, haruwa_onboarding: onboardingRole },
+      });
+      if (updateError) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
+    }
   }
 
   const publicClient = createPublicClient(config);

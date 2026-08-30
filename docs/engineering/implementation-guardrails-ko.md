@@ -1,7 +1,7 @@
 # HARUWA 구현 안전수칙과 회귀 방지 기준
 
 > 상태: 구현 시 반드시 지켜야 하는 필수 규칙
-> 갱신일: 2026-08-29
+> 갱신일: 2026-08-30
 > 관련 사고: 2026-08-27 Supabase CPU 100% 및 health check 실패
 
 이 문서는 권장사항 모음이 아니다. 기록 손실, 다기기 불일치, 원격 DB 과부하를 막기 위한 구현 불변 조건과 배포 승인 기준이다. 동기화, 저장소, migration, 인증, 백업, 삭제, 수유 타이머를 변경하기 전에 반드시 읽는다.
@@ -28,6 +28,8 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 5. pending mutation이 있는 remote entity는 덮어쓰지 않고 cursor도 그 row 너머로 이동하지 않는다.
 6. 로그아웃은 pending mutation을 확인하고, 동기화 완료 후 해당 family scope의 로컬 건강 데이터를 제거한다.
 7. IndexedDB schema migration은 forward-only transaction으로 작성한다. 실패했다고 DB를 초기화하거나 기존 table을 통째로 지우지 않는다.
+8. 기본 화면 snapshot은 기간 상한을 둔다. 오래된 원자료는 삭제하지 않고 compound index를 사용한 명시적 구간 조회로만 추가한다.
+9. 지원하는 browser에서는 `navigator.storage.persist()`를 한 번 요청하되 거절·미지원이 기록 실패가 되어서는 안 된다.
 
 필수 회귀 테스트:
 
@@ -35,6 +37,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - pull 적용 후 mutation 수가 증가하지 않는지
 - pending row에서 cursor가 멈추고 다음 sync에서 원격 winner를 다시 받는지
 - migration fixture에 pending mutation과 활성 타이머가 있어도 보존되는지
+- 기본 snapshot 상한 밖의 원자료가 구간 timeline 조회와 전체 backup에는 남아 있는지
 
 ## 3. Supabase 부하 상한
 
@@ -123,6 +126,9 @@ revision history 필수 회귀 테스트:
 - 브라우저에는 Supabase URL과 publishable key만 노출한다.
 - RLS 우회가 필요한 작업은 server route 또는 제한된 security-definer RPC에서만 수행한다.
 - migration마다 unrelated family read/write 차단 test를 유지한다.
+- 이미 초대를 수락한 `family_members` 구성원은 소비된 초대 없이 같은 이메일로 OTP를 재요청할 수 있어야 한다. 첫 합류만 활성 초대를 요구한다.
+- 이메일 기반 구성원 조회는 browser role에 공개하지 않고 `service_role` server route에서만 실행한다.
+- detail/history table은 authenticated에 필요한 `SELECT`만 직접 허용하고 write는 검증된 bounded RPC로 제한한다.
 
 ## 9. Service worker와 offline shell
 
@@ -138,6 +144,8 @@ revision history 필수 회귀 테스트:
 - iOS만 수정하고 끝내지 않는다. iPhone 17과 Galaxy Z Flip7의 portrait, PWA, 큰 글꼴, Flip flex mode를 함께 확인한다.
 - 가로 스크롤, safe-area 과다 여백, hinge 부근 핵심 정보 배치, native date/time input 잘림을 확인한다.
 - 주요 touch target은 최소 44×44 CSS px를 유지한다.
+- 문서 `lang`은 선택 언어와 같아야 하고 `maximum-scale=1`처럼 browser 확대를 막지 않는다.
+- modal sheet는 뒤 화면을 inert/aria-hidden 처리하고 keyboard focus를 내부에 가둔 뒤 닫을 때 이전 control로 복원한다.
 - 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
 - UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
 - 화면 전환 시 새 화면은 맨 위에서 시작하고 iOS·Android 모두 document 너비를 넘지 않아야 한다.
@@ -169,6 +177,8 @@ revision history 필수 회귀 테스트:
 - 기록 누락 표시 전에는 적용 효과를 설명하고, 표시 후에는 고정된 기간·수치 불변·취소 동작을 명시
 - 병원 모드에서 현재 분에 방금 저장한 기록도 요약·시간순 기록에 즉시 포함
 - 한국어 밝은 화면과 일본어 어두운 화면 조합을 최소 포함
+- 보안 header의 CSP frame/object 차단, MIME sniffing 차단과 외부 font 요청 부재
+- modal sheet에서 Tab/Shift+Tab이 뒤 화면으로 빠지지 않고 닫을 때 focus가 복원됨
 
 ## 11. 변경별 필수 검증
 
@@ -198,7 +208,7 @@ UI 또는 사용자 입력에 영향을 주는 변경은 추가로 실행한다.
 npm run test:e2e
 ```
 
-GitHub의 `Code quality`와 `Mobile regressions`를 `main` 병합 승인 기준으로 유지한다. 현재 비공개 GitHub Free 저장소는 server-side required check를 제공하지 않으므로 `npm run hooks:install`로 활성화한 pre-push hook이 `main` 직접 push 전에 같은 검사를 실행해야 한다. PR은 두 GitHub 검사 성공을 확인한 뒤 병합한다. GitHub Pro로 전환하거나 저장소를 공개할 때 두 검사를 branch protection의 required check로 즉시 승격한다.
+GitHub의 `Code quality`, `Database security`, `Mobile regressions`를 `main` 병합 승인 기준으로 유지한다. 현재 비공개 GitHub Free 저장소는 server-side required check를 제공하지 않으므로 `npm run hooks:install`로 활성화한 pre-push hook이 `main` 직접 push 전에 code/UI 검사를 실행하고 DB 변경은 push 전에 `npm run db:test`를 별도 실행해야 한다. PR은 세 GitHub 검사 성공을 확인한 뒤 병합한다. GitHub Pro로 전환하거나 저장소를 공개할 때 세 검사를 branch protection의 required check로 즉시 승격한다.
 
 ### Supabase schema/RPC/RLS 변경
 
@@ -251,7 +261,7 @@ Supabase CPU 급등 또는 health check 실패 시:
 
 다음은 production 장애가 확인된 항목은 아니지만, 확장 전에 반드시 해소하거나 상한을 더 명확히 해야 한다.
 
-- production 요청량·RPC 오류·DB CPU를 자동 경보하는 관측성이 아직 없다. 공개 서비스 전에는 민감정보 없는 호출량과 실패율 경보가 필요하다.
+- app shell과 secret이 설정된 Supabase Auth/Data health는 6시간 간격으로 확인한다. production 요청량·RPC 오류·DB CPU 자동 경보는 아직 없으므로 동기화 변경 배포 직후 dashboard를 수동 확인하고 공개 서비스 전에는 민감정보 없는 provider-side 경보가 필요하다.
 
 이 항목은 [`roadmap-ko.md`](../product/roadmap-ko.md)의 v0.1 안정화 범위에서 추적한다.
 

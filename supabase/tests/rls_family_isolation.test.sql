@@ -1,5 +1,8 @@
 begin;
+set local search_path = extensions, public, auth;
 select plan(15);
+create temporary table tap_results (result text) on commit drop;
+grant insert, select on tap_results to authenticated;
 
 insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
 values
@@ -10,42 +13,44 @@ values
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
 
-select results_eq(
+insert into tap_results select results_eq(
   $$select member_role from public.create_family_with_owner('A 가족', 'Asia/Tokyo')$$,
   array['owner'::text],
   'first authenticated user becomes owner'
 );
 
-select is((select count(*) from public.families), 1::bigint, 'owner can read own family');
-select is((select count(*) from public.family_members), 1::bigint, 'owner can read own membership');
+insert into tap_results select is((select count(*) from public.families), 1::bigint, 'owner can read own family');
+insert into tap_results select is((select count(*) from public.family_members), 1::bigint, 'owner can read own membership');
 
-select lives_ok(
+insert into tap_results select lives_ok(
   $$select public.sync_baby(jsonb_build_object(
     'id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'scopeId', (select family_id from public.family_members limit 1),
     'displayName', '하루', 'birthDate', '2026-08-01', 'birthTime', null,
-    'birthTimezone', 'Asia/Tokyo', 'version', 1, 'createdAt', now(), 'archivedAt', null
+    'birthTimezone', 'Asia/Tokyo', 'version', 1, 'createdAt', now(), 'updatedAt', clock_timestamp(),
+    'deviceId', gen_random_uuid(), 'editId', gen_random_uuid(), 'archivedAt', null
   ), null)$$,
   'member can create a baby through sync RPC'
 );
 
-select lives_ok(
+insert into tap_results select lives_ok(
   $$select public.sync_baby(jsonb_build_object(
     'id', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     'scopeId', (select family_id from public.family_members limit 1),
     'displayName', '아기 2', 'birthDate', '2026-08-02', 'birthTime', null,
-    'birthTimezone', 'Asia/Tokyo', 'version', 1, 'createdAt', now(), 'archivedAt', null
+    'birthTimezone', 'Asia/Tokyo', 'version', 1, 'createdAt', now(), 'updatedAt', clock_timestamp(),
+    'deviceId', gen_random_uuid(), 'editId', gen_random_uuid(), 'archivedAt', null
   ), null)$$,
   'member can create a second baby'
 );
 
-select is((select count(*) from public.babies), 2::bigint, 'member can read own babies');
+insert into tap_results select is((select count(*) from public.babies), 2::bigint, 'member can read own babies');
 
 set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
 
-select is((select count(*) from public.families), 0::bigint, 'unrelated user cannot read family');
-select is((select count(*) from public.babies), 0::bigint, 'unrelated user cannot read baby');
-select throws_ok(
+insert into tap_results select is((select count(*) from public.families), 0::bigint, 'unrelated user cannot read family');
+insert into tap_results select is((select count(*) from public.babies), 0::bigint, 'unrelated user cannot read baby');
+insert into tap_results select throws_ok(
   $$select public.sync_baby(jsonb_build_object(
     'id', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     'scopeId', (select family_id from public.family_members where user_id = '11111111-1111-4111-8111-111111111111'),
@@ -56,13 +61,13 @@ select throws_ok(
   'unrelated user cannot sync into another family'
 );
 
-select results_eq(
+insert into tap_results select results_eq(
   $$select member_role from public.create_family_with_owner('B 가족', 'Asia/Tokyo')$$,
   array['owner'::text],
   'second user can create an isolated family'
 );
 
-select throws_ok(
+insert into tap_results select throws_ok(
   $$select public.sync_baby(jsonb_build_object(
     'id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'scopeId', (select family_id from public.family_members where user_id = '22222222-2222-4222-8222-222222222222'),
@@ -82,20 +87,21 @@ where user_id = '11111111-1111-4111-8111-111111111111';
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{"haruwa_onboarding":"INVITED_PARENT"}}';
 
-select results_eq(
+insert into tap_results select results_eq(
   $$select member_role from public.accept_family_invite(repeat('a', 64), repeat('b', 64))$$,
   array['parent'::text],
   'invited parent can accept a matching active invite'
 );
 
-select is((select count(*) from public.family_members), 2::bigint, 'accepted parent joins the owner family');
+insert into tap_results select is((select count(*) from public.family_members), 2::bigint, 'accepted parent joins the owner family');
 
-select throws_ok(
+insert into tap_results select throws_ok(
   $$select public.sync_baby(jsonb_build_object(
     'id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'scopeId', (select family_id from public.family_members limit 1),
     'displayName', '하루', 'birthDate', '2026-08-01', 'birthTime', null,
-    'birthTimezone', 'Asia/Tokyo', 'version', 2, 'createdAt', now(), 'archivedAt', now()
+    'birthTimezone', 'Asia/Tokyo', 'version', 2, 'createdAt', now(), 'updatedAt', clock_timestamp() + interval '1 second',
+    'deviceId', gen_random_uuid(), 'editId', gen_random_uuid(), 'archivedAt', clock_timestamp()
   ), 1)$$,
   '42501',
   'OWNER_REQUIRED',
@@ -104,15 +110,17 @@ select throws_ok(
 
 set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
 
-select lives_ok(
+insert into tap_results select lives_ok(
   $$select public.sync_baby(jsonb_build_object(
     'id', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'scopeId', (select family_id from public.family_members limit 1),
     'displayName', '하루', 'birthDate', '2026-08-01', 'birthTime', null,
-    'birthTimezone', 'Asia/Tokyo', 'version', 2, 'createdAt', now(), 'archivedAt', now()
+    'birthTimezone', 'Asia/Tokyo', 'version', 2, 'createdAt', now(), 'updatedAt', clock_timestamp() + interval '2 seconds',
+    'deviceId', gen_random_uuid(), 'editId', gen_random_uuid(), 'archivedAt', clock_timestamp()
   ), 1)$$,
   'owner can archive a baby while another active baby remains'
 );
 
-select * from finish();
+insert into tap_results select * from finish();
+select * from tap_results;
 rollback;
