@@ -16,7 +16,7 @@
 1. **v0.1 기록 코어**: 가족용 비공개 beta, 로그인, 가족/아기, 모유·분유·기저귀, 홈, 타임라인, 수정/삭제, 설치형 PWA, 로컬 우선 저장, 단순 24시간 지표, JSON backup/restore
 2. **v0.2 이해와 공유**: 수면, 개인 baseline, 설명 가능한 insight, 체중·체온·특이사항, 병원 모드, CSV/PDF 내보내기
 3. **v0.3 검수 콘텐츠와 임상 reference**: 출처·버전·적용 조건을 갖춘 reference engine, 월령별 발달·놀이 가이드와 임상 검토
-4. **v0.4 AI**: 일반 육아 질문과 우리 아기 기록 질문을 구분한 대화형 화면, 비식별·최소 데이터, 읽기 전용 tool calling, 의료 안전 평가
+4. **v0.4 AI**: 일반 정보와 선택한 아이 맞춤 답변의 HARUWA 기록 조회 범위를 구분한 대화형 화면, 비식별·최소 데이터, 읽기 전용 tool calling, 의료 안전 평가
 5. **v0.5 이후**: 예방접종, 사진, 알림, 네이티브 앱
 
 핵심 기술 결정은 다음과 같다.
@@ -117,7 +117,7 @@
 - 임상 reference engine과 출처 화면
 - 출처와 검수일이 표시되는 월령별 발달·상호작용·놀이 가이드
 - 여러 변화 동시 관찰
-- ChatGPT 형태의 AI Chat: 일반 질문과 `우리 아기 기록에 대해 묻기`를 구분하고 읽기 전용 tool calling
+- ChatGPT 형태의 AI Chat: `일반 정보로 답변`과 `{아이 이름}에게 맞춰 답변`의 저장 기록 조회 범위를 구분하고 읽기 전용 tool calling
 - 서버에서 생성한 공유용 PDF
 - 알림과 Web Push
 
@@ -1388,10 +1388,10 @@ status: DRAFT | REVIEWED | ACTIVE | RETIRED
 
 대화 화면은 일반적인 메신저 형태로 제공하되 질문 mode를 분리한다.
 
-- **일반 육아 질문**: 앱 기록을 AI에 보내지 않음. 검수된 발달·놀이 가이드와 안전 콘텐츠를 우선 사용
-- **우리 아기 기록 질문**: 사용자가 mode를 명시적으로 선택한 경우에만 최소화된 나이·기간·집계값을 전송
+- **일반 정보로 답변**: HARUWA 저장 기록을 조회하지 않음. 사용자가 대화에 직접 입력한 내용은 `USER_PROVIDED` 문맥으로 사용할 수 있으며 검증된 앱 기록과 구분
+- **아이에게 맞춰 답변**: 사용자가 mode와 아이를 명시적으로 선택한 경우에만 선택한 한 아이의 최소화된 나이·기간·집계값을 전송
 
-새 대화는 항상 `일반 육아 질문`으로 시작하고, 앱 기록 context가 필요한 질문에는 전송할 항목을 먼저 보여준다. AI는 진단·처방을 대신하지 않으며 응급·위험 가능성이 있는 질문은 생성형 답변만으로 끝내지 않고 고정된 안전 안내와 현지 연락 경로로 연결한다.
+새 대화는 기본적으로 `일반 정보로 답변` 범위에서 시작하고, 앱 기록 context가 필요한 질문에는 전송할 항목을 먼저 보여준다. 단, 응급·위험 가능성이 있는 질문은 모드 선택보다 검수된 UI Safety Card와 현지 연락 경로를 우선 표시한다. 상세 thread·snapshot·도구 경계는 [`v0.4-ai-design-ko.md`](v0.4-ai-design-ko.md)를 따른다.
 
 ```text
 User question
@@ -1416,6 +1416,8 @@ User question
 ```
 
 ### 15.3 초기 tool allowlist
+
+서버는 매 요청마다 불변 thread와 권한에서 한 아이를 bind한 요청 단위 문맥을 만들며, 모델에 노출하는 tool에는 `baby_id` 인자를 제공하지 않는다. GENERAL thread에는 아이 기록 tool 자체를 제공하지 않는다.
 
 ```text
 getBabyContext()
@@ -1512,18 +1514,19 @@ application이 담당할 것:
 ```text
 answer
 evidence[]
-  metricKey, value, unit, window, sourceType
+  factId, metricKey, value, unit, window, sourceType
 limitations[]
 referenceSources[]
 safetyAction: NONE | FIXED_GUIDANCE_REQUIRED
 ```
 
-모델이 임의의 수치를 만든 경우 schema validation만으로 탐지할 수 없다. post-check에서 answer에 등장한 숫자를 tool result 숫자와 대조하고, 불일치하면 재생성 또는 답변 차단한다.
+모델이 임의의 수치를 만든 경우 schema validation만으로 탐지할 수 없다. 서버는 current, baseline, difference, change percent 같은 허용된 파생값까지 fact로 계산한다. post-check는 raw 숫자뿐 아니라 `절반`, `두 배`, `평균보다` 같은 파생 의미도 fact와 대조하고, 불일치하면 재생성 또는 답변 차단한다.
 
 ### 15.7 safety policy
 
 - 진단·확률·치료 지시 금지
 - 응급 징후 질문은 고정된 지역별 상담/응급 안내를 우선 표시
+- 고정 안전 안내의 기준·숫자·연락 문구는 LLM 문장이 아니라 versioned UI Safety Card 원문으로 표시
 - “정상”, “안전”, “걱정할 필요 없음” 같은 확정 표현 제한
 - 기록이 불완전하면 그 사실을 첫 문단에 명시
 - 외부 web search를 임의로 허용하지 않음. 임상 정보는 reviewed reference tool만
@@ -1533,7 +1536,7 @@ safetyAction: NONE | FIXED_GUIDANCE_REQUIRED
 
 ### 15.8 provider 추천
 
-v0.4 구현 시 **OpenAI Responses API + 비용 효율적인 tool-calling 모델 + `store:false`**를 첫 adapter로 권장한다. 이유는 API 데이터가 기본적으로 학습에 사용되지 않는 정책과 function calling/structured output 지원이 명확하기 때문이다. 다만 abuse monitoring log의 최대 30일 보존 가능성을 사용자에게 알려야 하며, Zero Data Retention은 자동 제공이 아니라 자격·승인이 필요할 수 있다.
+v0.4 구현 시 **OpenAI Responses API + 비용 효율적인 tool-calling 모델 + `store:false`**를 첫 adapter 후보로 둔다. 다만 HARUWA가 fine-tuning하지 않는 것과 provider가 요청을 저장·학습에 사용하는 것은 별개다. 실제 채택 전 공식 계약·문서에서 학습 사용 금지, abuse log를 포함한 보존 기간, zero/limited retention 조건, subprocessors, 전송 지역과 raw health record가 운영 log에 남지 않는 구성을 다시 확인해야 한다.
 
 Gemini는 Paid Service adapter 후보로 유지한다. 무료 tier는 일본에서 민감정보 전송 용도로 사용하지 않는다. 공급자·모델명은 configuration으로 두되, 같은 prompt가 모델마다 동일하게 안전하다고 가정하지 않고 provider별 eval을 통과시킨다.
 
@@ -1957,7 +1960,7 @@ Exit criteria:
 
 - provider-neutral boundary와 OpenAI adapter 1개
 - ChatGPT 형태의 대화 화면과 새 대화/대화 목록/추천 질문
-- `일반 육아 질문`과 `우리 아기 기록 질문` mode 분리, 일반 mode에서는 개인 기록 전송 금지
+- `일반 정보로 답변`과 `{아이 이름}에게 맞춰 답변` mode 분리, 일반 mode에서는 HARUWA 저장 기록 조회 금지
 - 검수된 발달·놀이 guide 검색 tool과 답변 출처 표시
 - read-only tools
 - PII minimizer
@@ -1995,7 +1998,7 @@ Exit criteria:
 | **v0.1 가족 beta** | 부모 2명 이메일 지정 초대, 여러 아이, 선택 출생 시각, 모유·분유·기저귀, Screen Wake Lock 보조, 잘못 선택한 아이 수정, 앱 시작·복귀·온라인 복구·로컬 변경·수동 실행과 visible 30초 polling 기반 local-first sync, 마지막 성공 시각, 계정별 local 격리·로그아웃 purge, 같은 기록의 실제 수정 시각 우선 수렴과 30일 revision history, 최소 tombstone, 암호화 backup/restore, 홈 오늘/최근 24시간 기록 지표 | owner 이전·Realtime·수면·baseline·의료 reference·AI·공개 서비스 운영 기능 없음 |
 | **v0.2 이해와 공유** | 수면, 데이터 품질 상태, metric별 개인 변화 기준, 기록 누락 표시, 체중·체온·특이사항, 일본어 기본 병원 모드, 자유 메모 opt-in, CSV/print/PDF, Realtime invalidation과 누락 복구 pull, 30초 polling 유지·완화 판단 | 정상/비정상 판정과 임상 경고 없음 |
 | **v0.3 검수 콘텐츠·임상 reference** | 일본 대상과 적용 조건을 검토한 출처·version·reviewer 기반 reference, 출처 충돌 표시, 과거 report 재현, 월령별 발달·상호작용·놀이 guide와 안전 문구 | 검토되지 않은 rule의 자동 경고와 출처 없는 월령별 조언 금지 |
-| **v0.4 AI** | ChatGPT 형태의 대화 화면, 일반 질문/우리 아기 기록 질문 mode 분리, 별도 동의, 최소·비식별 context, read-only tool, 검수 guide 검색, 답변 출처, provider별 safety eval, 기본 로컬 대화 저장 | 진단·처방·DB write action, 일반 mode의 개인 기록 전송, 임의 발달 일정 생성 금지 |
+| **v0.4 AI** | ChatGPT 형태의 대화 화면, 일반 정보/아이 맞춤의 저장 기록 조회 범위 분리, 불변 thread와 요청 단위 아이 bind, 별도 동의, 동일 turn snapshot, 최소·비식별 context, read-only tool, 검수 guide 검색, 답변 출처, provider별 safety eval | 진단·처방·DB write action, 일반 mode의 HARUWA 기록 조회, 모델의 아이 ID 선택, 임의 발달 일정 생성 금지 |
 | **공개 제공 전** | APPI/아동 데이터/해외 이전 검토, 책임 제한 조항과 프로그램 의료기기 해당성의 일본 전문가 검토, 약관·개인정보처리방침·계정 삭제, owner 계정 복구와 본인 확인, 운영자 audit와 incident response, 콘텐츠 수정·회수 절차, 자동 backup/SLA, 상업용 hosting, 장기 미접속 기기와 tombstone purge, 브랜드·일본어 의료 문구 검수 | 포괄적 면책 문구, 가족 beta의 수동 owner 복구 가정과 Hobby/Free plan을 그대로 공개 서비스에 사용하지 않음 |
 
 각 보류 항목은 해당 버전 계획에서 다시 검토하며, 앞 버전에서 데이터가 사라지거나 스키마를 다시 설계하지 않도록 ID·event type·detail 확장 지점은 미리 둔다.
