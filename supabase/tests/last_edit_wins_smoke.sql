@@ -1,8 +1,19 @@
 begin;
+set local search_path = extensions, public, auth;
+select plan(1);
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+values ('66666666-6666-4666-8666-666666666666', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'lww-smoke@example.com', '', now(), now(), now());
+
+insert into public.families (id, name, timezone, created_by)
+values ('77777777-7777-4777-8777-777777777777', 'LWW smoke family', 'Asia/Tokyo', '66666666-6666-4666-8666-666666666666');
+
+insert into public.family_members (family_id, user_id, role)
+values ('77777777-7777-4777-8777-777777777777', '66666666-6666-4666-8666-666666666666', 'owner');
 
 select set_config(
   'request.jwt.claim.sub',
-  (select user_id::text from public.family_members where role = 'owner' order by joined_at limit 1),
+  '66666666-6666-4666-8666-666666666666',
   true
 );
 set local role authenticated;
@@ -121,4 +132,7 @@ begin
 end;
 $$;
 
+reset role;
+select pass('last-edit-wins sync smoke test completed');
+select * from finish();
 rollback;

@@ -1,8 +1,19 @@
 begin;
+set local search_path = extensions, public, auth;
+select plan(1);
+
+insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+values ('88888888-8888-4888-8888-888888888888', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'v02-smoke@example.com', '', now(), now(), now());
+
+insert into public.families (id, name, timezone, created_by)
+values ('99999999-9999-4999-8999-999999999999', 'v0.2 smoke family', 'Asia/Tokyo', '88888888-8888-4888-8888-888888888888');
+
+insert into public.family_members (family_id, user_id, role)
+values ('99999999-9999-4999-8999-999999999999', '88888888-8888-4888-8888-888888888888', 'owner');
 
 select set_config(
   'request.jwt.claim.sub',
-  (select user_id::text from public.family_members where role = 'owner' order by joined_at limit 1),
+  '88888888-8888-4888-8888-888888888888',
   true
 );
 set local role authenticated;
@@ -65,4 +76,7 @@ begin
 end;
 $$;
 
+reset role;
+select pass('v0.2 event details smoke test completed');
+select * from finish();
 rollback;
