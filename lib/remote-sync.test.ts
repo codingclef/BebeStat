@@ -60,6 +60,25 @@ describe("pushMutations conflict safety", () => {
     expect(blocked[0]).toMatchObject({ attempts: 0, lastError: "LOCAL_VALIDATION:MEASUREMENT_VALUE_OUT_OF_RANGE" });
   });
 
+  it("isolates structurally invalid bottle data without retrying or blocking other records", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.where("entityType").equals("BABY").delete();
+    const invalidId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-26T00:00:00.000Z", consumedMl: 60, amountKnown: true });
+    await db.feedingDetails.update(invalidId, { consumedMl: -1 });
+    const validId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-26T01:00:00.000Z", hasUrine: true, hasStool: false });
+    const rpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "APPLIED" }, error: null });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(await db.localMutations.where("entityId").equals(validId).count()).toBe(0);
+    expect(await db.localMutations.where("entityId").equals(invalidId).first()).toMatchObject({
+      attempts: 0,
+      lastError: "LOCAL_VALIDATION:BOTTLE_AMOUNT_INVALID",
+    });
+  });
+
   it("quarantines a version conflict and never sends it again", async () => {
     const { eventId } = await pendingBottle();
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });

@@ -44,6 +44,34 @@ async function assertDateFieldsFit(page: Page) {
   }
 }
 
+async function corruptOnlyMeasurement(page: Page, value: number) {
+  await page.evaluate((nextValue) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("haruwa-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const database = open.result;
+      const transaction = database.transaction("measurementDetails", "readwrite");
+      const store = transaction.objectStore("measurementDetails");
+      const rows = store.getAll();
+      rows.onerror = () => reject(rows.error);
+      rows.onsuccess = () => {
+        const [measurement] = rows.result;
+        if (!measurement) {
+          reject(new Error("Measurement fixture was not created"));
+          return;
+        }
+        store.put({ ...measurement, value: nextValue });
+      };
+      transaction.onerror = () => reject(transaction.error);
+      transaction.oncomplete = () => {
+        database.close();
+        resolve();
+      };
+    };
+  }), value);
+  await page.reload();
+}
+
 test("serves restrictive browser security headers", async ({ page }) => {
   const response = await page.goto("/");
   expect(response).not.toBeNull();
@@ -146,6 +174,39 @@ test("keeps record sheets isolated and saves a past measurement minute", async (
   await expect(page.locator(".timeline-date-group .date-label")).toHaveText(["어제"]);
   await expect(page.locator(".record-measurement")).toContainText("3520g");
   await expect(page.locator(".record-measurement time")).toHaveText("13:24");
+  await assertNoHorizontalOverflow(page);
+});
+
+test("identifies an invalid record, explains its saved value, and clears it after repair", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "다른 기록", exact: true }).click();
+  await page.locator(".other-record-sheet input[type=number]").fill("3000");
+  await page.getByRole("button", { name: "기록하기", exact: true }).click();
+  await corruptOnlyMeasurement(page, 30_230_000);
+
+  await expect(page.getByRole("button", { name: "확인 필요한 기록 보기", exact: true })).toContainText("확인 필요 1건");
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  const reviewEntry = page.locator(".data-review-entry-setting");
+  await expect(reviewEntry).toContainText("확인 필요한 기록 1건");
+  await expect(reviewEntry).toContainText("어떤 기록과 값이 문제인지");
+  await reviewEntry.getByRole("button", { name: "문제 기록 확인하기", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "확인 필요한 기록", exact: true })).toBeVisible();
+  await expect(page.locator(".data-issue-item")).toContainText("측정값이 입력 범위를 벗어났어요");
+  await expect(page.locator(".data-issue-value")).toContainText("30,230,000g");
+  await expect(page.locator(".data-issue-meta")).toContainText("테스트 아이");
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: "수정하기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "측정 기록 수정", exact: true })).toBeVisible();
+  await page.getByLabel("체중").fill("3200");
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await expect(page.getByText("현재 값 문제는 모두 정리됐어요", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "설정으로 돌아가기", exact: true }).click();
+  await expect(page.locator(".data-review-entry-setting")).toHaveCount(0);
   await assertNoHorizontalOverflow(page);
 });
 

@@ -1288,6 +1288,24 @@ button.sync-status {
   line-height: 1.5;
 }
 
+.data-review-entry-setting {
+  padding: var(--space-md);
+  border: 1px solid color-mix(in oklch, var(--sun) 62%, var(--line));
+  border-radius: 1rem;
+  background: color-mix(in oklch, var(--sun-soft) 70%, var(--surface));
+}
+
+.data-review-entry-setting > button {
+  min-height: 3rem;
+  padding-inline: var(--space-md);
+  border: 1px solid var(--sage-deep);
+  border-radius: 0.85rem;
+  color: var(--surface);
+  background: var(--sage-deep);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
 .theme-options {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1456,6 +1474,50 @@ button.sync-status {
   white-space: nowrap;
 }
 
+.sync-detail.needs-review {
+  display: grid;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: var(--space-xs);
+  background: color-mix(in oklch, var(--sun-soft) 72%, var(--surface-soft));
+}
+
+.sync-detail .sync-review-link {
+  display: grid;
+  min-width: 0;
+  min-height: 3.5rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0;
+  color: var(--ink);
+  text-align: start;
+  white-space: normal;
+}
+
+.sync-review-link span {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2xs);
+}
+
+.sync-review-link strong {
+  font-size: 0.7rem;
+}
+
+.sync-review-link small {
+  color: var(--ink-secondary);
+  font-size: 0.6rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.sync-review-link b {
+  color: var(--sage-deep);
+  font-size: 0.64rem;
+  white-space: nowrap;
+}
+
 .sync-health {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1493,6 +1555,18 @@ button.sync-status {
   font-weight: 700;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sync-health dd button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: -0.75rem 0;
+  padding: 0;
+  border: 0;
+  color: var(--sage-deep);
+  background: transparent;
+  font: inherit;
+  text-align: start;
 }
 
 .revision-panel {
@@ -3414,6 +3488,252 @@ button.sync-status {
 .weight-record-list { display: grid; }
 .weight-disclaimer { margin: 0; color: var(--ink-secondary); font-size: 0.62rem; line-height: 1.65; }
 
+/* v0.3.5: explain and recover locally invalid records without retry loops */
+.data-issues-screen {
+  display: grid;
+  align-content: start;
+  gap: var(--space-lg);
+  padding-bottom: max(var(--space-xl), env(safe-area-inset-bottom));
+}
+
+.data-issues-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.data-issues-header p,
+.data-issues-header h1 {
+  margin: 0;
+}
+
+.data-issues-header p {
+  color: var(--ink-secondary);
+  font-size: 0.65rem;
+  letter-spacing: 0.06em;
+}
+
+.data-issues-header h1 {
+  margin-top: var(--space-2xs);
+  font-size: 1.42rem;
+  letter-spacing: -0.045em;
+}
+
+.data-issues-intro {
+  display: grid;
+  gap: var(--space-xs);
+  padding-block: 0 var(--space-md);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.data-issues-intro strong {
+  font-size: 0.88rem;
+}
+
+.data-issues-intro span {
+  max-width: 36rem;
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  line-height: 1.65;
+}
+
+.data-issue-list {
+  display: grid;
+}
+
+.data-issue-item {
+  display: grid;
+  grid-template-columns: 2.35rem minmax(0, 1fr);
+  gap: var(--space-sm);
+  padding: var(--space-lg) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.data-issue-item:first-child {
+  padding-top: 0;
+}
+
+.data-issue-index {
+  display: grid;
+  width: 2.1rem;
+  height: 2.1rem;
+  place-items: center;
+  border-radius: 50%;
+  color: color-mix(in oklch, var(--coral) 75%, var(--ink));
+  background: color-mix(in oklch, var(--coral) 11%, var(--surface));
+  font-size: 0.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-issue-body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-sm);
+}
+
+.data-issue-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2xs) var(--space-xs);
+  color: var(--ink-faint);
+  font-size: 0.58rem;
+}
+
+.data-issue-meta span,
+.data-issue-meta b {
+  color: var(--ink-secondary);
+}
+
+.data-issue-meta b {
+  font-weight: 800;
+}
+
+.data-issue-meta time {
+  font-variant-numeric: tabular-nums;
+}
+
+.data-issue-body h2,
+.data-issue-body p {
+  margin: 0;
+}
+
+.data-issue-body h2 {
+  font-size: 0.82rem;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+
+.data-issue-body p {
+  color: var(--ink-secondary);
+  font-size: 0.64rem;
+  line-height: 1.6;
+}
+
+.data-issue-value {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: var(--space-sm);
+  border: 1px solid color-mix(in oklch, var(--sun) 54%, var(--line));
+  border-radius: 0.75rem;
+  background: color-mix(in oklch, var(--sun-soft) 66%, var(--surface));
+}
+
+.data-issue-value dt {
+  color: var(--ink-secondary);
+  font-size: 0.56rem;
+}
+
+.data-issue-value dd {
+  overflow-wrap: anywhere;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.data-issue-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.data-issue-actions button,
+.data-issue-delete button,
+.data-issues-empty button {
+  min-height: 2.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  color: var(--ink-secondary);
+  background: var(--surface);
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+
+.data-issue-actions button:only-child {
+  grid-column: 1 / -1;
+}
+
+.data-issue-actions button.primary {
+  border-color: var(--sage);
+  color: var(--surface);
+  background: var(--sage);
+}
+
+.data-issue-delete {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  border: 1px solid color-mix(in oklch, var(--coral) 38%, var(--line));
+  border-radius: 0.8rem;
+  background: color-mix(in oklch, var(--coral) 7%, var(--surface));
+}
+
+.data-issue-delete > span {
+  color: var(--ink-secondary);
+  font-size: 0.62rem;
+  line-height: 1.55;
+}
+
+.data-issue-delete > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.data-issue-delete button:last-child {
+  border-color: var(--coral);
+  color: var(--surface);
+  background: var(--coral);
+}
+
+.data-issues-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-sm);
+  padding: var(--space-xl) 0;
+}
+
+.data-issues-empty i {
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+}
+
+.data-issues-empty i svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.data-issues-empty strong {
+  font-size: 0.9rem;
+}
+
+.data-issues-empty span {
+  max-width: 30rem;
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  line-height: 1.6;
+}
+
+.data-issues-empty button {
+  min-width: 9rem;
+  padding-inline: var(--space-md);
+  border-color: var(--sage);
+  color: var(--surface);
+  background: var(--sage);
+}
+
 .hospital-screen { display: grid; align-content: start; gap: var(--space-lg); padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 .hospital-header { display: flex; align-items: start; gap: var(--space-md); }
 .hospital-header button { min-width: 2.75rem; min-height: 2.75rem; padding: 0; border: 0; color: var(--sage-deep); background: transparent; font-size: 0.72rem; font-weight: 700; }
@@ -3801,6 +4121,34 @@ button.sync-status {
 @container (max-width: 350px) {
   .screen {
     padding-inline: 1rem;
+  }
+
+  .sync-detail.needs-review {
+    grid-template-columns: 1fr;
+  }
+
+  .sync-detail.needs-review > button:last-child {
+    justify-self: start;
+  }
+
+  .data-issue-item {
+    grid-template-columns: 2rem minmax(0, 1fr);
+    gap: var(--space-xs);
+  }
+
+  .data-issue-index {
+    width: 1.8rem;
+    height: 1.8rem;
+  }
+
+  .data-issue-actions,
+  .data-issue-delete > div {
+    grid-template-columns: 1fr;
+  }
+
+  .data-issue-actions button,
+  .data-issue-actions button:only-child {
+    grid-column: auto;
   }
 
   .analysis-section-heading {

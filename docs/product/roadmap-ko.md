@@ -1,6 +1,6 @@
 # HARUWA 제품 로드맵
 
-> 갱신일: 2026-08-30
+> 갱신일: 2026-08-31
 > 현재 production 사양: [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)
 
 이 문서는 아직 제공하지 않는 기능만 관리한다. 구현과 production 배포가 끝난 기능은 현재 사양으로 옮긴다.

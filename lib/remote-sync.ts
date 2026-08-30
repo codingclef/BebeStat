@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail } from "./domain";
 import { createUuidV7, nowIso } from "./domain";
+import { findCareValidationIssue } from "./care-validation";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
-import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
+import { LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
 
 type RemoteRow = Record<string, unknown>;
@@ -182,10 +183,7 @@ async function markMutationBlocked(db: HaruwaDatabase, group: LocalMutation[], m
 }
 
 function localPayloadValidationError(payload: Awaited<ReturnType<typeof currentCarePayload>>) {
-  if (payload.event.deletedAt || payload.event.eventType !== "MEASUREMENT") return null;
-  const measurement = payload.measurement;
-  if (!measurement) return "MEASUREMENT_DETAIL_REQUIRED";
-  return isMeasurementValueValid(measurement.kind, measurement.value) ? null : "MEASUREMENT_VALUE_OUT_OF_RANGE";
+  return findCareValidationIssue(payload)?.code ?? null;
 }
 
 function isVersionConflict(error: { code?: string; message?: string }) {

@@ -1,7 +1,7 @@
 # HARUWA 구현 안전수칙과 회귀 방지 기준
 
 > 상태: 구현 시 반드시 지켜야 하는 필수 규칙
-> 갱신일: 2026-08-30
+> 갱신일: 2026-08-31
 > 관련 사고: 2026-08-27 Supabase CPU 100% 및 health check 실패
 
 이 문서는 권장사항 모음이 아니다. 기록 손실, 다기기 불일치, 원격 DB 과부하를 막기 위한 구현 불변 조건과 배포 승인 기준이다. 동기화, 저장소, migration, 인증, 백업, 삭제, 수유 타이머를 변경하기 전에 반드시 읽는다.
@@ -31,6 +31,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 8. 기본 화면 snapshot은 기간 상한을 둔다. 오래된 원자료는 삭제하지 않고 compound index를 사용한 명시적 구간 조회로만 추가한다.
 9. 지원하는 browser에서는 `navigator.storage.persist()`를 한 번 요청하되 거절·미지원이 기록 실패가 되어서는 안 된다.
 10. 측정값 range validation은 UI, repository, 백업 복원, sync 전송, DB constraint에 같은 기준으로 적용한다. 어느 한 경로도 IndexedDB 직접 입력을 신뢰하지 않는다.
+11. 지원하는 모든 care event는 repository 저장 전 입력 검증과 sync 직전 공통 bundle 검증을 거친다. 확인 화면은 그 공통 판정 결과의 기록 종류·시각·현재값·이유를 표시하며 별도 원격 조회나 sync trigger를 만들지 않는다.
 
 필수 회귀 테스트:
 
@@ -39,6 +40,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - pending row에서 cursor가 멈추고 다음 sync에서 원격 winner를 다시 받는지
 - migration fixture에 pending mutation과 활성 타이머가 있어도 보존되는지
 - 기본 snapshot 상한 밖의 원자료가 구간 timeline 조회와 전체 backup에는 남아 있는지
+- snapshot 상한 밖이라도 validation으로 격리된 entity는 확인 화면에서 식별·수정·삭제할 수 있는지
 
 ## 3. Supabase 부하 상한
 
@@ -68,6 +70,8 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 - 503, timeout, offline 같은 일시적 오류: mutation을 보존하고 attempts/error를 기록한 뒤 bounded backoff로 다음 자동 기회를 기다림.
 - 인증·권한·validation 오류: 자동 반복으로 해결되지 않으므로 사용자 또는 운영 확인 상태로 종료해야 함.
 - 영구 validation 오류가 있는 entity는 RPC 호출 없이 `확인 필요`로 표시하고 같은 sync pass의 다른 entity 처리를 계속한다. 한 불량 mutation 때문에 전체 queue를 throw로 중단하지 않는다.
+- `확인 필요`는 건수만 노출하지 않는다. 아이, 기록 종류, 발생 시각, 현재 저장값, 문제 이유와 가능한 수정·삭제 동작을 제공한다. raw payload 전체나 내부 오류 stack은 노출하지 않는다.
+- 사용자가 값을 고치면 새 local mutation 한 건으로 표현하고, 자동 반복을 추가하지 않은 다음 bounded sync에서 같은 entity group을 정상 정리한다.
 
 격리된 legacy conflict의 migration mutation에는 원본 conflict ID를 남긴다. 그 migration mutation만 있는 group이 다시 conflict를 받으면 mutation을 제거하고 새 conflict를 만들지 않는다. 사용자의 새 수정 mutation이 같은 group에 있으면 별개의 edit이므로 이 terminal 처리에 포함하지 않는다.
 
@@ -230,6 +234,8 @@ npm run db:test
 - 503/timeout에서 30초~30분 backoff가 유지됨
 - pull이 mutation을 생성하지 않음
 - pending row 때문에 cursor가 원격 변경을 영구히 건너뛰지 않음
+- 영구 validation 오류 entity의 RPC 호출은 0회이고 같은 pass의 정상 entity는 처리됨
+- 문제값 수정 뒤 확인 목록은 즉시 사라지고 기존 격리 mutation은 다음 bounded sync 한 번으로 정리됨
 
 ### 수유 타이머 변경 승인 기준
 

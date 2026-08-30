@@ -82,6 +82,19 @@ describe("CareRepository", () => {
     expect(details.some((detail) => !detail.amountKnown && detail.consumedMl === null)).toBe(true);
   });
 
+  it("rejects malformed bottle values and timestamps before writing local data", async () => {
+    const baby = await createBaby();
+    await db.localMutations.clear();
+
+    await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "not-a-date", consumedMl: 60, amountKnown: true })).rejects.toThrow("Event time");
+    await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: Number.NaN, amountKnown: true })).rejects.toThrow("Bottle amounts");
+    await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, offeredMl: -1, amountKnown: true })).rejects.toThrow("Bottle amounts");
+    await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, amountKnown: false })).rejects.toThrow("Bottle amounts");
+
+    expect(await db.careEvents.count()).toBe(0);
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
   it("keeps the live app snapshot bounded while loading older timeline details on demand", async () => {
     const baby = await createBaby();
     const oldEventId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-01-10T00:00:00.000Z", consumedMl: 50, amountKnown: true });
@@ -93,6 +106,20 @@ describe("CareRepository", () => {
     const timeline = await repository.timelineSnapshot(baby.id, Date.parse("2026-01-01T00:00:00.000Z"), "FEEDING");
     expect(timeline.events.map((event) => event.id)).toContain(oldEventId);
     expect(timeline.feedingDetails).toEqual([expect.objectContaining({ eventId: oldEventId, consumedMl: 50 })]);
+  });
+
+  it("keeps an old quarantined record available for guided repair", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2025-01-10T00:00:00.000Z", hasUrine: true, hasStool: false });
+    await db.diaperDetails.update(eventId, { hasUrine: false });
+    const mutation = await db.localMutations.where("entityId").equals(eventId).first();
+    expect(mutation).toBeDefined();
+    await db.localMutations.update(mutation!.id, { lastError: "LOCAL_VALIDATION:DIAPER_SELECTION_REQUIRED" });
+
+    const snapshot = await repository.snapshot(30);
+    expect(snapshot.events.map((event) => event.id)).toContain(eventId);
+    expect(snapshot.diaperDetails).toEqual([expect.objectContaining({ eventId, hasUrine: false, hasStool: false })]);
+    expect(snapshot.blockedCount).toBe(1);
   });
 
   it("updates one diaper event when urine and stool occur together", async () => {
@@ -199,6 +226,21 @@ describe("CareRepository", () => {
     await expect(repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-25T02:00:00.000Z", kind: "WEIGHT", value: 30_230_000, measuredAtFacility: false })).rejects.toThrow("99,999g");
     await expect(repository.recordMeasurement({ babyId: baby.id, occurredAt: "2026-08-25T02:00:00.000Z", kind: "TEMPERATURE", value: 450, measuredAtFacility: false })).rejects.toThrow("45.0°C");
     expect(await db.measurementDetails.count()).toBe(0);
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
+  it("rejects an oversized note before writing local data or mutations", async () => {
+    const baby = await createBaby();
+    await db.localMutations.clear();
+
+    await expect(repository.recordMeasurement({
+      babyId: baby.id,
+      occurredAt: "2026-08-25T02:00:00.000Z",
+      kind: "WEIGHT",
+      value: 3_200,
+      note: "가".repeat(2_001),
+    })).rejects.toThrow("2,000");
+    expect(await db.careEvents.count()).toBe(0);
     expect(await db.localMutations.count()).toBe(0);
   });
 

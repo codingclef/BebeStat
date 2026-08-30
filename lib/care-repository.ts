@@ -20,8 +20,27 @@ import type {
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
 import { HaruwaDatabase } from "./local-db";
 import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
+import { MAX_FUTURE_EVENT_MS } from "./care-validation";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
+
+function assertEventTimestamp(value: string) {
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) throw new Error("Event time is invalid");
+  if (timestamp > Date.now() + MAX_FUTURE_EVENT_MS) throw new Error("Event time cannot be more than five minutes in the future");
+}
+
+function assertBottleAmounts(input: Pick<RecordBottleInput, "amountKnown" | "consumedMl" | "offeredMl">) {
+  const consumedIsValid = input.amountKnown
+    ? input.consumedMl !== null && Number.isFinite(input.consumedMl) && input.consumedMl >= 0 && input.consumedMl <= 9_999.9
+    : input.consumedMl === null;
+  const offeredIsValid = input.offeredMl === undefined || input.offeredMl === null || (Number.isFinite(input.offeredMl) && input.offeredMl >= 0 && input.offeredMl <= 9_999.9);
+  if (!consumedIsValid || !offeredIsValid) throw new Error("Bottle amounts must be finite and zero or greater");
+}
+
+function assertNote(note: string | null | undefined) {
+  if ((note?.length ?? 0) > 2_000) throw new Error("A record note cannot exceed 2,000 characters");
+}
 
 export type TimelineSnapshot = Pick<CareSnapshot, "events" | "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems"> & {
   hasOlder: boolean;
@@ -180,6 +199,9 @@ export class CareRepository {
     const state = storedState;
     const loadedIds = new Set(events.map((event) => event.id));
     const alwaysIncludedIds = new Set(state.activeTimers.map((timer) => timer.eventId));
+    pendingMutations
+      .filter((item) => item.entityType === "CARE_EVENT" && item.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX))
+      .forEach((item) => alwaysIncludedIds.add(item.entityId));
     const weightDetailRows = await this.db.measurementDetails.where("kind").equals("WEIGHT").toArray();
     weightDetailRows.forEach((detail) => alwaysIncludedIds.add(detail.eventId));
     const alwaysIncludedEvents = await this.db.careEvents.bulkGet([...alwaysIncludedIds]);
@@ -276,7 +298,8 @@ export class CareRepository {
   }
 
   async recordBottle(input: RecordBottleInput) {
-    if (input.amountKnown && (input.consumedMl === null || input.consumedMl < 0)) throw new Error("A known bottle amount must be zero or greater");
+    assertEventTimestamp(input.occurredAt);
+    assertBottleAmounts(input);
     const timestamp = await this.editTimestamp();
     const event: CareEvent = {
       id: createUuidV7(),
@@ -308,6 +331,7 @@ export class CareRepository {
   }
 
   async recordDiaper(input: RecordDiaperInput) {
+    assertEventTimestamp(input.occurredAt);
     if (!input.hasUrine && !input.hasStool) throw new Error("A diaper record needs urine or stool");
     const timestamp = await this.editTimestamp();
     const event: CareEvent = {
@@ -354,6 +378,7 @@ export class CareRepository {
   }
 
   async startSleep(babyId: string, requestedStartedAt?: string) {
+    if (requestedStartedAt) assertEventTimestamp(requestedStartedAt);
     const activeSleep = await this.db.careEvents.where("scopeId").equals(this.scopeId)
       .filter((event) => event.babyId === babyId && event.eventType === "SLEEP" && !event.endedAt && !event.deletedAt).first();
     if (activeSleep) return activeSleep.id;
@@ -371,6 +396,7 @@ export class CareRepository {
   }
 
   async finishSleep(eventId: string, requestedEndedAt?: string) {
+    if (requestedEndedAt) assertEventTimestamp(requestedEndedAt);
     const timestamp = requestedEndedAt ?? await this.editTimestamp();
     await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
       const event = await this.db.careEvents.get(eventId);
@@ -384,6 +410,8 @@ export class CareRepository {
   }
 
   async recordMeasurement(input: RecordMeasurementInput) {
+    assertEventTimestamp(input.occurredAt);
+    assertNote(input.note);
     if (!isMeasurementValueValid(input.kind, input.value)) throw new Error(measurementValueError(input.kind));
     const timestamp = await this.editTimestamp();
     const event: CareEvent = {
@@ -405,6 +433,9 @@ export class CareRepository {
   }
 
   async recordObservation(input: RecordObservationInput) {
+    assertEventTimestamp(input.occurredAt);
+    if (input.endedAt) assertEventTimestamp(input.endedAt);
+    assertNote(input.note);
     const timestamp = await this.editTimestamp();
     if (input.endedAt && new Date(input.endedAt).getTime() <= new Date(input.occurredAt).getTime()) {
       throw new Error("Observation end time must be later than its start time");
@@ -424,6 +455,7 @@ export class CareRepository {
   }
 
   async startBreastFeeding(babyId: string, side: "LEFT" | "RIGHT", requestedStartedAt?: string) {
+    if (requestedStartedAt) assertEventTimestamp(requestedStartedAt);
     const state = await this.appState();
     if (state.activeTimers.some((timer) => timer.babyId === babyId)) throw new Error("A timer is already active for this baby");
     const timestamp = await this.editTimestamp();
@@ -446,6 +478,7 @@ export class CareRepository {
   }
 
   async switchBreastSide(eventId: string, side: "LEFT" | "RIGHT", requestedAt?: string) {
+    if (requestedAt) assertEventTimestamp(requestedAt);
     return this.enqueueFeedingTimerOperation(eventId, async () => {
       const at = requestedAt ?? await this.editTimestamp();
       await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
@@ -467,6 +500,7 @@ export class CareRepository {
   }
 
   async pauseBreastFeeding(eventId: string, requestedAt?: string) {
+    if (requestedAt) assertEventTimestamp(requestedAt);
     return this.enqueueFeedingTimerOperation(eventId, async () => {
       const at = requestedAt ?? await this.editTimestamp();
       await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
@@ -485,6 +519,7 @@ export class CareRepository {
   }
 
   async resumeBreastFeeding(eventId: string, requestedAt?: string) {
+    if (requestedAt) assertEventTimestamp(requestedAt);
     return this.enqueueFeedingTimerOperation(eventId, async () => {
       const at = requestedAt ?? await this.editTimestamp();
       await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
@@ -501,6 +536,7 @@ export class CareRepository {
   }
 
   async finishBreastFeeding(eventId: string, requestedEndedAt?: string) {
+    if (requestedEndedAt) assertEventTimestamp(requestedEndedAt);
     return this.enqueueFeedingTimerOperation(eventId, async () => {
       const endedAt = requestedEndedAt ?? await this.editTimestamp();
       await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
@@ -518,6 +554,10 @@ export class CareRepository {
   }
 
   async updateEvent(input: UpdateEventInput) {
+    assertEventTimestamp(input.occurredAt);
+    if (input.endedAt) assertEventTimestamp(input.endedAt);
+    if (input.bottle) assertBottleAmounts(input.bottle);
+    assertNote(input.note);
     if (input.measurement && !isMeasurementValueValid(input.measurement.kind, input.measurement.value)) {
       throw new Error(measurementValueError(input.measurement.kind));
     }

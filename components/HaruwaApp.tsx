@@ -9,6 +9,7 @@ import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
 import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
+import { getCareValidationIssues } from "@/lib/care-validation";
 import { useCareData } from "@/lib/use-care-data";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
@@ -32,13 +33,14 @@ import {
 } from "./Icons";
 import { BackupRestorePanel } from "./BackupRestorePanel";
 import { DateTimeLocalField } from "./DateTimeLocalField";
+import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { WeightChangeView } from "./AnalysisVisualization";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 
-type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "settings";
+type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
@@ -200,7 +202,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const [babyName, setBabyName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [birthTime, setBirthTime] = useState("");
-  const [tick, setTick] = useState(0);
+  const [tick, setTick] = useState(() => Date.now());
   const [notifiedTimerId, setNotifiedTimerId] = useState<string | null>(null);
   const [logoutConfirm, setLogoutConfirm] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -233,7 +235,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
   const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
   const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
   const remoteEnabled = scopeId !== LOCAL_SCOPE_ID;
-  const syncLabel = !remoteEnabled ? t.savedLocal
+  const validationNow = Math.floor(tick / 60_000) * 60_000;
+  const validationIssues = useMemo(() => getCareValidationIssues(data.snapshot, validationNow), [data.snapshot, validationNow]);
+  const attentionCount = validationIssues.length;
+  const syncLabel = attentionCount > 0 ? (locale === "ko" ? `확인 필요 ${attentionCount}건` : `要確認 ${attentionCount}件`)
+    : !remoteEnabled ? t.savedLocal
     : data.snapshot.conflictCount > 0 ? (locale === "ko" ? `충돌 ${data.snapshot.conflictCount}건` : `競合 ${data.snapshot.conflictCount}件`)
     : data.snapshot.syncState?.status === "SYNCING" ? (locale === "ko" ? "동기화 중" : "同期中")
     : data.snapshot.syncState?.status === "OFFLINE" ? (locale === "ko" ? "오프라인 저장" : "オフライン保存")
@@ -548,7 +554,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
               </select>
               <ChevronIcon />
             </label>
-            <button className="sync-status" type="button" onClick={remoteEnabled ? requestManualSync : undefined} aria-label={remoteEnabled ? (locale === "ko" ? "지금 동기화" : "今すぐ同期") : undefined}><i><CheckIcon /></i>{syncLabel}</button>
+            <button className="sync-status" type="button" onClick={attentionCount > 0 ? () => navigate("issues") : remoteEnabled ? requestManualSync : undefined} aria-label={attentionCount > 0 ? (locale === "ko" ? "확인 필요한 기록 보기" : "確認が必要な記録を表示") : remoteEnabled ? (locale === "ko" ? "지금 동기화" : "今すぐ同期") : undefined}><i><CheckIcon /></i>{syncLabel}</button>
           </header>
           <p className="baby-age">{babyAgeLabel(activeBaby, locale)}</p>
 
@@ -670,6 +676,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
 
       {view === "hospital" && <HospitalView baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("settings")} />}
 
+      {view === "issues" && <DataIssuesView locale={locale} babies={data.snapshot.babies} issues={validationIssues} blockedCount={data.snapshot.blockedCount} onBack={() => navigate("settings")} onOpen={setEditingId} onDelete={async (eventId) => {
+        await data.deleteEvent(eventId);
+        showSaved(locale === "ko" ? "문제가 있던 기록을 삭제했어요" : "問題のある記録を削除しました", t.undone, () => { void data.restoreEvent(eventId); setSnackbar(null); });
+      }} />}
+
       {view === "settings" && (
         <div className="screen settings-screen">
           <header className="title-header"><div><p>HARUWA</p><h1>{t.preferences}</h1></div><Image src="/icon.svg" alt="" width="48" height="48" /></header>
@@ -710,6 +721,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             <div className="setting-copy"><strong>{locale === "ko" ? "기기 암호화 백업" : "端末の暗号化バックアップ"}</strong><span>{backupTimeLabel(lastBackupAt, locale)}</span></div>
             <a href="/rescue">{locale === "ko" ? "백업 파일 만들기" : "バックアップを作成"}</a>
           </section>
+          {attentionCount > 0 && <section className="setting-section data-review-entry-setting">
+            <div className="setting-copy"><strong>{locale === "ko" ? `확인 필요한 기록 ${attentionCount}건` : `確認が必要な記録 ${attentionCount}件`}</strong><span>{locale === "ko" ? "어떤 기록과 값이 문제인지 확인하고 바로 수정하거나 삭제해요." : "問題のある記録と値を確認し、その場で修正または削除できます。"}</span></div>
+            <button type="button" onClick={() => navigate("issues")}>{locale === "ko" ? "문제 기록 확인하기" : "問題のある記録を確認"}</button>
+          </section>}
           {remoteEnabled && <section className="account-settings">
             <div className="setting-copy"><strong>{locale === "ko" ? "가족 계정" : "家族アカウント"}</strong><span>{authEmail} · {role === "owner" ? (locale === "ko" ? "소유자" : "オーナー") : (locale === "ko" ? "부모" : "保護者")}</span></div>
             {role === "owner" && onCreateInvite && <div className="family-invite-panel">
@@ -718,13 +733,16 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
               {inviteError && <p className="invite-error" role="alert">{inviteError}</p>}
               {familyInvite && <div className="invite-result"><span>{familyInvite.invitedEmail}</span><strong>{familyInvite.code.slice(0, 4)}-{familyInvite.code.slice(4)}</strong><small>{locale === "ko" ? "1시간 이내에 아내분이 로그인한 뒤 입력해주세요. 새 코드를 만들면 이 코드는 무효가 돼요." : "1時間以内に相手がログインして入力してください。新しいコードを発行すると、このコードは無効になります。"}</small><button type="button" onClick={() => void copyInviteCode()}>{locale === "ko" ? "코드 복사" : "コードをコピー"}</button></div>}
             </div>}
-            <div className="sync-detail"><span>{data.snapshot.blockedCount > 0 ? (locale === "ko" ? `확인이 필요한 기록 ${data.snapshot.blockedCount}건 · 다른 기록은 계속 동기화해요` : `確認が必要な記録 ${data.snapshot.blockedCount}件・ほかの記録は同期を続けます`) : data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span><button onClick={requestManualSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button></div>
+            <div className={`sync-detail${attentionCount > 0 ? " needs-review" : ""}`}>
+              {attentionCount > 0 ? <button className="sync-review-link" type="button" onClick={() => navigate("issues")}><span><strong>{locale === "ko" ? `확인이 필요한 기록 ${attentionCount}건` : `確認が必要な記録 ${attentionCount}件`}</strong><small>{locale === "ko" ? "문제 값과 이유를 보고 수정하거나 삭제할 수 있어요." : "問題の値と理由を確認し、修正または削除できます。"}</small></span><b>{locale === "ko" ? "기록 확인" : "記録を確認"} ›</b></button> : <span>{data.snapshot.pendingCount > 0 ? (locale === "ko" ? `동기화 대기 ${data.snapshot.pendingCount}건` : `同期待ち ${data.snapshot.pendingCount}件`) : (locale === "ko" ? "모든 기록이 서버에 저장됐어요" : "すべての記録がサーバーに保存されました")}</span>}
+              <button onClick={requestManualSync}>{locale === "ko" ? "지금 동기화" : "今すぐ同期"}</button>
+            </div>
             <dl className="sync-health" aria-label={locale === "ko" ? "동기화 상태 상세" : "同期状態の詳細"}>
               <div><dt>{locale === "ko" ? "최근 성공" : "最終成功"}</dt><dd>{syncTimeLabel(data.snapshot.syncState?.lastSuccessfulSyncAt, locale)}</dd></div>
               <div><dt>{locale === "ko" ? "대기 기록" : "待機中"}</dt><dd>{data.snapshot.pendingCount}</dd></div>
               <div><dt>{locale === "ko" ? "미해결 충돌" : "未解決競合"}</dt><dd>{data.snapshot.conflictCount}</dd></div>
               <div><dt>{locale === "ko" ? "연속 실패" : "連続失敗"}</dt><dd>{data.snapshot.syncState?.consecutiveFailures ?? 0}</dd></div>
-              <div><dt>{locale === "ko" ? "확인 필요" : "要確認"}</dt><dd>{data.snapshot.blockedCount}</dd></div>
+              <div><dt>{locale === "ko" ? "확인 필요" : "要確認"}</dt><dd>{attentionCount > 0 ? <button type="button" onClick={() => navigate("issues")}>{attentionCount} ›</button> : 0}</dd></div>
               <div><dt>{locale === "ko" ? "현재 상태" : "現在の状態"}</dt><dd>{data.snapshot.syncState?.status ?? "IDLE"}</dd></div>
             </dl>
             <RevisionHistoryPanel scopeId={scopeId} locale={locale} babies={data.snapshot.babies} onRestore={async (input) => {
@@ -733,11 +751,11 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, authEmail = "", role = nul
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.4 · 가족 베타" : "v0.3.4・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.4-beta" : "HARUWA 0.3.4-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.5 · 가족 베타" : "v0.3.5・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.5-beta" : "HARUWA 0.3.5-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 
-      {view !== "timer" && view !== "hospital" && view !== "development" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" || view === "weight" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
+      {view !== "timer" && view !== "hospital" && view !== "development" && view !== "issues" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" || view === "weight" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
 
       {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}
