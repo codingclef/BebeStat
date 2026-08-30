@@ -310,6 +310,8 @@ describe("remote timer reconciliation", () => {
       occurred_at: "2026-08-27T09:17:47.156Z",
       ended_at: "2026-08-27T09:33:42.943Z",
       note: null,
+      created_by: "owner-user-id",
+      updated_by: "parent-user-id",
       version: 5,
       created_at: "2026-08-27T09:17:47.156Z",
       updated_at: "2026-08-27T09:34:00.000Z",
@@ -343,6 +345,7 @@ describe("remote timer reconciliation", () => {
     const segments = await db.feedingSegments.where("eventId").equals(eventId).toArray();
     expect(state?.activeTimers).toEqual([]);
     expect(event?.endedAt).toBe("2026-08-27T09:33:42.943Z");
+    expect(event).toMatchObject({ createdBy: "owner-user-id", updatedBy: "parent-user-id" });
     expect(segments.every((item) => item.endedAt !== null)).toBe(true);
   });
 
@@ -353,6 +356,7 @@ describe("remote timer reconciliation", () => {
     const applied = await applyRemoteEvent(db, scopeId, {
       id: eventId, family_id: scopeId, baby_id: baby.id, event_type: "OBSERVATION",
       occurred_at: "2026-08-28T01:00:00.000Z", ended_at: null, note: "볼",
+      created_by: "parent-user-id", updated_by: "parent-user-id",
       version: 1, created_at: "2026-08-28T01:00:00.000Z", updated_at: "2026-08-28T01:00:00.000Z",
       client_edited_at: "2026-08-28T01:00:00.000Z", deleted_at: null,
       feeding_details: [], feeding_segments: [], diaper_details: [], measurement_details: [],
@@ -360,6 +364,7 @@ describe("remote timer reconciliation", () => {
     });
     expect(applied).toBe(true);
     expect(await db.healthObservationItems.where("eventId").equals(eventId).toArray()).toEqual([expect.objectContaining({ code: "RASH", value: "PRESENT" })]);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ createdBy: "parent-user-id", updatedBy: "parent-user-id" });
     expect(await db.localMutations.count()).toBe(0);
   });
 });

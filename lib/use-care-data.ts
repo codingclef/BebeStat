@@ -24,14 +24,14 @@ const emptySnapshot: CareSnapshot = {
   conflictCount: 0,
 };
 
-export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void) {
+export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, actorId: string | null = null) {
   const repositoryRef = useRef<CareRepository | null>(null);
   const [snapshot, setSnapshot] = useState<CareSnapshot>(emptySnapshot);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const repository = new CareRepository(getHaruwaDatabase(), scopeId);
+    const repository = new CareRepository(getHaruwaDatabase(), scopeId, actorId);
     repositoryRef.current = repository;
     let cancelled = false;
     let subscription: { unsubscribe: () => void } | null = null;
@@ -60,7 +60,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void) {
       subscription?.unsubscribe();
       repositoryRef.current = null;
     };
-  }, [scopeId]);
+  }, [actorId, scopeId]);
 
   const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>) => {
     const repository = repositoryRef.current;

@@ -35,8 +35,9 @@ function restoreError(cause: unknown, locale: Locale) {
 
 function duplicateLabel(candidate: BackupMergeDuplicateCandidate, locale: Locale) {
   if (candidate.kind === "BOTTLE") {
-    if (!candidate.bottleAmountKnown) return locale === "ko" ? "분유 · 양 모름" : "ミルク・量不明";
-    return locale === "ko" ? `분유 · ${candidate.bottleMl ?? 0}ml` : `ミルク・${candidate.bottleMl ?? 0}ml`;
+    const label = candidate.bottleMilkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : (locale === "ko" ? "분유" : "ミルク");
+    if (!candidate.bottleAmountKnown) return `${label}${locale === "ko" ? " · 양 모름" : "・量不明"}`;
+    return `${label}${locale === "ko" ? " · " : "・"}${candidate.bottleMl ?? 0}ml`;
   }
   if (candidate.kind === "DIAPER") {
     const parts = [candidate.hasUrine ? (locale === "ko" ? "소변" : "おしっこ") : null, candidate.hasStool ? (locale === "ko" ? "대변" : "うんち") : null].filter(Boolean);

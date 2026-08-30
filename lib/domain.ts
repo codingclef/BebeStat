@@ -1,6 +1,8 @@
 export const LOCAL_SCOPE_ID = "local-family";
 
 export type Locale = "ko" | "ja";
+export type FamilyRole = "owner" | "parent";
+export type FamilyRecorder = { userId: string; role: FamilyRole };
 export type FeedingMethod = "BREAST" | "BOTTLE";
 export type MilkType = "FORMULA" | "EXPRESSED_BREAST_MILK";
 export type FeedingSide = "LEFT" | "RIGHT";
@@ -60,6 +62,10 @@ export type CareEvent = {
   occurredAt: string;
   endedAt: string | null;
   note: string | null;
+  /** Supabase profile UUID. Older local rows can be null until their one-time metadata refresh completes. */
+  createdBy?: string | null;
+  /** Supabase profile UUID for the most recent edit. */
+  updatedBy?: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;

@@ -26,9 +26,10 @@ function revisionSummary(revision: RecoverableRevision, locale: Locale) {
   }
   if (revision.kind === "BOTTLE") {
     const bottle = revision.input.bottle;
+    const label = bottle?.milkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : (locale === "ko" ? "분유" : "ミルク");
     return bottle?.amountKnown
-      ? (locale === "ko" ? `분유 · ${bottle.consumedMl ?? 0}ml` : `ミルク・${bottle.consumedMl ?? 0}ml`)
-      : (locale === "ko" ? "분유 · 양 모름" : "ミルク・量不明");
+      ? `${label}${locale === "ko" ? " · " : "・"}${bottle.consumedMl ?? 0}ml`
+      : `${label}${locale === "ko" ? " · 양 모름" : "・量不明"}`;
   }
   const diaper = revision.input.diaper;
   const parts = [diaper?.hasUrine ? (locale === "ko" ? "소변" : "おしっこ") : null, diaper?.hasStool ? (locale === "ko" ? "대변" : "うんち") : null].filter(Boolean);

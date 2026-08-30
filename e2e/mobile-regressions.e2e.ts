@@ -214,9 +214,11 @@ test("filters every shipped timeline record category without horizontal overflow
   await configureDevice(page);
   await onboard(page);
 
-  await page.getByRole("button", { name: "분유 기록", exact: true }).click();
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await expect(page.getByRole("button", { name: "분유", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await page.getByRole("button", { name: "유축 모유", exact: true }).click();
   await page.locator(".amount-chips button").first().click();
-  await page.getByRole("button", { name: "분유 기록하기", exact: true }).click();
+  await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
   await page.getByRole("button", { name: "소변", exact: true }).click();
   await page.getByRole("button", { name: "수면 시작", exact: true }).click();
   await page.locator(".active-sleep-banner").click();
@@ -247,6 +249,21 @@ test("filters every shipped timeline record category without horizontal overflow
 
   await page.getByRole("button", { name: "전체", exact: true }).click();
   await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(5);
+  await assertNoHorizontalOverflow(page);
+});
+
+test("requires and preserves an explicit bottle milk type in Japanese", async ({ page }) => {
+  await configureDevice(page, "ja", "dark");
+  await onboard(page, "ja");
+
+  await page.getByRole("button", { name: "哺乳びん", exact: true }).click();
+  const formula = page.getByRole("button", { name: "ミルク", exact: true });
+  const expressed = page.getByRole("button", { name: "搾母乳", exact: true });
+  await expect(formula).toHaveAttribute("aria-pressed", "false");
+  await expect(expressed).toHaveAttribute("aria-pressed", "false");
+  await expressed.click();
+  await page.locator(".amount-chips button").first().click();
+  await expect(page.getByRole("button", { name: "哺乳びん授乳を記録", exact: true })).toBeEnabled();
   await assertNoHorizontalOverflow(page);
 });
 

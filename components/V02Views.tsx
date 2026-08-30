@@ -188,7 +188,7 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
     <AnalysisRangeTabs locale={locale} value={range} onChange={onRangeChange} />
     <p className="analysis-scope">{scopeLabel}</p>
     <section className="analysis-metrics">
-      <div><span>{locale === "ko" ? "수유" : "授乳"}</span><strong>{m.feedingCount}{locale === "ko" ? "회" : "回"}</strong><small>{locale === "ko" ? `모유 ${m.breastCount} · 분유 ${m.bottleCount}` : `母乳 ${m.breastCount}・ミルク ${m.bottleCount}`}</small></div>
+      <div><span>{locale === "ko" ? "수유" : "授乳"}</span><strong>{m.feedingCount}{locale === "ko" ? "회" : "回"}</strong><small>{locale === "ko" ? `모유 ${m.breastCount} · 젖병 ${m.bottleCount}` : `母乳 ${m.breastCount}・哺乳びん ${m.bottleCount}`}</small></div>
       <div><span>{locale === "ko" ? "기저귀" : "おむつ"}</span><strong>{m.urineCount} / {m.stoolCount}</strong><small>{locale === "ko" ? "소변 / 대변" : "おしっこ / うんち"}</small></div>
       <div><span>{locale === "ko" ? "기록된 수면" : "記録された睡眠"}</span><strong>{formatRecordedSleep(m.sleepSeconds)}</strong><small>{locale === "ko" ? "누락된 수면은 포함되지 않아요" : "記録漏れの睡眠は含みません"}</small></div>
     </section>
@@ -210,7 +210,7 @@ function formatRecordedSleep(seconds: number) {
 }
 
 function metricLabel(key: string, locale: Locale) {
-  const labels: Record<string, { ko: string; ja: string }> = { feedingCount: { ko: "수유 횟수", ja: "授乳回数" }, urineCount: { ko: "소변 횟수", ja: "排尿回数" }, bottleMl: { ko: "분유 섭취량", ja: "ミルク摂取量" }, breastfeedingSeconds: { ko: "모유 수유 시간", ja: "母乳授乳時間" }, sleepSeconds: { ko: "수면 시간", ja: "睡眠時間" } };
+  const labels: Record<string, { ko: string; ja: string }> = { feedingCount: { ko: "수유 횟수", ja: "授乳回数" }, urineCount: { ko: "소변 횟수", ja: "排尿回数" }, bottleMl: { ko: "젖병 섭취량", ja: "哺乳びん摂取量" }, breastfeedingSeconds: { ko: "모유 수유 시간", ja: "母乳授乳時間" }, sleepSeconds: { ko: "수면 시간", ja: "睡眠時間" } };
   return labels[key]?.[locale] ?? key;
 }
 
@@ -246,7 +246,7 @@ export function HospitalView({ baby, snapshot, now, onBack }: { baby: Baby; snap
     <header className="hospital-header"><button onClick={onBack}>{locale === "ja" ? "戻る" : "뒤로"}</button><div><p>HARUWA</p><h1>{locale === "ja" ? "医療機関に見せる" : "병원에 보여주기"}</h1></div></header>
     <div className="hospital-controls"><div className="segmented-control"><button className={locale === "ja" ? "active" : ""} onClick={() => setLocale("ja")}>日本語</button><button className={locale === "ko" ? "active" : ""} onClick={() => setLocale("ko")}>한국어</button></div><div className="period-tabs">{([24, 48, 168] as const).map((value) => <button key={value} className={hours === value ? "active" : ""} onClick={() => setHours(value)}>{value === 168 ? (locale === "ja" ? "7日" : "7일") : `${value}${locale === "ja" ? "時間" : "시간"}`}</button>)}</div></div>
     <section className="hospital-identity"><span>{locale === "ja" ? "基本情報" : "기본 정보"}</span><strong>{baby.displayName} · {babyAgeLabel(baby, locale)}</strong><small>Asia/Tokyo · {new Date(now).toLocaleString(locale === "ja" ? "ja-JP" : "ko-KR")}</small></section>
-    <section className="hospital-facts"><div><span>{locale === "ja" ? "授乳" : "수유"}</span><strong>{metrics.feedingCount}{locale === "ja" ? "回" : "회"}</strong><small>{locale === "ja" ? `母乳 ${metrics.breastCount}・ミルク ${metrics.bottleCount} / ${metrics.bottleMl}ml` : `모유 ${metrics.breastCount} · 분유 ${metrics.bottleCount} / ${metrics.bottleMl}ml`}</small></div><div><span>{locale === "ja" ? "尿 / 便" : "소변 / 대변"}</span><strong>{metrics.urineCount} / {metrics.stoolCount}</strong></div><div><span>{locale === "ja" ? "記録された睡眠" : "기록된 수면"}</span><strong>{formatDuration(metrics.sleepSeconds)}</strong></div><div><span>{locale === "ja" ? "体温" : "체온"}</span><strong>{metrics.temperatureMin === null ? "—" : `${metrics.temperatureMin.toFixed(1)}–${metrics.temperatureMax?.toFixed(1)}°C`}</strong></div></section>
+    <section className="hospital-facts"><div><span>{locale === "ja" ? "授乳" : "수유"}</span><strong>{metrics.feedingCount}{locale === "ja" ? "回" : "회"}</strong><small>{locale === "ja" ? `母乳 ${metrics.breastCount}・哺乳びん ${metrics.bottleCount} / ${metrics.bottleMl}ml` : `모유 ${metrics.breastCount} · 젖병 ${metrics.bottleCount} / ${metrics.bottleMl}ml`}</small></div><div><span>{locale === "ja" ? "尿 / 便" : "소변 / 대변"}</span><strong>{metrics.urineCount} / {metrics.stoolCount}</strong></div><div><span>{locale === "ja" ? "記録された睡眠" : "기록된 수면"}</span><strong>{formatDuration(metrics.sleepSeconds)}</strong></div><div><span>{locale === "ja" ? "体温" : "체온"}</span><strong>{metrics.temperatureMin === null ? "—" : `${metrics.temperatureMin.toFixed(1)}–${metrics.temperatureMax?.toFixed(1)}°C`}</strong></div></section>
     <section className="hospital-timeline"><div className="section-heading"><p className="eyebrow">{locale === "ja" ? "時系列の記録" : "시간순 기록"}</p><span>{events.length}</span></div>{events.length === 0 ? <p>{locale === "ja" ? "この期間の記録はありません。" : "이 기간의 기록이 없어요."}</p> : events.map((event) => <div key={event.id}><time>{formatClock(event.occurredAt, locale)}</time><strong>{hospitalEventValue(event, { measurementMap, observationMap, feedingMap, diaperMap, segmentsByEvent }, locale, reportNow)}</strong>{includeMemo && event.note && <small>{event.note}</small>}</div>)}</section>
     <label className="memo-export-toggle"><input type="checkbox" checked={includeMemo} onChange={(event) => setIncludeMemo(event.target.checked)} />{locale === "ja" ? "自由メモを含める（原文のまま表示）" : "자유 메모 포함하기(원문 그대로 표시)"}</label>
     <div className="hospital-actions"><button onClick={exportCsv}>CSV</button><button onClick={() => window.print()}>{locale === "ja" ? "印刷 / PDF保存" : "인쇄 / PDF 저장"}</button></div>
@@ -265,7 +265,10 @@ type HospitalMaps = {
 function hospitalEventValue(event: CareEvent, maps: HospitalMaps, locale: Locale, now: number) {
   if (event.eventType === "FEEDING") {
     const feeding = maps.feedingMap.get(event.id);
-    if (feeding?.method === "BOTTLE") return feeding.amountKnown ? `${locale === "ja" ? "ミルク" : "분유"} ${feeding.consumedMl ?? 0}ml` : (locale === "ja" ? "ミルク・量不明" : "분유 · 양 모름");
+    if (feeding?.method === "BOTTLE") {
+      const label = feeding.milkType === "EXPRESSED_BREAST_MILK" ? (locale === "ja" ? "搾母乳" : "유축 모유") : (locale === "ja" ? "ミルク" : "분유");
+      return feeding.amountKnown ? `${label} ${feeding.consumedMl ?? 0}ml` : `${label}${locale === "ja" ? "・量不明" : " · 양 모름"}`;
+    }
     const totals = (maps.segmentsByEvent.get(event.id) ?? []).reduce((value, segment) => {
       const seconds = Math.max(0, Math.round(((segment.endedAt ? new Date(segment.endedAt).getTime() : now) - new Date(segment.startedAt).getTime()) / 1000));
       value[segment.side] += seconds;

@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
 import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
-import type { Locale } from "@/lib/domain";
+import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
 import { getHaruwaDatabase } from "@/lib/local-db";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { HaruwaApp } from "./HaruwaApp";
 
-type FamilyIdentity = { familyId: string; role: "owner" | "parent" };
+type FamilyIdentity = { familyId: string; role: FamilyRole; members: FamilyRecorder[] };
 type InviteResponse = { code: string; expiresAt: string; invitedEmail: string };
 
 function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: Locale) => void }) {
@@ -148,9 +148,11 @@ export function HaruwaRoot() {
       setReady(false);
       setError("");
       setNeedsInvite(false);
-      const { data: membership, error: memberError } = await client!.from("family_members").select("family_id, role").order("joined_at").limit(1).maybeSingle();
+      const { data: membership, error: memberError } = await client!.from("family_members").select("family_id, role").eq("user_id", activeSession.user.id).order("joined_at").limit(1).maybeSingle();
       if (memberError) throw memberError;
-      let identity = membership as FamilyIdentity | null;
+      let identity: Omit<FamilyIdentity, "members"> | null = membership
+        ? { familyId: String(membership.family_id), role: membership.role as FamilyRole }
+        : null;
       if (!identity) {
         if (activeSession.user.app_metadata?.haruwa_onboarding !== "OWNER") {
           if (!cancelled) { setNeedsInvite(true); setReady(true); }
@@ -159,13 +161,14 @@ export function HaruwaRoot() {
         const { data, error: createError } = await client!.rpc("create_family_with_owner", { p_name: "우리 가족", p_timezone: "Asia/Tokyo" });
         if (createError) throw createError;
         const row = Array.isArray(data) ? data[0] : data;
-        identity = row ? { familyId: String(row.family_id), role: row.member_role as FamilyIdentity["role"] } : null;
-      } else {
-        identity = { familyId: String((membership as Record<string, unknown>).family_id), role: (membership as Record<string, unknown>).role as FamilyIdentity["role"] };
+        identity = row ? { familyId: String(row.family_id), role: row.member_role as FamilyRole } : null;
       }
       if (!identity) throw new Error("가족 정보를 만들지 못했어요");
+      const { data: memberRows, error: membersError } = await client!.from("family_members").select("user_id, role").eq("family_id", identity.familyId).order("joined_at");
+      if (membersError) throw membersError;
+      const members = (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole }));
       await CareRepository.adoptLocalScope(getHaruwaDatabase(), identity.familyId);
-      if (!cancelled) { setFamily(identity); setReady(true); }
+      if (!cancelled) { setFamily({ ...identity, members }); setReady(true); }
     }
     void prepareFamily().catch((cause) => { if (!cancelled) { setError(cause instanceof Error ? cause.message : "가족 정보를 불러오지 못했어요"); setReady(true); } });
     return () => { cancelled = true; };
@@ -184,7 +187,7 @@ export function HaruwaRoot() {
   }
 
   async function acceptInvite(code: string) {
-    if (!session) return;
+    if (!session || !client) return;
     setInviteBusy(true);
     setError("");
     try {
@@ -204,7 +207,9 @@ export function HaruwaRoot() {
         throw new Error(messages[result.code ?? ""]?.[locale] ?? (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
       }
       await CareRepository.adoptLocalScope(getHaruwaDatabase(), result.familyId);
-      setFamily({ familyId: result.familyId, role: "parent" });
+      const { data: memberRows, error: membersError } = await client.from("family_members").select("user_id, role").eq("family_id", result.familyId).order("joined_at");
+      if (membersError) throw membersError;
+      setFamily({ familyId: result.familyId, role: "parent", members: (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole })) });
       setNeedsInvite(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
@@ -238,5 +243,5 @@ export function HaruwaRoot() {
   if (!session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
   if (needsInvite) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
-  return <HaruwaApp scopeId={family.familyId} authEmail={session.user.email ?? ""} role={family.role} onCreateInvite={createInvite} onSignOut={signOut} />;
+  return <HaruwaApp scopeId={family.familyId} actorId={session.user.id} familyRecorders={family.members} authEmail={session.user.email ?? ""} role={family.role} onCreateInvite={createInvite} onSignOut={signOut} />;
 }

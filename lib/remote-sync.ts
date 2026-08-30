@@ -51,6 +51,8 @@ function remoteEvent(row: RemoteRow, scopeId: string): CareEvent {
     occurredAt: String(row.occurred_at),
     endedAt: row.ended_at ? String(row.ended_at) : null,
     note: row.note ? String(row.note) : null,
+    createdBy: row.created_by ? String(row.created_by) : null,
+    updatedBy: row.updated_by ? String(row.updated_by) : null,
     version: Number(row.version),
     createdAt: String(row.created_at),
     updatedAt: String(row.client_edited_at ?? row.updated_at),

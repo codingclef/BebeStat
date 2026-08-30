@@ -21,6 +21,15 @@ async function createBaby(name = "하루") {
 }
 
 describe("CareRepository", () => {
+  it("stores the signed-in recorder and expressed milk type on a new bottle record", async () => {
+    const signedInRepository = new CareRepository(db, "family", "parent-user-id");
+    const baby = await signedInRepository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    const eventId = await signedInRepository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 70, amountKnown: true, milkType: "EXPRESSED_BREAST_MILK" });
+
+    expect(await db.careEvents.get(eventId)).toMatchObject({ createdBy: "parent-user-id", updatedBy: "parent-user-id" });
+    expect(await db.feedingDetails.get(eventId)).toMatchObject({ method: "BOTTLE", milkType: "EXPRESSED_BREAST_MILK", consumedMl: 70 });
+  });
+
   it("keeps multiple babies and the most recently selected baby", async () => {
     const first = await createBaby("하루");
     const second = await createBaby("아기 2");

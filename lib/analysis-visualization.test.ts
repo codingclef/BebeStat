@@ -51,6 +51,7 @@ describe("analysis visualization", () => {
     expect(result.axisTo - result.axisFrom).toBe(86_400_000);
     expect(result.metrics.feedingCount).toBe(1);
     expect(result.feedingMarks.map((mark) => mark.eventId)).toEqual(["past"]);
+    expect(result.feedingMarks[0]).toMatchObject({ method: "BOTTLE", milkType: "FORMULA" });
   });
 
   it("clips a sleep interval that crosses the selected boundary", () => {

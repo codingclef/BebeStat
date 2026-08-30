@@ -76,7 +76,19 @@ async function nextSequence(table: EntityTable<FeedingSegment, "id">, eventId: s
 export class CareRepository {
   private readonly feedingTimerOperationTails = new Map<string, Promise<void>>();
 
-  constructor(private readonly db: HaruwaDatabase, private readonly scopeId = LOCAL_SCOPE_ID) {}
+  constructor(
+    private readonly db: HaruwaDatabase,
+    private readonly scopeId = LOCAL_SCOPE_ID,
+    private readonly actorId: string | null = null,
+  ) {}
+
+  private actorFields() {
+    return { createdBy: this.actorId, updatedBy: this.actorId };
+  }
+
+  private editedBy(event: CareEvent) {
+    return this.actorId ?? event.updatedBy ?? null;
+  }
 
   private enqueueFeedingTimerOperation<T>(eventId: string, operation: () => Promise<T>): Promise<T> {
     const previous = this.feedingTimerOperationTails.get(eventId) ?? Promise.resolve();
@@ -309,6 +321,7 @@ export class CareRepository {
       occurredAt: input.occurredAt,
       endedAt: null,
       note: null,
+      ...this.actorFields(),
       version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -342,6 +355,7 @@ export class CareRepository {
       occurredAt: input.occurredAt,
       endedAt: null,
       note: null,
+      ...this.actorFields(),
       version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -369,7 +383,7 @@ export class CareRepository {
     await this.db.transaction("rw", this.db.careEvents, this.db.diaperDetails, this.db.localMutations, async () => {
       const [event, detail] = await Promise.all([this.db.careEvents.get(eventId), this.db.diaperDetails.get(eventId)]);
       if (!event || !detail || event.deletedAt) throw new Error("Diaper record not found");
-      const updatedEvent = { ...event, version: event.version + 1, updatedAt: timestamp };
+      const updatedEvent = { ...event, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event) };
       const updatedDetail = { ...detail, hasUrine: detail.hasUrine || kind === "urine", hasStool: detail.hasStool || kind === "stool" };
       await this.db.careEvents.put(updatedEvent);
       await this.db.diaperDetails.put(updatedDetail);
@@ -386,6 +400,7 @@ export class CareRepository {
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: "SLEEP",
       occurredAt: requestedStartedAt ?? timestamp, endedAt: null, note: null,
+      ...this.actorFields(),
       version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
     await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
@@ -403,7 +418,7 @@ export class CareRepository {
       if (!event || event.eventType !== "SLEEP" || event.deletedAt) throw new Error("수면 기록을 찾지 못했어요");
       if (event.endedAt) return;
       const endedAt = new Date(timestamp) < new Date(event.occurredAt) ? event.occurredAt : timestamp;
-      const updatedEvent = { ...event, endedAt, updatedAt: timestamp, version: event.version + 1 };
+      const updatedEvent = { ...event, endedAt, updatedAt: timestamp, updatedBy: this.editedBy(event), version: event.version + 1 };
       await this.db.careEvents.put(updatedEvent);
       await this.db.localMutations.add(mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent }, event.version));
     });
@@ -417,6 +432,7 @@ export class CareRepository {
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId: input.babyId, eventType: "MEASUREMENT",
       occurredAt: input.occurredAt, endedAt: null, note: input.note?.trim() || null,
+      ...this.actorFields(),
       version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
     const detail: MeasurementDetail = {
@@ -443,6 +459,7 @@ export class CareRepository {
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId: input.babyId, eventType: "OBSERVATION",
       occurredAt: input.occurredAt, endedAt: input.endedAt ?? null, note: input.note?.trim() || null,
+      ...this.actorFields(),
       version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
     const item: HealthObservationItem = { id: createUuidV7(), eventId: event.id, code: input.code, value: input.value?.trim() || "PRESENT" };
@@ -462,7 +479,7 @@ export class CareRepository {
     const startedAt = requestedStartedAt ?? timestamp;
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: "FEEDING", occurredAt: startedAt,
-      endedAt: null, note: null, version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+      endedAt: null, note: null, ...this.actorFields(), version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
     const detail = { eventId: event.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false };
     const segment: FeedingSegment = { id: createUuidV7(), eventId: event.id, side, startedAt, endedAt: null, sequence: 1 };
@@ -491,7 +508,7 @@ export class CareRepository {
         if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
         await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
         const updatedTimer = { ...timer, activeSide: side, paused: false };
-        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
+        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
         await this.db.careEvents.put(updatedEvent);
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? updatedTimer : item), updatedAt: at });
         await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { activeSide: side, paused: false }, event.version));
@@ -510,7 +527,7 @@ export class CareRepository {
         const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
         const open = segments.find((segment) => !segment.endedAt);
         if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
-        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
+        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
         await this.db.careEvents.put(updatedEvent);
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: true } : item), updatedAt: at });
         await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: true }, event.version));
@@ -527,7 +544,7 @@ export class CareRepository {
         const timer = state.activeTimers.find((item) => item.eventId === eventId);
         if (!event || !timer || !timer.paused) return;
         await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side: timer.activeSide, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
-        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at };
+        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
         await this.db.careEvents.put(updatedEvent);
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: false } : item), updatedAt: at });
         await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: false }, event.version));
@@ -545,7 +562,7 @@ export class CareRepository {
         const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
         const open = segments.find((segment) => !segment.endedAt);
         if (open) await this.db.feedingSegments.put({ ...open, endedAt });
-        const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: endedAt };
+        const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: endedAt, updatedBy: this.editedBy(event) };
         await this.db.careEvents.put(updatedEvent);
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((item) => item.eventId !== eventId), updatedAt: endedAt });
         await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
@@ -618,7 +635,7 @@ export class CareRepository {
         })));
         shiftedEndedAt = event.endedAt ? new Date(new Date(event.endedAt).getTime() + occurredDelta).toISOString() : null;
       }
-      const updatedEvent: CareEvent = { ...event, babyId: input.babyId, occurredAt: input.occurredAt, endedAt: shiftedEndedAt, note: input.note, version: event.version + 1, updatedAt: timestamp, deletedAt: input.restoreDeleted ? null : event.deletedAt };
+      const updatedEvent: CareEvent = { ...event, babyId: input.babyId, occurredAt: input.occurredAt, endedAt: shiftedEndedAt, note: input.note, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event), deletedAt: input.restoreDeleted ? null : event.deletedAt };
       await this.db.careEvents.put(updatedEvent);
       if (activeTimer && activeTimer.babyId !== input.babyId) {
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((timer) => timer.eventId === event.id ? { ...timer, babyId: input.babyId } : timer), updatedAt: timestamp });
@@ -669,7 +686,7 @@ export class CareRepository {
     await this.db.transaction("rw", this.db.careEvents, this.db.appState, this.db.localMutations, async () => {
       const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
       if (!event) throw new Error("Record not found");
-      const updatedEvent = { ...event, deletedAt: operation === "DELETE" ? timestamp : null, version: event.version + 1, updatedAt: timestamp };
+      const updatedEvent = { ...event, deletedAt: operation === "DELETE" ? timestamp : null, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event) };
       await this.db.careEvents.put(updatedEvent);
       if (operation === "DELETE") {
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((timer) => timer.eventId !== eventId), updatedAt: timestamp });

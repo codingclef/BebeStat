@@ -116,6 +116,7 @@ export type BackupMergeDuplicateCandidate = {
   breastSeconds: number | null;
   bottleMl: number | null;
   bottleAmountKnown: boolean | null;
+  bottleMilkType: FeedingDetail["milkType"];
   hasUrine: boolean | null;
   hasStool: boolean | null;
 };
@@ -462,6 +463,7 @@ function duplicateCandidate(cluster: BackupEventBundle[]): BackupMergeDuplicateC
     breastSeconds,
     bottleMl: kind === "BOTTLE" ? first.feeding?.consumedMl ?? null : null,
     bottleAmountKnown: kind === "BOTTLE" ? first.feeding?.amountKnown ?? false : null,
+    bottleMilkType: kind === "BOTTLE" ? first.feeding?.milkType ?? null : null,
     hasUrine: kind === "DIAPER" ? first.diaper?.hasUrine ?? false : null,
     hasStool: kind === "DIAPER" ? first.diaper?.hasStool ?? false : null,
   };

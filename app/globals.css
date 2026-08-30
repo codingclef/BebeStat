@@ -864,7 +864,8 @@ button.sync-status {
   font-size: 1rem;
 }
 
-.amount-choice {
+.amount-choice,
+.milk-type-choice {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -872,11 +873,39 @@ button.sync-status {
 }
 
 .amount-choice legend,
+.milk-type-choice legend,
 .amount-field > span:first-child {
   margin-bottom: var(--space-xs);
   color: var(--ink-secondary);
   font-size: 0.7rem;
   font-weight: 700;
+}
+
+.milk-type-choice {
+  margin-bottom: var(--space-md);
+}
+
+.milk-type-choice > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.milk-type-choice button {
+  min-height: 3rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.9rem;
+  color: var(--ink);
+  background: var(--surface);
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.milk-type-choice button.active {
+  border-color: var(--sage);
+  color: var(--sage-deep);
+  background: var(--sage-soft);
+  box-shadow: inset 0 0 0 1px var(--sage);
 }
 
 .amount-chips {

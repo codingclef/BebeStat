@@ -50,7 +50,7 @@ export type CareValidationCurrentValue =
   | { kind: "TEXT"; value: string }
   | { kind: "CHARACTER_COUNT"; count: number }
   | { kind: "INTERVAL"; startedAt: string; endedAt: string | null }
-  | { kind: "BOTTLE"; amountKnown: boolean; consumedMl: number | null; offeredMl: number | null }
+  | { kind: "BOTTLE"; milkType: FeedingDetail["milkType"]; amountKnown: boolean; consumedMl: number | null; offeredMl: number | null }
   | { kind: "BREAST_SEGMENT"; sequence: number; startedAt: string; endedAt: string | null }
   | { kind: "DIAPER"; hasUrine: boolean; hasStool: boolean }
   | { kind: "MEASUREMENT"; value: number; unit: MeasurementDetail["unit"] };
@@ -99,6 +99,7 @@ export function findCareValidationIssue(bundle: CareEventBundle, now = Date.now(
       if (invalidConsumed || !validBottleAmount(bundle.feeding.offeredMl) || !bundle.feeding.milkType) {
         return issue(bundle, "BOTTLE_AMOUNT_INVALID", {
           kind: "BOTTLE",
+          milkType: bundle.feeding.milkType,
           amountKnown: bundle.feeding.amountKnown,
           consumedMl: bundle.feeding.consumedMl,
           offeredMl: bundle.feeding.offeredMl,

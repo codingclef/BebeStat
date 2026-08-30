@@ -19,7 +19,7 @@ const copy = {
     today: "오늘", recent24: "최근 24시간", sevenDays: "7일", weightChange: "체중 변화",
     addWeight: "아직 기록이 없어요 · 체중 기록하기", latest: "최근", homeMeasure: "가정 측정", facilityMeasure: "병원 측정",
     flow: "오늘의 흐름", rollingFlow: "최근 24시간의 흐름", tapDetail: "기록을 누르면 상세보기",
-    feeding: "수유", sleep: "수면", diaper: "기저귀", breast: "모유", bottle: "분유", stoolIncluded: "대변 포함",
+    feeding: "수유", sleep: "수면", diaper: "기저귀", breast: "모유", bottle: "젖병", formula: "분유", expressedMilk: "유축 모유", stoolIncluded: "대변 포함",
     sevenTitle: "7일간의 변화", sevenHelp: "막대나 점을 누르면 정확한 값 표시", feedingCount: "수유 횟수",
     diaperCount: "기저귀", recordedSleep: "기록된 수면", urine: "소변", stool: "대변", average: "완료일 평균",
     inProgress: "진행 중", incomplete: "기록 누락 표시", beforeUse: "앱 사용 전", appStartDay: "앱 사용 시작일", back: "분석으로 돌아가기",
@@ -34,7 +34,7 @@ const copy = {
     today: "今日", recent24: "直近24時間", sevenDays: "7日", weightChange: "体重の変化",
     addWeight: "まだ記録がありません・体重を記録", latest: "最新", homeMeasure: "家庭で測定", facilityMeasure: "医療機関で測定",
     flow: "今日の流れ", rollingFlow: "直近24時間の流れ", tapDetail: "記録を押すと詳細を表示",
-    feeding: "授乳", sleep: "睡眠", diaper: "おむつ", breast: "母乳", bottle: "ミルク", stoolIncluded: "うんちを含む",
+    feeding: "授乳", sleep: "睡眠", diaper: "おむつ", breast: "母乳", bottle: "哺乳びん", formula: "ミルク", expressedMilk: "搾母乳", stoolIncluded: "うんちを含む",
     sevenTitle: "7日間の変化", sevenHelp: "棒や点を押すと正確な値を表示", feedingCount: "授乳回数",
     diaperCount: "おむつ", recordedSleep: "記録された睡眠", urine: "おしっこ", stool: "うんち", average: "完了日の平均",
     inProgress: "進行中", incomplete: "記録漏れの印", beforeUse: "利用開始前", appStartDay: "利用開始日", back: "分析に戻る",
@@ -130,7 +130,7 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
           key={mark.eventId}
           className={`flow-point feeding-point ${mark.method === "BOTTLE" ? "bottle" : "breast"}`}
           style={{ "--position": `${percent(mark.at, visualization.axisFrom, visualization.axisTo)}%` } as CSSProperties}
-          aria-label={`${mark.method === "BOTTLE" ? t.bottle : t.breast} · ${formatClock(mark.at, locale)}`}
+          aria-label={`${mark.method === "BOTTLE" ? (mark.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk : t.formula) : t.breast} · ${formatClock(mark.at, locale)}`}
           onClick={() => onEditEvent(mark.eventId)}
         />)}
       </div>

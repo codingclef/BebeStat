@@ -78,6 +78,31 @@ export class HaruwaDatabase extends Dexie {
       syncStates: "scopeId, status, lastSuccessfulSyncAt",
       localConflicts: "id, [scopeId+createdAt], entityId, entityType, resolvedAt",
     });
+    this.version(5).stores({
+      babies: "id, scopeId, birthDate, updatedAt, archivedAt",
+      careEvents: "id, [scopeId+babyId], [scopeId+occurredAt], [babyId+occurredAt], eventType, updatedAt, deletedAt",
+      feedingDetails: "eventId, method",
+      feedingSegments: "id, eventId, [eventId+sequence]",
+      diaperDetails: "eventId",
+      measurementDetails: "eventId, kind",
+      healthObservationItems: "id, eventId, code",
+      appState: "scopeId",
+      localMutations: "id, [scopeId+createdAt], entityId, entityType, operation",
+      syncStates: "scopeId, status, lastSuccessfulSyncAt",
+      localConflicts: "id, [scopeId+createdAt], entityId, entityType, resolvedAt",
+    }).upgrade(async (transaction) => {
+      await transaction.table("careEvents").toCollection().modify((event) => {
+        if (!("createdBy" in event)) event.createdBy = null;
+        if (!("updatedBy" in event)) event.updatedBy = null;
+      });
+      // Server rows already contain creator/editor UUIDs. Rewind only the
+      // incremental read cursor once so existing local rows receive them via
+      // the normal bounded pull path; no mutation or extra sync trigger is made.
+      await transaction.table("syncStates").toCollection().modify((state) => {
+        state.lastPulledUpdatedAt = null;
+        state.lastPulledId = null;
+      });
+    });
   }
 }
 

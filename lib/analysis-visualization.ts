@@ -1,4 +1,4 @@
-import type { Baby, CareSnapshot, FeedingMethod } from "./domain";
+import type { Baby, CareSnapshot, FeedingMethod, MilkType } from "./domain";
 import { calculateMetrics, type RecordedMetrics } from "./analytics";
 import { isMeasurementValueValid } from "./measurement-validation";
 import { findRecordingIncompleteRange } from "./recording-quality";
@@ -10,6 +10,7 @@ export type FlowFeedingMark = {
   eventId: string;
   at: number;
   method: FeedingMethod;
+  milkType: MilkType | null;
 };
 
 export type FlowDiaperMark = {
@@ -104,7 +105,7 @@ export function createAnalysisVisualization(
     if (event.eventType !== "FEEDING") return [];
     const detail = feedingByEvent.get(event.id);
     if (!detail) return [];
-    return [{ eventId: event.id, at: Date.parse(event.occurredAt), method: detail.method }];
+    return [{ eventId: event.id, at: Date.parse(event.occurredAt), method: detail.method, milkType: detail.milkType }];
   });
 
   const diaperMarks = pointEvents.flatMap((event): FlowDiaperMark[] => {

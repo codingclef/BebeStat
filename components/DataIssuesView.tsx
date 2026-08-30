@@ -35,8 +35,8 @@ const issueCopy: Record<CareValidationIssueCode, { ko: { title: string; help: st
     ja: { title: "授乳の詳細情報がありません", help: "授乳方法や量・区間を復元できないため、確認後に削除して記録し直してください。" },
   },
   BOTTLE_AMOUNT_INVALID: {
-    ko: { title: "분유 양 정보가 올바르지 않아요", help: "실제로 먹은 양과 준비한 양을 확인해주세요." },
-    ja: { title: "ミルク量の情報が正しくありません", help: "実際に飲んだ量と用意した量を確認してください。" },
+    ko: { title: "젖병 수유 정보가 올바르지 않아요", help: "먹인 내용과 실제로 먹은 양, 준비한 양을 확인해주세요." },
+    ja: { title: "哺乳びん授乳の情報が正しくありません", help: "飲ませた内容と、実際に飲んだ量・用意した量を確認してください。" },
   },
   BREAST_SEGMENTS_REQUIRED: {
     ko: { title: "모유 수유 구간이 없어요", help: "왼쪽·오른쪽 수유 시간을 추가하거나 기록을 삭제해주세요." },
@@ -96,9 +96,10 @@ function currentValueLabel(value: CareValidationCurrentValue, locale: Locale) {
       : `開始 ${dateTimeLabel(value.startedAt, locale)}・終了 ${value.endedAt ? dateTimeLabel(value.endedAt, locale) : "記録なし"}`;
   }
   if (value.kind === "BOTTLE") {
+    const milk = value.milkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : value.milkType === "FORMULA" ? (locale === "ko" ? "분유" : "ミルク") : (locale === "ko" ? "구분 없음" : "種別なし");
     const consumed = value.amountKnown ? `${numberLabel(value.consumedMl, locale)}ml` : (locale === "ko" ? "양 모름" : "量不明");
     const offered = value.offeredMl === null ? (locale === "ko" ? "기록 없음" : "記録なし") : `${numberLabel(value.offeredMl, locale)}ml`;
-    return locale === "ko" ? `먹은 양 ${consumed} · 준비한 양 ${offered}` : `飲んだ量 ${consumed}・用意した量 ${offered}`;
+    return locale === "ko" ? `${milk} · 먹은 양 ${consumed} · 준비한 양 ${offered}` : `${milk}・飲んだ量 ${consumed}・用意した量 ${offered}`;
   }
   if (value.kind === "BREAST_SEGMENT") {
     const end = value.endedAt ? dateTimeLabel(value.endedAt, locale) : (locale === "ko" ? "진행 중" : "進行中");

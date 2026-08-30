@@ -121,6 +121,7 @@ revision history 필수 회귀 테스트:
 - 여러 기기 backup을 합칠 때 UUID가 같은 row와 내용이 유사한 row를 구분하고, 모호한 후보는 사용자 선택 없이 자동 병합하지 않는다.
 - backup 복원 직후에는 pass당 최대 25 entity인 sync를 한 번만 실행한다. 남은 queue는 visible 30초 주기로 재개하며 한 사용자 동작으로 연속 pass를 돌리지 않는다.
 - migration은 새 column/table/function을 적용한 뒤 기존 data와 pending client의 호환을 확인한다.
+- 서버에 이미 있는 표시용 메타데이터를 기존 로컬 row에 보강할 때는 schema migration에서 mutation을 만들거나 별도 반복 query를 추가하지 않는다. 증분 pull cursor를 한 번만 되돌리고 기존 page·pass·timeout 상한 안에서 재수신한다.
 - 새 detail table은 기기 backup·복원·scope purge·revision snapshot에 동시에 포함한다. 이전 backup에 새 배열이 없어도 읽을 수 있어야 한다.
 - production migration 실패 시 project 삭제나 hard reset부터 하지 않는다. 읽기 전용 확인, backup, forward repair 순서로 대응한다.
 
@@ -153,6 +154,8 @@ revision history 필수 회귀 테스트:
 - 문서 `lang`은 선택 언어와 같아야 하고 `maximum-scale=1`처럼 browser 확대를 막지 않는다.
 - modal sheet는 뒤 화면을 inert/aria-hidden 처리하고 keyboard focus를 내부에 가둔 뒤 닫을 때 이전 control로 복원한다.
 - 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
+- 여러 의미를 공유하는 입력(예: 젖병 수유의 분유/유축 모유)은 저장 전에 명시적으로 선택할 수 있어야 한다. 타임라인·수정·분석·병원·revision·backup 화면은 같은 domain 값을 사용하고 화면마다 이름을 추측하지 않는다.
+- 기록 작성자는 `care_events.created_by`를 기준으로 표시한다. 현재 로그인 사용자를 모든 과거 기록의 작성자로 간주하지 않으며, 작성자 UUID가 없으면 동기화 전 상태임을 명시한다.
 - UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
 - 화면 전환 시 새 화면은 맨 위에서 시작하고 iOS·Android 모두 document 너비를 넘지 않아야 한다.
 - 분석과 병원 요약은 local snapshot의 순수 계산이어야 하며 render나 계산 결과가 sync 또는 원격 query를 일으키면 안 된다.
@@ -286,3 +289,4 @@ Supabase CPU 급등 또는 health check 실패 시:
 - [ADR 0010 — 수동 service worker update](../decisions/0010-passive-service-worker-updates.md)
 - [ADR 0011 — 기기 설정과 제한된 revision 복구](../decisions/0011-device-preferences-and-bounded-revision-recovery.md)
 - [ADR 0012 — v0.2 관찰 기록과 bounded sync wrapper](../decisions/0012-v02-observational-events-and-bounded-sync-wrapper.md)
+- [ADR 0017 — 기록 작성자와 젖병 수유 내용 구분](../decisions/0017-record-author-attribution-and-bottle-content.md)
