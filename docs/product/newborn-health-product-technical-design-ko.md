@@ -1536,7 +1536,11 @@ safetyAction: NONE | FIXED_GUIDANCE_REQUIRED
 
 ### 15.8 provider 추천
 
-v0.4 구현 시 **OpenAI Responses API + 비용 효율적인 tool-calling 모델 + `store:false`**를 첫 adapter 후보로 둔다. 다만 HARUWA가 fine-tuning하지 않는 것과 provider가 요청을 저장·학습에 사용하는 것은 별개다. 실제 채택 전 공식 계약·문서에서 학습 사용 금지, abuse log를 포함한 보존 기간, zero/limited retention 조건, subprocessors, 전송 지역과 raw health record가 운영 log에 남지 않는 구성을 다시 확인해야 한다.
+v0.4 family beta는 **OpenAI Responses API foreground + `store:false`**를 첫 adapter 후보로 두고, `gpt-5.6-luna`로 제한된 fact plan을 만들고 `gpt-5.6-terra` `medium`으로 검증된 bundle 기반 최종 답변을 만드는 조합에서 평가를 시작한다. provider-managed conversation state와 background mode는 사용하지 않는다. 한국어·일본어 30~50건 eval, 소아과 의료인이 검수한 일본 Safety Card, 동의와 비용 kill switch가 모두 준비되기 전에는 실제 가족 기록으로 활성화하지 않는다.
+
+가족 beta에는 AI field application-level 추가 암호화를 넣지 않고 RLS·server-only 접근·TLS·최소 context·raw payload logging 금지·90일 삭제를 적용한다. 공개 서비스, 사용자 확대, AI export·보관 연장 또는 provider 변경 전에는 envelope encryption 필요성을 재검토한다. 질문 1,500자, 최근 완료 8 turn 또는 8,000 input token, 표시 답변 600 token, 사용자 15 turn/일·가족 25 turn/일, 월 15달러 application kill과 20달러 provider hard spend limit을 초기 상한으로 둔다.
+
+HARUWA가 fine-tuning하지 않는 것과 provider가 요청을 저장·학습에 사용하는 것은 별개다. 실제 activation 직전 공식 계약·문서에서 학습 사용 금지, abuse log를 포함한 보존 기간, zero/limited retention 조건, subprocessors, 전송 지역과 raw health record가 운영 log에 남지 않는 구성을 다시 확인해야 한다. 상세 결정과 activation 조건은 [`ADR 0019`](../decisions/0019-ai-provider-security-safety-and-cost-boundary.md)를 따른다.
 
 Gemini는 Paid Service adapter 후보로 유지한다. 무료 tier는 일본에서 민감정보 전송 용도로 사용하지 않는다. 공급자·모델명은 configuration으로 두되, 같은 prompt가 모델마다 동일하게 안전하다고 가정하지 않고 provider별 eval을 통과시킨다.
 
@@ -1959,6 +1963,7 @@ Exit criteria:
 ### Phase 6 — v0.4 AI (1–2주 + safety review)
 
 - provider-neutral boundary와 OpenAI adapter 1개
+- OpenAI Responses API `store:false`, Luna planner/Terra answer 후보와 provider별 versioned eval
 - ChatGPT 형태의 대화 화면과 새 대화/대화 목록/추천 질문
 - `일반 정보로 답변`과 `{아이 이름}에게 맞춰 답변` mode 분리, 일반 mode에서는 HARUWA 저장 기록 조회 금지
 - 검수된 발달·놀이 guide 검색 tool과 답변 출처 표시
@@ -1968,6 +1973,7 @@ Exit criteria:
 - safety pre/post processing
 - golden eval, adversarial prompt, provider failure UI
 - 부모 opt-in
+- 질문·문맥·출력·timeout·일일 turn·동시성·월 비용 상한과 AI 전용 kill switch
 
 Exit criteria:
 
@@ -1975,6 +1981,8 @@ Exit criteria:
 - 허용되지 않은 raw field가 provider payload에 없음
 - 진단·치료 지시 평가 실패 0
 - provider failure가 기록 기능을 방해하지 않음
+- 소아과 의료인이 검수한 일본 Safety Card와 한국어·일본어 문구가 없으면 production feature flag가 켜지지 않음
+- 월 application/provider 비용 상한에 도달해도 기록·IndexedDB·Supabase 동기화는 계속 동작
 
 ### Phase 7 — 공개 가능성 평가
 

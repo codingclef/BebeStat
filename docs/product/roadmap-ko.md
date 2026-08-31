@@ -41,9 +41,13 @@
 - 기존 건강 기록 backup에는 AI 대화를 넣지 않고 초기에는 별도 AI 대화 내보내기를 제공하지 않음
 - 현재 thread의 제한된 최근 문맥만 사용하며 숨겨진 장기 기억·cross-thread summary는 만들지 않음
 - 초기 답변은 비스트리밍으로 제공하고 safety·evidence 검증 완료 후 한 번에 표시
+- 첫 후보는 OpenAI Responses API `store:false`, Luna fact planning + Terra 최종 답변이며 한국어·일본어 eval 통과 후에만 실제 가족 기록으로 활성화
+- 가족 beta에서는 AI field 추가 암호화를 넣지 않고 RLS·server-only 접근·최소 전송·90일 삭제를 우선하며 공개 서비스 전에 재검토
+- 질문·문맥·출력·일일 turn·동시성 상한과 월 15달러 app kill/20달러 provider hard spend limit 적용
 - 검수된 콘텐츠 검색과 답변 출처 표시
 - AI는 읽기 전용이며 진단·처방·기록 자동 수정은 하지 않음
 - 긴급 가능 질문은 모드 선택이나 생성 답변보다 검수된 UI Safety Card를 우선 표시
+- 일본 Safety Card의 증상 기준·우선순위·연락 문구는 소아과 의료인 검수 전 production 활성화 금지
 - 안전성 평가와 대화 보존·삭제 정책
 - 상세 설계: [`v0.4-ai-design-ko.md`](v0.4-ai-design-ko.md)
 - 구현 계약: [`v0.4-ai-implementation-contract-ko.md`](v0.4-ai-implementation-contract-ko.md)

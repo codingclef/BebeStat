@@ -211,6 +211,11 @@ revision history 필수 회귀 테스트:
 - thread·message·turn fact를 읽을 때마다 현재 인증 사용자, 가족 membership과 CHILD의 아이 접근 권한을 다시 확인한다.
 - 한 CHILD turn의 건강 기록은 단일 transaction/RPC에서 한 번만 읽고 immutable fact bundle로 고정한다. 모델의 추가 tool 호출, 재시도나 화면 재렌더가 Supabase 기록 조회를 반복해서는 안 된다.
 - `client_turn_id`, 동시 turn lock, provider timeout, 사용자·가족별 사용량과 비용 상한 없이 실제 provider를 활성화하지 않는다.
+- 초기 상한은 질문 1,500자, 최근 완료 8 turn 또는 8,000 input token, 표시 답변 600 token, planner/answer/전체 timeout 10/30/40초, 사용자 15 turn/현지일, 가족 25 turn/현지일, 동시 실행 사용자 1·가족 2다. client가 이 값을 늘릴 수 없어야 한다.
+- 첫 provider는 OpenAI Responses API foreground + `store:false`, planner는 `gpt-5.6-luna`, 답변은 `gpt-5.6-terra` `medium` 후보다. provider-managed conversation state·background mode·browser SDK 호출은 금지한다.
+- 모델 조합은 한국어·일본어 30~50건 eval과 소아과 의료인이 검수한 일본 Safety Card가 모두 준비되기 전까지 mock provider 상태를 벗어나지 않는다.
+- 월 5·10달러 알림, application 15달러 AI kill과 provider project 20달러 hard spend limit을 우회하거나 기록·동기화까지 함께 중단시키면 회귀다.
+- 가족 beta에는 AI field application-level 암호화를 추가하지 않는다. 이 결정을 일반적인 암호화 불필요로 확대하지 말고 공개 서비스·사용자 확대·AI export·보관 연장·provider 변경 시 [`ADR 0019`](../decisions/0019-ai-provider-security-safety-and-cost-boundary.md)에 따라 재검토한다.
 - provider SDK는 공통 server adapter 한 곳에서만 호출한다. browser bundle에 provider secret을 넣거나 component에서 직접 호출하지 않는다.
 - prompt·응답 원문·건강 기록 fact bundle·email·token은 production log, analytics와 error tracker에 남기지 않는다.
 - AI provider 실패·timeout·rate limit은 AI turn 안에서 종료한다. IndexedDB mutation, sync queue, snapshot pull, Supabase sync retry를 유발하면 회귀다.
