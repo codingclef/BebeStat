@@ -11,6 +11,7 @@
 | [`product/current-v0.1-spec-ko.md`](product/current-v0.1-spec-ko.md) | v0.1 종료 시점의 동결 기록. 현재 사양 판정에는 사용하지 않음 | 원칙적으로 갱신하지 않음 |
 | [`product/roadmap-ko.md`](product/roadmap-ko.md) | 아직 제공하지 않는 후속 버전 계획 | 우선순위나 버전 범위가 바뀔 때 |
 | [`product/v0.4-ai-design-ko.md`](product/v0.4-ai-design-ko.md) | v0.4 AI의 데이터 범위, 아이별 문맥, 대화 UX와 구현 경계 | AI 모드, 개인 기록 사용, 아이 분리, 도구 범위나 보존 정책이 바뀔 때 |
+| [`product/v0.4-ai-implementation-contract-ko.md`](product/v0.4-ai-implementation-contract-ko.md) | v0.4 AI의 schema·권한·요청 문맥·단일 snapshot·turn 상태와 activation gate | AI DB·API·권한·운영 상한이나 활성화 조건이 바뀔 때 |
 | [`product/analysis-visualization-design-ko.md`](product/analysis-visualization-design-ko.md) | 아직 제공하지 않는 분석·체중 그래프의 확정 설계와 구현 경계 | 그래프 범위, 집계, 진입 흐름이나 안전조건이 바뀔 때 |
 | [`engineering/implementation-guardrails-ko.md`](engineering/implementation-guardrails-ko.md) | 구현 금지사항, 불변 조건, 회귀 테스트와 배포 점검 | 장애·근접 사고가 있었거나 안전 경계가 바뀔 때 |
 | [`engineering/release-checklist-ko.md`](engineering/release-checklist-ko.md) | 변경 화면별 iPhone·Flip 실기기 확인 범위 | UI·입력·타이머 등 실제 기기 확인 범위가 바뀔 때 |

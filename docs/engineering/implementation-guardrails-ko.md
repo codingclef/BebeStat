@@ -205,6 +205,18 @@ revision history 필수 회귀 테스트:
 - 사용자 반응, 완료, 점수, 발달 판정 상태를 기록 데이터에 추가하지 않는다.
 - 콘텐츠 source 또는 구조를 변경하면 unit test와 iPhone WebKit·Flip Chromium overflow test를 함께 실행한다.
 
+### AI 기능
+
+- AI thread의 사용자·가족·scope·baby binding은 생성 후 변경하지 않는다. client가 보낸 가족·아이 ID를 권한 근거로 사용하지 않는다.
+- thread·message·turn fact를 읽을 때마다 현재 인증 사용자, 가족 membership과 CHILD의 아이 접근 권한을 다시 확인한다.
+- 한 CHILD turn의 건강 기록은 단일 transaction/RPC에서 한 번만 읽고 immutable fact bundle로 고정한다. 모델의 추가 tool 호출, 재시도나 화면 재렌더가 Supabase 기록 조회를 반복해서는 안 된다.
+- `client_turn_id`, 동시 turn lock, provider timeout, 사용자·가족별 사용량과 비용 상한 없이 실제 provider를 활성화하지 않는다.
+- provider SDK는 공통 server adapter 한 곳에서만 호출한다. browser bundle에 provider secret을 넣거나 component에서 직접 호출하지 않는다.
+- prompt·응답 원문·건강 기록 fact bundle·email·token은 production log, analytics와 error tracker에 남기지 않는다.
+- AI provider 실패·timeout·rate limit은 AI turn 안에서 종료한다. IndexedDB mutation, sync queue, snapshot pull, Supabase sync retry를 유발하면 회귀다.
+- server-side feature flag와 kill switch는 AI 신규 turn만 차단해야 하며 홈·기록·동기화·backup은 계속 동작해야 한다.
+- 실제 가족 기록을 외부 provider에 전송하기 전 [`v0.4 AI 구현 계약`](../product/v0.4-ai-implementation-contract-ko.md)의 activation gate를 모두 확인한다.
+
 ### 모든 변경
 
 ```bash

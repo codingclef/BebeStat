@@ -42,6 +42,7 @@
 - 긴급 가능 질문은 모드 선택이나 생성 답변보다 검수된 UI Safety Card를 우선 표시
 - 안전성 평가와 대화 보존·삭제 정책
 - 상세 설계: [`v0.4-ai-design-ko.md`](v0.4-ai-design-ko.md)
+- 구현 계약: [`v0.4-ai-implementation-contract-ko.md`](v0.4-ai-implementation-contract-ko.md)
 
 ## 공개 제공 전
 
