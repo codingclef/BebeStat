@@ -27,6 +27,11 @@ describe("user-interface architecture contracts", () => {
     expect(source).not.toMatch(/[`'\"]n=/);
   });
 
+  it("shows comparison values in chronological baseline-to-current order", () => {
+    const source = readFileSync(join(componentsDirectory, "V02Views.tsx"), "utf8");
+    expect(source).toMatch(/item\.baseline[\s\S]{0,180}→[\s\S]{0,180}item\.current/);
+  });
+
   it("keeps reviewed development content read-only and outside every sync path", () => {
     const viewSource = readFileSync(join(componentsDirectory, "DevelopmentGuidesView.tsx"), "utf8");
     const contentSource = readFileSync(join(process.cwd(), "lib", "development-guides.ts"), "utf8");

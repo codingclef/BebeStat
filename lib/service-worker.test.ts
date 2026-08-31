@@ -16,4 +16,11 @@ describe("service worker safety policy", () => {
     expect(worker).toContain("url.origin !== self.location.origin");
     expect(worker).not.toContain("indexedDB.deleteDatabase");
   });
+
+  it("precaches the production Next.js shell assets needed by the first offline reopen", () => {
+    expect(worker).toContain("precacheAppShell");
+    expect(worker).toContain('path.startsWith("/_next/static/")');
+    expect(worker).toContain("Promise.allSettled");
+    expect(worker).toContain("cache.put(request, response.clone())");
+  });
 });

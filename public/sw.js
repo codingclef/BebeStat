@@ -1,4 +1,4 @@
-const CACHE_NAME = "haruwa-app-shell-v1";
+const CACHE_NAME = "haruwa-app-shell-v2";
 const APP_SHELL = [
   "/",
   "/rescue",
@@ -9,8 +9,31 @@ const APP_SHELL = [
   "/apple-touch-icon-v1.png",
 ];
 
+async function cacheResponse(cache, request) {
+  try {
+    const response = await fetch(request, { cache: "reload" });
+    if (response.ok) await cache.put(request, response.clone());
+    return response.ok ? response : null;
+  } catch {
+    return null;
+  }
+}
+
+async function precacheAppShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const shellResponse = await cacheResponse(cache, "/");
+  await Promise.allSettled(APP_SHELL.filter((path) => path !== "/").map((path) => cacheResponse(cache, path)));
+  if (!shellResponse) return;
+
+  const html = await shellResponse.clone().text();
+  const assetPaths = [...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
+    .map((match) => match[1])
+    .filter((path) => path.startsWith("/_next/static/"));
+  await Promise.allSettled([...new Set(assetPaths)].map((path) => cacheResponse(cache, path)));
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));
+  event.waitUntil(precacheAppShell());
 });
 
 self.addEventListener("activate", (event) => {

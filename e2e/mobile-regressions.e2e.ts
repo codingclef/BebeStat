@@ -83,6 +83,38 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["referrer-policy"]).toBe("no-referrer");
 });
 
+test("prepares the installed app shell and records locally while offline", async ({ page, context, browserName }) => {
+  await configureDevice(page);
+  await onboard(page);
+  await page.evaluate(async () => {
+    if (!("serviceWorker" in navigator)) throw new Error("Service worker is unavailable");
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  const cachedPaths = await page.evaluate(async () => {
+    const cacheNames = await caches.keys();
+    const shellCacheName = cacheNames.find((name) => name.startsWith("haruwa-app-shell-"));
+    if (!shellCacheName) return [];
+    return (await (await caches.open(shellCacheName)).keys()).map((request) => new URL(request.url).pathname);
+  });
+  expect(cachedPaths).toContain("/");
+  expect(cachedPaths.some((path) => path.startsWith("/_next/static/"))).toBe(true);
+
+  // Playwright WebKit currently throws an engine-level error when a controlled
+  // service-worker page is reloaded after context.setOffline(). Its cache
+  // inventory is still verified above; physical iPhone offline reopen remains
+  // on the release checklist. Chromium exercises the complete offline flow.
+  if (browserName === "webkit") return;
+
+  await context.setOffline(true);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await expect(page.getByText("기기에 저장됨", { exact: true })).toBeVisible();
+  await context.setOffline(false);
+});
+
 test("updates document language, permits zoom, and contains modal focus", async ({ page }) => {
   await configureDevice(page, "ja", "dark");
   await onboard(page, "ja");

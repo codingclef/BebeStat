@@ -140,10 +140,13 @@ revision history 필수 회귀 테스트:
 ## 9. Service worker와 offline shell
 
 - service worker는 app shell과 같은 origin의 해시된 정적 asset만 cache한다.
+- worker 설치 시 production HTML이 참조하는 `/_next/static/` asset을 명시적으로 준비한다. 최초 page가 아직 worker control을 받지 않는다는 이유로 필요한 chunk가 누락되면 회귀다.
 - `/api`, Supabase, 인증·건강정보 응답을 Cache Storage에 넣지 않는다.
 - `skipWaiting`, 자동 `registration.update()`, `controllerchange` 강제 새로고침을 사용하지 않는다.
 - 새 worker는 기존 HARUWA page가 모두 닫힌 뒤 기본 browser lifecycle로 활성화한다.
 - service worker는 IndexedDB schema migration, 기록 삭제, mutation 전송을 담당하지 않는다.
+- offline 시작용 identity cache에는 마지막으로 서버에서 확인된 사용자·가족 UUID, 이메일, 역할만 versioned metadata로 저장한다. 기록 payload, token, 초대 code와 비밀정보는 넣지 않고 로그아웃 시 제거한다.
+- 로그인된 online 시작에서 가족 권한 조회가 실패했다고 `navigator.onLine`이 true인 상태로 오래된 identity를 적용하지 않는다. 명시적인 offline 상태에서만 마지막 검증 identity로 local scope를 연다.
 - worker 파일을 변경하면 `node --check public/sw.js`, 안전정책 test, production 등록 여부와 offline 재실행을 확인한다.
 
 ## 10. 모바일 UI와 데이터 정확성

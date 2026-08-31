@@ -1,16 +1,18 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
 import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
 import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
+import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyIdentity } from "@/lib/family-identity-cache";
 import { getHaruwaDatabase } from "@/lib/local-db";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { HaruwaApp } from "./HaruwaApp";
 
 type FamilyIdentity = { familyId: string; role: FamilyRole; members: FamilyRecorder[] };
+type OfflineActor = { userId: string; email: string };
 type InviteResponse = { code: string; expiresAt: string; invitedEmail: string };
 
 function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: Locale) => void }) {
@@ -113,11 +115,23 @@ export function HaruwaRoot() {
   const client = getSupabaseClient();
   const [locale, setLocale] = useState<Locale>("ko");
   const [session, setSession] = useState<Session | null>(null);
+  const [offlineActor, setOfflineActor] = useState<OfflineActor | null>(null);
   const [family, setFamily] = useState<FamilyIdentity | null>(null);
   const [needsInvite, setNeedsInvite] = useState(false);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [ready, setReady] = useState(!configured);
   const [error, setError] = useState("");
+
+  const restoreCachedIdentity = useCallback((expectedUserId?: string) => {
+    const cached = readCachedFamilyIdentity(window.localStorage);
+    if (!cached || (expectedUserId && cached.userId !== expectedUserId)) return false;
+    setFamily({ familyId: cached.familyId, role: cached.role, members: cached.members });
+    setOfflineActor({ userId: cached.userId, email: cached.email });
+    setNeedsInvite(false);
+    setError("");
+    setReady(true);
+    return true;
+  }, []);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -133,12 +147,39 @@ export function HaruwaRoot() {
   useEffect(() => {
     if (!client) return;
     let cancelled = false;
-    void client.auth.getSession().then(({ data }) => { if (!cancelled) { setSession(data.session); if (!data.session) setReady(true); } });
+    void client.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      setSession(data.session);
+      if (data.session) {
+        setOfflineActor(null);
+      } else if (!navigator.onLine && restoreCachedIdentity()) {
+        return;
+      } else {
+        setReady(true);
+      }
+    }).catch(() => {
+      if (!cancelled && (!navigator.onLine && restoreCachedIdentity())) return;
+      if (!cancelled) setReady(true);
+    });
     const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
-      if (!cancelled) { setSession(nextSession); setFamily(null); setNeedsInvite(false); setReady(!nextSession); }
+      if (cancelled) return;
+      setSession(nextSession);
+      if (nextSession) {
+        setOfflineActor(null);
+        setFamily(null);
+        setNeedsInvite(false);
+        setReady(false);
+      } else if (!navigator.onLine && restoreCachedIdentity()) {
+        return;
+      } else {
+        setOfflineActor(null);
+        setFamily(null);
+        setNeedsInvite(false);
+        setReady(true);
+      }
     });
     return () => { cancelled = true; listener.subscription.unsubscribe(); };
-  }, [client]);
+  }, [client, restoreCachedIdentity]);
 
   useEffect(() => {
     if (!client || !session) return;
@@ -168,16 +209,37 @@ export function HaruwaRoot() {
       if (membersError) throw membersError;
       const members = (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole }));
       await CareRepository.adoptLocalScope(getHaruwaDatabase(), identity.familyId);
-      if (!cancelled) { setFamily({ ...identity, members }); setReady(true); }
+      if (!cancelled) {
+        const nextFamily = { ...identity, members };
+        setFamily(nextFamily);
+        writeCachedFamilyIdentity(window.localStorage, {
+          userId: activeSession.user.id,
+          email: activeSession.user.email ?? "",
+          familyId: nextFamily.familyId,
+          role: nextFamily.role,
+          members: nextFamily.members,
+        });
+        setReady(true);
+      }
     }
-    void prepareFamily().catch((cause) => { if (!cancelled) { setError(cause instanceof Error ? cause.message : "가족 정보를 불러오지 못했어요"); setReady(true); } });
+    void prepareFamily().catch((cause) => {
+      if (cancelled) return;
+      if (!navigator.onLine && restoreCachedIdentity(activeSession.user.id)) return;
+      setError(cause instanceof Error ? cause.message : "가족 정보를 불러오지 못했어요");
+      setReady(true);
+    });
     return () => { cancelled = true; };
-  }, [client, session]);
+  }, [client, restoreCachedIdentity, session]);
 
   async function signOut() {
     if (!client) return;
     if (family) await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
-    await client.auth.signOut();
+    clearCachedFamilyIdentity(window.localStorage);
+    if (session) await client.auth.signOut();
+    setOfflineActor(null);
+    setFamily(null);
+    setSession(null);
+    setReady(true);
     setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
   }
 
@@ -209,7 +271,15 @@ export function HaruwaRoot() {
       await CareRepository.adoptLocalScope(getHaruwaDatabase(), result.familyId);
       const { data: memberRows, error: membersError } = await client.from("family_members").select("user_id, role").eq("family_id", result.familyId).order("joined_at");
       if (membersError) throw membersError;
-      setFamily({ familyId: result.familyId, role: "parent", members: (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole })) });
+      const nextFamily: FamilyIdentity = { familyId: result.familyId, role: "parent", members: (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole })) };
+      setFamily(nextFamily);
+      writeCachedFamilyIdentity(window.localStorage, {
+        userId: session.user.id,
+        email: session.user.email ?? "",
+        familyId: nextFamily.familyId,
+        role: nextFamily.role,
+        members: nextFamily.members,
+      });
       setNeedsInvite(false);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
@@ -240,8 +310,10 @@ export function HaruwaRoot() {
 
   if (!configured) return <HaruwaApp />;
   if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
-  if (!session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
-  if (needsInvite) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
+  if (!session && !offlineActor) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
+  if (needsInvite && session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
-  return <HaruwaApp scopeId={family.familyId} actorId={session.user.id} familyRecorders={family.members} authEmail={session.user.email ?? ""} role={family.role} onCreateInvite={createInvite} onSignOut={signOut} />;
+  const actorId = session?.user.id ?? offlineActor?.userId ?? null;
+  const authEmail = session?.user.email ?? offlineActor?.email ?? "";
+  return <HaruwaApp scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
 }
