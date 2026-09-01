@@ -504,14 +504,15 @@ values (
 insert into public.ai_turn_facts (
   turn_id, schema_version, as_of, facts_json, created_at, expires_at
 )
-values (
-  'ce000000-0000-4000-8000-000000000001',
+select
+  id,
   1,
-  clock_timestamp() - interval '91 days',
+  as_of,
   '{}'::jsonb,
   clock_timestamp() - interval '91 days',
   clock_timestamp() - interval '1 day'
-);
+from public.ai_turns
+where id = 'ce000000-0000-4000-8000-000000000001';
 
 select is(public.haruwa_ai_cleanup_expired(1), 1, 'bounded cleanup deletes one expired turn');
 select is(
