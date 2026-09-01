@@ -61,7 +61,7 @@ describe("care validation issues", () => {
     const observation = event("observation", "OBSERVATION");
     const issues = getCareValidationIssues(snapshot({
       events: [weight, bottle, diaper, sleep, observation],
-      feedingDetails: [{ eventId: bottle.id, method: "BOTTLE", milkType: "FORMULA", offeredMl: 70, consumedMl: 60, amountKnown: true }],
+      feedingDetails: [{ eventId: bottle.id, method: "BOTTLE", milkType: "FORMULA", offeredMl: 70, consumedMl: 60, amountKnown: true, durationSeconds: null }],
       diaperDetails: [{ eventId: diaper.id, hasUrine: true, hasStool: false, urineAmount: null, stoolAmount: null, stoolColor: null, stoolConsistency: null }],
       measurementDetails: [{ eventId: weight.id, kind: "WEIGHT", value: 3_000, unit: "G", measuredAtFacility: false }],
       healthObservationItems: [{ id: "observation-detail", eventId: observation.id, code: "RASH", value: "PRESENT" }],
@@ -92,7 +92,7 @@ describe("care validation issues", () => {
     const observation = event("observation", "OBSERVATION");
     const issues = getCareValidationIssues(snapshot({
       events: [bottle, diaper, sleep, observation],
-      feedingDetails: [{ eventId: bottle.id, method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: -1, amountKnown: true }],
+      feedingDetails: [{ eventId: bottle.id, method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: -1, amountKnown: true, durationSeconds: null }],
       diaperDetails: [{ eventId: diaper.id, hasUrine: false, hasStool: false, urineAmount: null, stoolAmount: null, stoolColor: null, stoolConsistency: null }],
     }), now);
 
@@ -102,6 +102,16 @@ describe("care validation issues", () => {
       "INVALID_INTERVAL",
       "OBSERVATION_DETAIL_REQUIRED",
     ].sort());
+  });
+
+  it("quarantines an invalid bottle duration without treating an omitted duration as invalid", () => {
+    const bottle = event("bottle-duration", "FEEDING");
+    const issues = getCareValidationIssues(snapshot({
+      events: [bottle],
+      feedingDetails: [{ eventId: bottle.id, method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: 60, amountKnown: true, durationSeconds: 21_601 }],
+    }), now);
+
+    expect(issues).toEqual([expect.objectContaining({ code: "BOTTLE_DURATION_INVALID", repairable: true })]);
   });
 
   it("ignores invalid payloads after the record has been deleted", () => {
@@ -123,7 +133,7 @@ describe("care validation issues", () => {
     const breast = event("breast", "FEEDING", { endedAt: "2026-08-30T02:00:00.000Z" });
     expect(getCareValidationIssues(snapshot({
       events: [breast],
-      feedingDetails: [{ eventId: breast.id, method: "BREAST", milkType: null, offeredMl: null, consumedMl: null, amountKnown: false }],
+      feedingDetails: [{ eventId: breast.id, method: "BREAST", milkType: null, offeredMl: null, consumedMl: null, amountKnown: false, durationSeconds: null }],
       feedingSegments: [
         { id: "left", eventId: breast.id, side: "LEFT", startedAt: "2026-08-30T01:00:00.000Z", endedAt: "2026-08-30T01:05:00.000Z", sequence: 1 },
         { id: "right", eventId: breast.id, side: "RIGHT", startedAt: "2026-08-30T01:06:00.000Z", endedAt: "2026-08-30T01:10:00.000Z", sequence: 1 },

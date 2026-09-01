@@ -299,6 +299,32 @@ test("requires and preserves an explicit bottle milk type in Japanese", async ({
   await assertNoHorizontalOverflow(page);
 });
 
+test("records and edits optional bottle feeding duration without mobile overflow", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await page.getByRole("button", { name: "분유", exact: true }).click();
+  await page.locator(".amount-chips button").first().click();
+  await page.getByLabel("젖병 수유 시간 분").fill("12");
+  await page.getByLabel("젖병 수유 시간 초").fill("30");
+  await assertNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
+
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  const bottle = page.locator(".record-bottle").first();
+  await expect(bottle).toContainText("12분 30초");
+  await bottle.locator(".record-summary").click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+  await expect(page.getByLabel("젖병 수유 시간 분")).toHaveValue("12");
+  await expect(page.getByLabel("젖병 수유 시간 초")).toHaveValue("30");
+  await page.getByLabel("젖병 수유 시간 분").fill("10");
+  await page.getByLabel("젖병 수유 시간 초").fill("0");
+  await assertNoHorizontalOverflow(page);
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await expect(page.locator(".record-bottle").first()).toContainText("10분");
+});
+
 test("loads older timeline records seven days at a time", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);

@@ -6,6 +6,7 @@ import { createAnalysisViewModel } from "@/lib/analysis-view-model";
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "@/lib/domain";
 import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
+import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
@@ -267,7 +268,9 @@ function hospitalEventValue(event: CareEvent, maps: HospitalMaps, locale: Locale
     const feeding = maps.feedingMap.get(event.id);
     if (feeding?.method === "BOTTLE") {
       const label = feeding.milkType === "EXPRESSED_BREAST_MILK" ? (locale === "ja" ? "搾母乳" : "유축 모유") : (locale === "ja" ? "ミルク" : "분유");
-      return feeding.amountKnown ? `${label} ${feeding.consumedMl ?? 0}ml` : `${label}${locale === "ja" ? "・量不明" : " · 양 모름"}`;
+      const amount = feeding.amountKnown ? `${label} ${feeding.consumedMl ?? 0}ml` : `${label}${locale === "ja" ? "・量不明" : " · 양 모름"}`;
+      const duration = formatBottleFeedingDuration(feeding.durationSeconds, locale);
+      return duration ? `${amount}${locale === "ja" ? "・" : " · "}${duration}` : amount;
     }
     const totals = (maps.segmentsByEvent.get(event.id) ?? []).reduce((value, segment) => {
       const seconds = Math.max(0, Math.round(((segment.endedAt ? new Date(segment.endedAt).getTime() : now) - new Date(segment.startedAt).getTime()) / 1000));

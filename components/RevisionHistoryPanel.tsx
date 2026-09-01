@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Baby, Locale, UpdateEventInput } from "@/lib/domain";
+import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 import {
   loadRevisionHistory,
   loadUnresolvedConflicts,
@@ -27,9 +28,11 @@ function revisionSummary(revision: RecoverableRevision, locale: Locale) {
   if (revision.kind === "BOTTLE") {
     const bottle = revision.input.bottle;
     const label = bottle?.milkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : (locale === "ko" ? "분유" : "ミルク");
-    return bottle?.amountKnown
+    const amount = bottle?.amountKnown
       ? `${label}${locale === "ko" ? " · " : "・"}${bottle.consumedMl ?? 0}ml`
       : `${label}${locale === "ko" ? " · 양 모름" : "・量不明"}`;
+    const duration = formatBottleFeedingDuration(bottle?.durationSeconds, locale);
+    return duration ? `${amount}${locale === "ko" ? " · " : "・"}${duration}` : amount;
   }
   const diaper = revision.input.diaper;
   const parts = [diaper?.hasUrine ? (locale === "ko" ? "소변" : "おしっこ") : null, diaper?.hasStool ? (locale === "ko" ? "대변" : "うんち") : null].filter(Boolean);

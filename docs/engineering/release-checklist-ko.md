@@ -23,6 +23,7 @@
 - sheet가 열리면 뒤 화면이 접근성 tree와 Tab 순서에서 빠지고 닫을 때 이전 button으로 focus가 돌아가는지
 - production 응답에 CSP, frame/MIME/referrer/device API 제한 header가 있는지
 - online에서 한 번 연 PWA가 비행기 모드 재실행 후에도 기존 아이를 표시하고 새 기록을 IndexedDB에 저장하는지
+- 젖병 수유의 선택 시간 분·초가 iPhone/Flip에서 잘리지 않고 생성·수정·타임라인에 같은 값으로 표시되는지
 
 ## 2. 변경 화면별 실기기 확인
 
@@ -62,7 +63,7 @@
 | 성장·놀이 콘텐츠·카드 | iPhone과 Flip의 작은 viewport, 한국어 밝게 + 일본어 어둡게, 외부 출처 link와 펼침 동작 |
 | 분석 그래프·체중 변화 | iPhone WebKit + Flip Chromium, 오늘/최근 24시간/7일, 체중 0·1·2개 이상, 밝게/어둡게 |
 | 확인 필요한 기록·복구 | iPhone WebKit + Flip Chromium, 현재값·이유 표시, 수정/삭제, 수정 후 목록 제거와 가로 overflow |
-| 작성자·젖병 수유 종류 | 부모 두 계정의 상호 동기화, 분유/유축 모유 생성·수정, 한국어/일본어 타임라인·병원 표기 |
+| 작성자·젖병 수유 종류·시간 | 부모 두 계정의 상호 동기화, 분유/유축 모유와 선택 시간 생성·수정, 한국어/일본어 타임라인·병원 표기 |
 | offline shell·로그인 시작 | online 로그인 후 iPhone/Flip PWA 완전 종료, 비행기 모드 재실행, local 기록 후 online 복귀 동기화 |
 
 ## 4. 배포 승인 기록

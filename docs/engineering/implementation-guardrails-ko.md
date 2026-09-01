@@ -158,6 +158,7 @@ revision history 필수 회귀 테스트:
 - modal sheet는 뒤 화면을 inert/aria-hidden 처리하고 keyboard focus를 내부에 가둔 뒤 닫을 때 이전 control로 복원한다.
 - 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
 - 여러 의미를 공유하는 입력(예: 젖병 수유의 분유/유축 모유)은 저장 전에 명시적으로 선택할 수 있어야 한다. 타임라인·수정·분석·병원·revision·backup 화면은 같은 domain 값을 사용하고 화면마다 이름을 추측하지 않는다.
+- 젖병 수유 소요 시간은 `feeding_details.duration_seconds`의 선택값으로 저장한다. `care_events.ended_at`이나 모유 segment를 재사용하지 않고, 미입력은 `null`, 입력은 1초~6시간으로 제한한다. 새 필드는 타임라인·수정·병원·revision·backup·문제값 확인 경로에서 같은 의미로 보존한다.
 - 기록 작성자는 `care_events.created_by`를 기준으로 표시한다. 현재 로그인 사용자를 모든 과거 기록의 작성자로 간주하지 않으며, 작성자 UUID가 없으면 동기화 전 상태임을 명시한다.
 - UI의 낙관적 표시와 실제 IndexedDB state가 달라지지 않게 한다.
 - 화면 전환 시 새 화면은 맨 위에서 시작하고 iOS·Android 모두 document 너비를 넘지 않아야 한다.
@@ -269,6 +270,7 @@ npm run db:test
 - 빠른 연속 입력 순서 회귀 테스트 통과
 - 종료·pause·side 전환 후 열린 segment가 2개 이상 남지 않음
 - 상대 기기 종료가 다음 foreground sync 뒤 local 화면에서도 종료됨
+- 젖병의 선택 시간 기록이 모유 active timer·segment·wake lock 상태를 생성하거나 변경하지 않음
 
 ## 12. production 배포 점검
 

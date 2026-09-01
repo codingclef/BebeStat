@@ -42,8 +42,8 @@ describe("analysis visualization", () => {
       ...empty,
       events: [event("past", "FEEDING", "2026-08-28T16:00:00.000Z"), event("future", "FEEDING", "2026-08-29T04:00:00.000Z")],
       feedingDetails: [
-        { eventId: "past", method: "BOTTLE", milkType: "FORMULA", consumedMl: 50, offeredMl: null, amountKnown: true },
-        { eventId: "future", method: "BOTTLE", milkType: "FORMULA", consumedMl: 50, offeredMl: null, amountKnown: true },
+        { eventId: "past", method: "BOTTLE", milkType: "FORMULA", consumedMl: 50, offeredMl: null, amountKnown: true, durationSeconds: null },
+        { eventId: "future", method: "BOTTLE", milkType: "FORMULA", consumedMl: 50, offeredMl: null, amountKnown: true, durationSeconds: null },
       ],
     };
     const result = createAnalysisVisualization(snapshot, baby, "TODAY", now);

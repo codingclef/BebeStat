@@ -1016,6 +1016,100 @@ button.sync-status {
   height: 0.85rem;
 }
 
+.bottle-duration-fields {
+  min-width: 0;
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-sm) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.bottle-duration-fields legend {
+  width: 100%;
+  padding: var(--space-sm) 0 var(--space-xs);
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.bottle-duration-fields > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xs);
+}
+
+.bottle-duration-fields label {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2xs);
+}
+
+.bottle-duration-fields label > span:first-child {
+  color: var(--ink-secondary);
+  font-size: 0.66rem;
+  font-weight: 650;
+}
+
+.duration-input-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 3.25rem;
+  align-items: center;
+  padding-inline: var(--space-sm);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.9rem;
+  background: var(--surface);
+}
+
+.duration-input-wrap:focus-within {
+  border-color: var(--sage);
+}
+
+.duration-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: transparent;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  appearance: textfield;
+}
+
+.duration-input-wrap input::-webkit-inner-spin-button,
+.duration-input-wrap input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+.duration-input-wrap b {
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
+}
+
+.bottle-duration-fields > small {
+  display: block;
+  margin-top: var(--space-xs);
+  color: var(--danger);
+  font-size: 0.64rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 360px) {
+  .bottle-duration-fields > div {
+    gap: var(--space-2xs);
+  }
+
+  .duration-input-wrap {
+    padding-inline: var(--space-xs);
+  }
+}
+
 .entry-submit {
   width: 100%;
   min-height: 3.55rem;
