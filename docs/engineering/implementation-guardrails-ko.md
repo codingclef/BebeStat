@@ -220,8 +220,11 @@ revision history 필수 회귀 테스트:
 - prompt·응답 원문·건강 기록 fact bundle·email·token은 production log, analytics와 error tracker에 남기지 않는다.
 - AI provider 실패·timeout·rate limit은 AI turn 안에서 종료한다. IndexedDB mutation, sync queue, snapshot pull, Supabase sync retry를 유발하면 회귀다.
 - server-side feature flag와 kill switch는 AI 신규 turn만 차단해야 하며 홈·기록·동기화·backup은 계속 동작해야 한다.
+- `FactRequestPlan`은 exact-shape allowlist로 검증한다. 아이·가족 ID, 자유 filter·SQL·table 이름, 중복 enum, 상한을 넘는 timeline을 허용하거나 validation 실패를 광범위 조회로 fallback하면 회귀다.
+- fact builder는 현재 사용자·membership·CHILD binding을 재확인한 뒤 하나의 statement snapshot에서 한 번만 기록을 읽는다. 같은 turn 재호출은 저장된 immutable bundle을 반환해야 하며 기록 수정·plan 변경을 이유로 다시 집계하면 안 된다.
+- 초기 fact bundle에는 자유 메모, 아이 이름·정확한 생년월일, 작성자·기기 ID를 넣지 않는다. `recorded_count=0`을 실제 행동 0회 또는 증상 없음으로 표현하지 않는다.
 - 실제 가족 기록을 외부 provider에 전송하기 전 [`v0.4 AI 구현 계약`](../product/v0.4-ai-implementation-contract-ko.md)의 activation gate를 모두 확인한다.
-- AI schema·RLS·service RPC를 변경하면 [`ai_foundation.test.sql`](../../supabase/tests/ai_foundation.test.sql)의 부모 격리, 현재 membership 철회, 불변 binding, idempotency, 동시/일일 상한과 bounded cleanup 검사를 함께 갱신한다. 로컬 Supabase를 실행할 수 없으면 Database security CI가 통과하기 전 migration을 production에 적용하지 않는다.
+- AI schema·RLS·service RPC를 변경하면 [`ai_foundation.test.sql`](../../supabase/tests/ai_foundation.test.sql)의 부모 격리, 현재 membership 철회, 불변 binding, idempotency, 동시/일일 상한과 bounded cleanup 검사 및 [`ai_turn_fact_bundle.test.sql`](../../supabase/tests/ai_turn_fact_bundle.test.sql)의 plan 차단·단일 snapshot·민감 field 제외 검사를 함께 갱신한다. 로컬 Supabase를 실행할 수 없으면 Database security CI가 통과하기 전 migration을 production에 적용하지 않는다.
 
 ### 모든 변경
 
