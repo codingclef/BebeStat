@@ -82,7 +82,7 @@ describe("local rescue backup", () => {
       { id: "baby-empty", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-25T00:00:00.000Z", updatedAt: "2026-08-25T00:00:00.000Z", archivedAt: null },
     ]);
     await source.careEvents.add({ id: "event-feed", scopeId: "old-family", babyId: "baby-recorded", eventType: "FEEDING", occurredAt: "2026-08-26T01:00:00.000Z", endedAt: null, note: null, version: 2, createdAt: "2026-08-26T01:00:00.000Z", updatedAt: "2026-08-26T01:10:00.000Z", deletedAt: null });
-    await source.feedingDetails.add({ eventId: "event-feed", method: "BREAST", milkType: null, offeredMl: null, consumedMl: null, amountKnown: false });
+    await source.feedingDetails.add({ eventId: "event-feed", method: "BREAST", milkType: null, offeredMl: null, consumedMl: null, amountKnown: false, durationSeconds: null });
     await source.feedingSegments.add({ id: "segment-left", eventId: "event-feed", side: "LEFT", startedAt: "2026-08-26T01:00:00.000Z", endedAt: null, sequence: 1 });
     await source.appState.add({ scopeId: "old-family", activeBabyId: "baby-recorded", activeTimers: [], deviceId: "old-device", updatedAt: "2026-08-26T01:10:00.000Z" });
     await target.appState.add({ scopeId: "new-family", activeBabyId: null, activeTimers: [], deviceId: "new-device", updatedAt: "2026-08-27T00:00:00.000Z" });
@@ -131,6 +131,33 @@ describe("local rescue backup", () => {
     expect(summarizeLocalBackup(older).activeEventCount).toBe(0);
   });
 
+  it("restores bottle records from backups created before feeding duration existed", async () => {
+    const target = new HaruwaDatabase(`restore-legacy-bottle-${crypto.randomUUID()}`);
+    databases.push(target);
+    await target.open();
+    await target.appState.add({ scopeId: "new-family", activeBabyId: null, activeTimers: [], deviceId: "new-device", updatedAt: "2026-09-02T00:00:00.000Z" });
+
+    const baby = { id: "baby-legacy", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
+    const event = { id: "event-legacy-bottle", scopeId: "old-family", babyId: baby.id, eventType: "FEEDING" as const, occurredAt: "2026-09-01T01:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-09-01T01:00:00.000Z", updatedAt: "2026-09-01T01:00:00.000Z", deletedAt: null };
+    const legacyDetail = {
+      eventId: event.id,
+      method: "BOTTLE" as const,
+      milkType: "FORMULA" as const,
+      offeredMl: 80,
+      consumedMl: 80,
+      amountKnown: true,
+    } as unknown as LocalBackupPayload["tables"]["feedingDetails"][number];
+    const backup = backupFixture("legacy-bottle", [baby], [event], { feedingDetails: [legacyDetail] });
+
+    await restoreLocalBackup(target, backup, "new-family", [baby.id]);
+
+    expect(await target.feedingDetails.get(event.id)).toEqual(expect.objectContaining({
+      eventId: event.id,
+      consumedMl: 80,
+      durationSeconds: null,
+    }));
+  });
+
   it("refuses to merge a backup into a non-empty family", async () => {
     const source = new HaruwaDatabase(`restore-nonempty-source-${crypto.randomUUID()}`);
     const target = new HaruwaDatabase(`restore-nonempty-target-${crypto.randomUUID()}`);
@@ -151,7 +178,7 @@ describe("local rescue backup", () => {
     const recordedBaby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 2, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-26T00:00:00.000Z", archivedAt: null };
     const emptyBaby = { ...recordedBaby, id: "baby-empty", version: 1, createdAt: "2026-08-25T00:00:00.000Z" };
     const feedingEvent = { id: "event-feed", scopeId: "old-family", babyId: recordedBaby.id, eventType: "FEEDING" as const, occurredAt: "2026-08-26T01:00:00.000Z", endedAt: "2026-08-26T01:05:00.000Z", note: null, version: 1, createdAt: "2026-08-26T01:00:00.000Z", updatedAt: "2026-08-26T01:05:00.000Z", deletedAt: null };
-    const feedingDetail = { eventId: feedingEvent.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false };
+    const feedingDetail = { eventId: feedingEvent.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false, durationSeconds: null };
     const segment = { id: "segment-left", eventId: feedingEvent.id, side: "LEFT" as const, startedAt: "2026-08-26T01:00:00.000Z", endedAt: "2026-08-26T01:05:00.000Z", sequence: 1 };
     const first = backupFixture("wife", [recordedBaby], [feedingEvent], { feedingDetails: [feedingDetail], feedingSegments: [segment] });
     const second = backupFixture("owner", [recordedBaby, emptyBaby], [feedingEvent], { feedingDetails: [feedingDetail], feedingSegments: [segment] });
@@ -207,7 +234,7 @@ describe("local rescue backup", () => {
   it("rejects a backup whose detail rows point to missing events", () => {
     const baby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
     const invalid = backupFixture("invalid", [baby], [], {
-      feedingDetails: [{ eventId: "missing-event", method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: 60, amountKnown: true }],
+      feedingDetails: [{ eventId: "missing-event", method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: 60, amountKnown: true, durationSeconds: null }],
     });
 
     expect(() => analyzeLocalBackupMerge([{ id: "invalid", label: "invalid.backup", backup: invalid }])).toThrow("BACKUP_DATA_INVALID");

@@ -222,7 +222,11 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
           continue;
         }
         if (!payload.deviceId) throw new Error("동기화할 기기 ID가 없어요");
-        const { error } = await client.rpc("sync_care_event_v2", { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
+        const feeding = payload.feeding;
+        const rpc = feeding?.method === "BOTTLE" && Object.prototype.hasOwnProperty.call(feeding, "durationSeconds")
+          ? "sync_care_event_v3"
+          : "sync_care_event_v2";
+        const { error } = await client.rpc(rpc, { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
         if (error) throw error;
       }
       await db.localMutations.bulkDelete(group.map((item) => item.id));
@@ -279,6 +283,7 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
     offeredMl: feedingRow.offered_ml === null ? null : Number(feedingRow.offered_ml),
     consumedMl: feedingRow.consumed_ml === null ? null : Number(feedingRow.consumed_ml),
     amountKnown: Boolean(feedingRow.amount_known),
+    durationSeconds: feedingRow.duration_seconds === null || feedingRow.duration_seconds === undefined ? null : Number(feedingRow.duration_seconds),
   } : null;
   const diaper: DiaperDetail | null = diaperRow ? {
     eventId: event.id,

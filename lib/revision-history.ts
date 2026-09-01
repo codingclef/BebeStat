@@ -124,6 +124,7 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
           consumedMl: amountKnown ? nullableNumber(field(feeding, "consumedMl", "consumed_ml")) : null,
           offeredMl: nullableNumber(field(feeding, "offeredMl", "offered_ml")),
           milkType: (nullableString(field(feeding, "milkType", "milk_type")) ?? "FORMULA") as NonNullable<FeedingDetail["milkType"]>,
+          durationSeconds: nullableNumber(field(feeding, "durationSeconds", "duration_seconds")),
         },
       },
     };

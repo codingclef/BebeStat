@@ -23,11 +23,11 @@ describe("revision history recovery", () => {
   it("accepts stale client payloads and keeps 0ml distinct from unknown", () => {
     const recovered = revisionToUpdateEventInput({
       event: { id: "event-2", babyId: "baby-1", eventType: "FEEDING", occurredAt: "2026-08-28T01:00:00.000Z", note: null },
-      feeding: { method: "BOTTLE", amountKnown: true, consumedMl: 0, offeredMl: 40, milkType: "FORMULA" },
+      feeding: { method: "BOTTLE", amountKnown: true, consumedMl: 0, offeredMl: 40, milkType: "FORMULA", durationSeconds: 480 },
       segments: [],
     });
     expect(recovered?.kind).toBe("BOTTLE");
-    expect(recovered?.input.bottle).toMatchObject({ amountKnown: true, consumedMl: 0, offeredMl: 40 });
+    expect(recovered?.input.bottle).toMatchObject({ amountKnown: true, consumedMl: 0, offeredMl: 40, durationSeconds: 480 });
   });
 
   it("rejects incomplete or still-running historical timers", () => {

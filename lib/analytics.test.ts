@@ -35,8 +35,8 @@ describe("v0.2 analytics", () => {
         { id: "outside", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T03:14:29.999Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T03:14:29.999Z", updatedAt: "2026-08-28T03:14:29.999Z", deletedAt: null },
       ],
       feedingDetails: [
-        { eventId: "inside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
-        { eventId: "outside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+        { eventId: "inside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
+        { eventId: "outside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
       ],
     };
     expect(analyzeRecent24Hours(snapshot, baby, now).metrics.feedingCount).toBe(1);
@@ -51,8 +51,8 @@ describe("v0.2 analytics", () => {
         { id: "yesterday", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T14:59:59.999Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T14:59:59.999Z", updatedAt: "2026-08-28T14:59:59.999Z", deletedAt: null },
       ],
       feedingDetails: [
-        { eventId: "today", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
-        { eventId: "yesterday", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+        { eventId: "today", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
+        { eventId: "yesterday", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
       ],
     };
     expect(analyzeTodaySoFar(snapshot, baby, now).metrics.feedingCount).toBe(1);

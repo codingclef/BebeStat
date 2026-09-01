@@ -9,6 +9,7 @@ import type {
   MeasurementDetail,
 } from "./domain";
 import { isMeasurementValueValid } from "./measurement-validation";
+import { isBottleFeedingDurationValid } from "./bottle-duration";
 
 export const MAX_FUTURE_EVENT_MS = 5 * 60_000;
 
@@ -19,6 +20,7 @@ export type CareValidationIssueCode =
   | "NOTE_TOO_LONG"
   | "FEEDING_DETAIL_REQUIRED"
   | "BOTTLE_AMOUNT_INVALID"
+  | "BOTTLE_DURATION_INVALID"
   | "BREAST_SEGMENTS_REQUIRED"
   | "BREAST_SEGMENT_INVALID"
   | "DIAPER_DETAIL_REQUIRED"
@@ -50,7 +52,7 @@ export type CareValidationCurrentValue =
   | { kind: "TEXT"; value: string }
   | { kind: "CHARACTER_COUNT"; count: number }
   | { kind: "INTERVAL"; startedAt: string; endedAt: string | null }
-  | { kind: "BOTTLE"; milkType: FeedingDetail["milkType"]; amountKnown: boolean; consumedMl: number | null; offeredMl: number | null }
+  | { kind: "BOTTLE"; milkType: FeedingDetail["milkType"]; amountKnown: boolean; consumedMl: number | null; offeredMl: number | null; durationSeconds: number | null }
   | { kind: "BREAST_SEGMENT"; sequence: number; startedAt: string; endedAt: string | null }
   | { kind: "DIAPER"; hasUrine: boolean; hasStool: boolean }
   | { kind: "MEASUREMENT"; value: number; unit: MeasurementDetail["unit"] };
@@ -103,6 +105,17 @@ export function findCareValidationIssue(bundle: CareEventBundle, now = Date.now(
           amountKnown: bundle.feeding.amountKnown,
           consumedMl: bundle.feeding.consumedMl,
           offeredMl: bundle.feeding.offeredMl,
+          durationSeconds: bundle.feeding.durationSeconds ?? null,
+        });
+      }
+      if (!isBottleFeedingDurationValid(bundle.feeding.durationSeconds)) {
+        return issue(bundle, "BOTTLE_DURATION_INVALID", {
+          kind: "BOTTLE",
+          milkType: bundle.feeding.milkType,
+          amountKnown: bundle.feeding.amountKnown,
+          consumedMl: bundle.feeding.consumedMl,
+          offeredMl: bundle.feeding.offeredMl,
+          durationSeconds: bundle.feeding.durationSeconds ?? null,
         });
       }
       return null;

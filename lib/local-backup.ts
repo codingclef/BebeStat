@@ -12,6 +12,7 @@ import type {
   MeasurementDetail,
 } from "./domain";
 import { isMeasurementValueValid } from "./measurement-validation";
+import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
 import type { HaruwaDatabase } from "./local-db";
 
@@ -117,6 +118,7 @@ export type BackupMergeDuplicateCandidate = {
   bottleMl: number | null;
   bottleAmountKnown: boolean | null;
   bottleMilkType: FeedingDetail["milkType"];
+  bottleDurationSeconds: number | null;
   hasUrine: boolean | null;
   hasStool: boolean | null;
 };
@@ -284,7 +286,7 @@ function eventKind(bundle: BackupEventBundle): BackupMergeDuplicateCandidate["ki
 function eventSemanticKey(bundle: BackupEventBundle) {
   const kind = eventKind(bundle);
   if (kind === "BOTTLE") {
-    return [kind, bundle.feeding?.milkType ?? "", bundle.feeding?.amountKnown ? "KNOWN" : "UNKNOWN", bundle.feeding?.consumedMl ?? "", bundle.feeding?.offeredMl ?? ""].join("|");
+    return [kind, bundle.feeding?.milkType ?? "", bundle.feeding?.amountKnown ? "KNOWN" : "UNKNOWN", bundle.feeding?.consumedMl ?? "", bundle.feeding?.offeredMl ?? "", bundle.feeding?.durationSeconds ?? ""].join("|");
   }
   if (kind === "DIAPER") {
     return [kind, bundle.diaper?.hasUrine ?? false, bundle.diaper?.hasStool ?? false, bundle.diaper?.urineAmount ?? "", bundle.diaper?.stoolAmount ?? "", bundle.diaper?.stoolColor ?? "", bundle.diaper?.stoolConsistency ?? ""].join("|");
@@ -355,7 +357,7 @@ export function analyzeLocalBackupMerge(sources: LocalBackupSource[]): BackupMer
   const flattenedActiveCount = sources.reduce((count, source) => count + source.backup.tables.careEvents.filter((event) => !event.deletedAt).length, 0);
   const bundleByEventId = new Map<string, BackupEventBundle>();
   for (const source of sources) {
-    const feedingById = new Map(source.backup.tables.feedingDetails.map((detail) => [detail.eventId, detail]));
+    const feedingById = new Map(source.backup.tables.feedingDetails.map((detail) => [detail.eventId, { ...detail, durationSeconds: detail.durationSeconds ?? null }]));
     const diaperById = new Map(source.backup.tables.diaperDetails.map((detail) => [detail.eventId, detail]));
     const measurementById = new Map((source.backup.tables.measurementDetails ?? []).map((detail) => [detail.eventId, detail]));
     const observationsById = (source.backup.tables.healthObservationItems ?? []).reduce((map, item) => {
@@ -464,6 +466,7 @@ function duplicateCandidate(cluster: BackupEventBundle[]): BackupMergeDuplicateC
     bottleMl: kind === "BOTTLE" ? first.feeding?.consumedMl ?? null : null,
     bottleAmountKnown: kind === "BOTTLE" ? first.feeding?.amountKnown ?? false : null,
     bottleMilkType: kind === "BOTTLE" ? first.feeding?.milkType ?? null : null,
+    bottleDurationSeconds: kind === "BOTTLE" ? first.feeding?.durationSeconds ?? null : null,
     hasUrine: kind === "DIAPER" ? first.diaper?.hasUrine ?? false : null,
     hasStool: kind === "DIAPER" ? first.diaper?.hasStool ?? false : null,
   };
@@ -547,6 +550,7 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
   if (eventIds.size !== backup.tables.careEvents.length) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.careEvents.some((event) => !babyIds.has(event.babyId))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.feedingDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.feedingDetails.some((detail) => !isBottleFeedingDurationValid(detail.durationSeconds))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.diaperDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
   if ((backup.tables.measurementDetails ?? []).some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
   if ((backup.tables.healthObservationItems ?? []).some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
@@ -582,7 +586,9 @@ export async function restoreLocalBackup(
   const restoredBabyIds = new Set(babies.map((baby) => baby.id));
   const sourceEvents = backup.tables.careEvents.filter((event) => restoredBabyIds.has(event.babyId));
   const eventIds = new Set(sourceEvents.map((event) => event.id));
-  const feedingDetails = backup.tables.feedingDetails.filter((detail) => eventIds.has(detail.eventId));
+  const feedingDetails = backup.tables.feedingDetails
+    .filter((detail) => eventIds.has(detail.eventId))
+    .map((detail) => ({ ...detail, durationSeconds: detail.durationSeconds ?? null }));
   const breastEventIds = new Set(feedingDetails.filter((detail) => detail.method === "BREAST").map((detail) => detail.eventId));
   const openIntervalEventIds = new Set(sourceEvents.filter((event) => !event.endedAt && (breastEventIds.has(event.id) || event.eventType === "SLEEP")).map((event) => event.id));
   const events = sourceEvents.map((event) => ({

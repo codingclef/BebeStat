@@ -91,6 +91,27 @@ describe("CareRepository", () => {
     expect(details.some((detail) => !detail.amountKnown && detail.consumedMl === null)).toBe(true);
   });
 
+  it("stores and edits an optional bottle feeding duration", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.recordBottle({
+      babyId: baby.id,
+      occurredAt: "2026-08-25T00:00:00.000Z",
+      consumedMl: 70,
+      amountKnown: true,
+      durationSeconds: 750,
+    });
+    expect(await db.feedingDetails.get(eventId)).toMatchObject({ durationSeconds: 750 });
+
+    await repository.updateEvent({
+      eventId,
+      babyId: baby.id,
+      occurredAt: "2026-08-25T00:00:00.000Z",
+      note: null,
+      bottle: { consumedMl: 70, amountKnown: true, milkType: "FORMULA", durationSeconds: 600 },
+    });
+    expect(await db.feedingDetails.get(eventId)).toMatchObject({ durationSeconds: 600 });
+  });
+
   it("rejects malformed bottle values and timestamps before writing local data", async () => {
     const baby = await createBaby();
     await db.localMutations.clear();
@@ -99,6 +120,7 @@ describe("CareRepository", () => {
     await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: Number.NaN, amountKnown: true })).rejects.toThrow("Bottle amounts");
     await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, offeredMl: -1, amountKnown: true })).rejects.toThrow("Bottle amounts");
     await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, amountKnown: false })).rejects.toThrow("Bottle amounts");
+    await expect(repository.recordBottle({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", consumedMl: 60, amountKnown: true, durationSeconds: 21_601 })).rejects.toThrow("Bottle feeding duration");
 
     expect(await db.careEvents.count()).toBe(0);
     expect(await db.localMutations.count()).toBe(0);

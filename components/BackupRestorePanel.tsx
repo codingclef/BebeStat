@@ -15,6 +15,7 @@ import {
   type RestoreLocalBackupResult,
 } from "@/lib/local-backup";
 import { getHaruwaDatabase } from "@/lib/local-db";
+import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 
 type SelectedBackupFile = { id: string; file: File };
 
@@ -36,8 +37,11 @@ function restoreError(cause: unknown, locale: Locale) {
 function duplicateLabel(candidate: BackupMergeDuplicateCandidate, locale: Locale) {
   if (candidate.kind === "BOTTLE") {
     const label = candidate.bottleMilkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : (locale === "ko" ? "분유" : "ミルク");
-    if (!candidate.bottleAmountKnown) return `${label}${locale === "ko" ? " · 양 모름" : "・量不明"}`;
-    return `${label}${locale === "ko" ? " · " : "・"}${candidate.bottleMl ?? 0}ml`;
+    const amount = !candidate.bottleAmountKnown
+      ? `${label}${locale === "ko" ? " · 양 모름" : "・量不明"}`
+      : `${label}${locale === "ko" ? " · " : "・"}${candidate.bottleMl ?? 0}ml`;
+    const duration = formatBottleFeedingDuration(candidate.bottleDurationSeconds, locale);
+    return duration ? `${amount}${locale === "ko" ? " · " : "・"}${duration}` : amount;
   }
   if (candidate.kind === "DIAPER") {
     const parts = [candidate.hasUrine ? (locale === "ko" ? "소변" : "おしっこ") : null, candidate.hasStool ? (locale === "ko" ? "대변" : "うんち") : null].filter(Boolean);
