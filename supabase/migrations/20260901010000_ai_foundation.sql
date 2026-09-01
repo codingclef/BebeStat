@@ -235,7 +235,7 @@ begin
   ) values (
     p_user_id, p_consent_version, p_locale, clock_timestamp(), null
   )
-  on conflict (user_id, consent_version) do update set
+  on conflict on constraint ai_user_consents_pkey do update set
     locale = excluded.locale,
     accepted_at = excluded.accepted_at,
     revoked_at = null;
