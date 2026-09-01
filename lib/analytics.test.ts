@@ -83,4 +83,25 @@ describe("v0.2 analytics", () => {
     expect(result.qualityReasons).toContain("RECORDING_INCOMPLETE");
     expect(result.metrics.observationCount).toBe(0);
   });
+
+  it("compares urine and stool counts as separate diaper metrics", () => {
+    const now = Date.parse("2026-08-29T12:00:00.000Z");
+    const events: CareSnapshot["events"] = [];
+    const diaperDetails: CareSnapshot["diaperDetails"] = [];
+    const addDiaper = (id: string, hoursAgo: number, hasUrine: boolean, hasStool: boolean) => {
+      const occurredAt = new Date(now - hoursAgo * 3_600_000).toISOString();
+      events.push({ id, scopeId: "scope", babyId: baby.id, eventType: "DIAPER", occurredAt, endedAt: null, note: null, version: 1, createdAt: occurredAt, updatedAt: occurredAt, deletedAt: null });
+      diaperDetails.push({ eventId: id, hasUrine, hasStool, urineAmount: null, stoolAmount: null, stoolColor: null, stoolConsistency: null });
+    };
+
+    addDiaper("current-urine", 1, true, false);
+    addDiaper("current-stool", 2, false, true);
+    addDiaper("current-both", 3, true, true);
+    [25, 49, 73, 97, 121].forEach((hoursAgo, index) => addDiaper(`baseline-${index}`, hoursAgo, true, true));
+
+    const result = analyzeRecent24Hours({ ...empty, events, diaperDetails }, baby, now);
+    expect(result.baselineSampleCount).toBe(5);
+    expect(result.comparisons.find((item) => item.key === "urineCount")).toMatchObject({ baseline: 1, current: 2 });
+    expect(result.comparisons.find((item) => item.key === "stoolCount")).toMatchObject({ baseline: 1, current: 2 });
+  });
 });

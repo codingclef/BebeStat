@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics, type DataQualityReason } from "@/lib/analytics";
+import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics, type DataQualityReason, type MetricComparison } from "@/lib/analytics";
 import { createAnalysisViewModel } from "@/lib/analysis-view-model";
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "@/lib/domain";
@@ -210,12 +210,12 @@ function formatRecordedSleep(seconds: number) {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
-function metricLabel(key: string, locale: Locale) {
-  const labels: Record<string, { ko: string; ja: string }> = { feedingCount: { ko: "수유 횟수", ja: "授乳回数" }, urineCount: { ko: "소변 횟수", ja: "排尿回数" }, bottleMl: { ko: "젖병 섭취량", ja: "哺乳びん摂取量" }, breastfeedingSeconds: { ko: "모유 수유 시간", ja: "母乳授乳時間" }, sleepSeconds: { ko: "수면 시간", ja: "睡眠時間" } };
-  return labels[key]?.[locale] ?? key;
+function metricLabel(key: MetricComparison["key"], locale: Locale) {
+  const labels: Record<MetricComparison["key"], { ko: string; ja: string }> = { feedingCount: { ko: "수유 횟수", ja: "授乳回数" }, urineCount: { ko: "소변 횟수", ja: "おしっこ回数" }, stoolCount: { ko: "대변 횟수", ja: "うんち回数" }, bottleMl: { ko: "젖병 섭취량", ja: "哺乳びん摂取量" }, breastfeedingSeconds: { ko: "모유 수유 시간", ja: "母乳授乳時間" }, sleepSeconds: { ko: "수면 시간", ja: "睡眠時間" } };
+  return labels[key][locale];
 }
 
-function formatMetric(key: string, value: number, locale: Locale) {
+function formatMetric(key: MetricComparison["key"], value: number, locale: Locale) {
   if (key === "bottleMl") return `${Math.round(value)}ml`;
   if (key.endsWith("Seconds")) return formatDuration(value);
   return `${Math.round(value)}${locale === "ko" ? "회" : "回"}`;
