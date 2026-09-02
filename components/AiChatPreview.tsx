@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Locale } from "@/lib/domain";
 import {
@@ -218,15 +218,13 @@ export function AiChatPreview() {
     }, 650);
   }
 
-  const shellClass = useMemo(() => `${styles.shell} ${theme === "dark" ? styles.dark : ""}`, [theme]);
-
   return (
-    <main className={shellClass} data-testid="ai-preview-shell">
+    <main className={`prototype-root ${styles.shell}`} data-theme={theme} data-testid="ai-preview-shell">
       <div className={styles.frame}>
         {screen === "scope" && (
           <section className={styles.selection} aria-labelledby="ai-preview-title">
             <header className={styles.topbar}>
-              <Link className={styles.iconLink} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
+              <Link className={`icon-button ${styles.iconLink}`} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
               <button className={styles.historyButton} type="button" onClick={() => setScreen("threads")}>{t.history}</button>
             </header>
             <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
@@ -255,7 +253,7 @@ export function AiChatPreview() {
         {screen === "consent" && (
           <section className={styles.consent} aria-labelledby="ai-consent-title">
             <header className={styles.topbar}>
-              <button className={styles.iconButton} type="button" onClick={() => setScreen("scope")} aria-label={t.back}><ArrowLeftIcon /></button>
+              <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen("scope")} aria-label={t.back}><ArrowLeftIcon /></button>
               <span className={styles.previewTag}>{t.preview}</span>
             </header>
             <p className={styles.stepLabel}>01 / 01</p>
@@ -278,7 +276,7 @@ export function AiChatPreview() {
         {screen === "threads" && (
           <section className={styles.threads} aria-labelledby="ai-threads-title">
             <header className={styles.topbar}>
-              <button className={styles.iconButton} type="button" onClick={() => setScreen(hasThread ? "chat" : "scope")} aria-label={t.back}><ArrowLeftIcon /></button>
+              <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen(hasThread ? "chat" : "scope")} aria-label={t.back}><ArrowLeftIcon /></button>
               <button className={styles.newButton} type="button" onClick={startNewThread}><PlusIcon />{t.newThread}</button>
             </header>
             <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
@@ -302,9 +300,9 @@ export function AiChatPreview() {
         {screen === "chat" && (
           <section className={styles.chat} aria-labelledby="ai-chat-title">
             <header className={styles.chatHeader}>
-              <button className={styles.iconButton} type="button" onClick={() => setScreen("threads")} aria-label={t.history}><ArrowLeftIcon /></button>
+              <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen("threads")} aria-label={t.history}><ArrowLeftIcon /></button>
               <div><span>HARUWA AI</span><h1 id="ai-chat-title">{threadTitle}</h1></div>
-              <button className={styles.newIconButton} type="button" onClick={startNewThread} aria-label={t.newThread}><PlusIcon /></button>
+              <button className={`icon-button ${styles.newIconButton}`} type="button" onClick={startNewThread} aria-label={t.newThread}><PlusIcon /></button>
             </header>
             <button className={styles.scopeRibbon} type="button" onClick={startNewThread}>
               <span><i className={scope === "CHILD" ? styles.childDot : ""} />{scope === "CHILD" ? t.childMode : t.generalMode}</span>

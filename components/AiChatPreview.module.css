@@ -1,36 +1,20 @@
 .shell {
-  --ai-surface: oklch(0.985 0.014 91);
-  --ai-raised: oklch(0.995 0.009 91);
-  --ai-soft: oklch(0.95 0.023 93);
-  --ai-ink: oklch(0.27 0.012 76);
-  --ai-secondary: oklch(0.48 0.018 79);
-  --ai-faint: oklch(0.62 0.018 83);
-  --ai-sage: oklch(0.5 0.06 151);
-  --ai-sage-deep: oklch(0.4 0.058 151);
-  --ai-sage-soft: oklch(0.9 0.035 151);
-  --ai-sun: oklch(0.84 0.14 83);
-  --ai-sun-soft: oklch(0.94 0.066 88);
-  --ai-line: oklch(0.86 0.018 86);
+  --ai-surface: var(--surface);
+  --ai-raised: var(--surface-raised);
+  --ai-soft: var(--surface-soft);
+  --ai-ink: var(--ink);
+  --ai-secondary: var(--ink-secondary);
+  --ai-faint: var(--ink-faint);
+  --ai-sage: var(--sage);
+  --ai-sage-deep: var(--sage-deep);
+  --ai-sage-soft: var(--sage-soft);
+  --ai-sun: var(--sun);
+  --ai-sun-soft: var(--sun-soft);
+  --ai-line: var(--line);
   min-height: 100dvh;
   overflow-x: clip;
   color: var(--ai-ink);
   background: oklch(0.91 0.012 91);
-}
-
-.dark {
-  --ai-surface: oklch(0.2 0.012 151);
-  --ai-raised: oklch(0.24 0.014 151);
-  --ai-soft: oklch(0.27 0.018 151);
-  --ai-ink: oklch(0.93 0.022 91);
-  --ai-secondary: oklch(0.74 0.022 95);
-  --ai-faint: oklch(0.61 0.018 151);
-  --ai-sage: oklch(0.71 0.065 151);
-  --ai-sage-deep: oklch(0.79 0.055 151);
-  --ai-sage-soft: oklch(0.31 0.032 151);
-  --ai-sun: oklch(0.82 0.14 80);
-  --ai-sun-soft: oklch(0.29 0.045 80);
-  --ai-line: oklch(0.34 0.018 151);
-  background: oklch(0.16 0.01 151);
 }
 
 .frame {
@@ -61,17 +45,10 @@
 .iconLink,
 .iconButton,
 .newIconButton {
-  display: inline-grid;
-  width: 3rem;
-  height: 3rem;
   flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid var(--ai-line);
-  border-radius: 50%;
-  color: var(--ai-ink);
-  background: transparent;
-  text-decoration: none;
 }
+
+.iconLink { text-decoration: none; }
 
 .iconLink svg,
 .iconButton svg,
@@ -548,7 +525,7 @@
   display: flex;
   align-items: flex-start;
   gap: 0.65rem;
-  animation: messageIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .assistantMessage p,
@@ -749,11 +726,6 @@
 
 @keyframes enter {
   from { opacity: 0; transform: translateY(0.45rem); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes messageIn {
-  from { opacity: 0; transform: translateY(0.3rem); }
   to { opacity: 1; transform: translateY(0); }
 }
 
