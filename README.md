@@ -68,7 +68,9 @@ GitHub PR은 `Code quality`와 `Mobile regressions` 검사를 모두 통과한 �
 
 Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬 `npm run db:test`를 모두 통과해야 한다. `Production health`는 6시간마다 앱 shell을 확인하고, `HARUWA_SUPABASE_URL`과 `HARUWA_SUPABASE_PUBLISHABLE_KEY` repository secret이 있으면 Auth/Data API도 확인한다. 운영 확인 절차는 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따른다.
 
-Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL과 publishable key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`와 `HARUWA_INVITE_SECRET`은 최초 Auth user 준비와 가족 초대 Route Handler에서만 사용하며 브라우저 bundle에는 포함하지 않습니다.
+Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL과 publishable key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`는 최초 Auth user 준비, 가족 초대와 기본 비활성 AI server Route Handler에서만 사용하고 `HARUWA_INVITE_SECRET`은 초대 경로에서만 사용하며, 둘 다 브라우저 bundle에는 포함하지 않습니다.
+
+v0.4 AI 기반은 `HARUWA_AI_FEATURE_ENABLED=false`, `HARUWA_AI_NEW_TURNS_ENABLED=false`가 기본이다. 두 값과 `HARUWA_AI_PROVIDER=mock`을 모두 명시한 내부 개발 환경에서만 숨겨진 API를 시험할 수 있으며, 현재 코드는 외부 AI provider를 호출하지 않는다. production에서 임의로 이 값을 켜지 않는다.
 
 가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
 
@@ -78,4 +80,5 @@ Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우
 - Supabase 환경 변수가 없는 개발·배포 환경은 기존 local-only 모드로 안전하게 동작합니다.
 - 원격 프로젝트에 migration을 적용하기 전에는 인증·원격 복구가 활성화되지 않습니다.
 - 소유권 이전, Realtime, 공개 서비스 운영 기능은 아직 제공하지 않습니다.
+- v0.4 AI 화면과 외부 provider 호출은 아직 제공하지 않습니다. 숨겨진 API 기반도 기본 feature flag에서 닫혀 있습니다.
 - 주요 대상 기기는 iPhone 17과 Galaxy Z Flip7입니다.

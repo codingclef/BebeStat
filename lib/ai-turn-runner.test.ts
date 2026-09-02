@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AiProvider } from "@/lib/ai-provider";
+import { AiRuntimeError } from "@/lib/ai-runtime";
+import { runAiTurn, type AiTurnStore } from "@/lib/ai-turn-runner";
+
+function makeStore(scope: "GENERAL" | "CHILD" = "CHILD") {
+  return {
+    getThreadContext: vi.fn().mockResolvedValue({ scope }),
+    createTurn: vi.fn().mockResolvedValue({ turnId: "turn-1", status: "RECEIVED", created: true }),
+    prepareGeneralContext: vi.fn().mockResolvedValue(undefined),
+    buildChildFacts: vi.fn().mockResolvedValue({ windows: [] }),
+    startGenerating: vi.fn().mockResolvedValue(undefined),
+    completeTurn: vi.fn().mockResolvedValue(undefined),
+    failTurn: vi.fn().mockResolvedValue(undefined),
+  } satisfies AiTurnStore;
+}
+
+function makeProvider(): AiProvider {
+  return {
+    plan: vi.fn().mockResolvedValue({
+      windows: ["ROLLING_24H"],
+      metrics: ["URINE_COUNT"],
+      timeline_event_types: ["DIAPER"],
+      timeline_limit: 10,
+      guide_topics: ["DIAPER"],
+    }),
+    answer: vi.fn().mockResolvedValue({
+      text: "mock answer",
+      providerKey: "mock",
+      modelKey: "mock-safe-v1",
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicrousd: 0,
+      evidenceFactIds: [],
+    }),
+  };
+}
+
+const input = {
+  userId: "user-1",
+  threadId: "thread-1",
+  clientTurnId: "client-turn-1",
+  userText: "기저귀 기록을 알려줘",
+  locale: "ko-KR" as const,
+};
+
+describe("AI turn runner", () => {
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("builds one immutable CHILD fact bundle and completes once", async () => {
+    const store = makeStore("CHILD");
+    const provider = makeProvider();
+
+    await expect(runAiTurn(store, provider, input)).resolves.toEqual({
+      turnId: "turn-1",
+      status: "COMPLETED",
+      created: true,
+    });
+
+    expect(provider.plan).toHaveBeenCalledOnce();
+    expect(store.buildChildFacts).toHaveBeenCalledOnce();
+    expect(store.prepareGeneralContext).not.toHaveBeenCalled();
+    expect(provider.answer).toHaveBeenCalledWith(expect.objectContaining({
+      scope: "CHILD",
+      facts: { windows: [] },
+    }));
+    expect(store.completeTurn).toHaveBeenCalledOnce();
+    expect(store.failTurn).not.toHaveBeenCalled();
+  });
+
+  it("never calls the CHILD planner or fact builder for GENERAL", async () => {
+    const store = makeStore("GENERAL");
+    const provider = makeProvider();
+
+    await runAiTurn(store, provider, input);
+
+    expect(provider.plan).not.toHaveBeenCalled();
+    expect(store.buildChildFacts).not.toHaveBeenCalled();
+    expect(store.prepareGeneralContext).toHaveBeenCalledOnce();
+    expect(provider.answer).toHaveBeenCalledWith(expect.objectContaining({
+      scope: "GENERAL",
+      facts: null,
+    }));
+  });
+
+  it("returns an idempotent existing turn without another provider request", async () => {
+    const store = makeStore();
+    store.createTurn.mockResolvedValue({ turnId: "turn-existing", status: "GENERATING", created: false });
+    const provider = makeProvider();
+
+    await expect(runAiTurn(store, provider, input)).resolves.toEqual({
+      turnId: "turn-existing",
+      status: "GENERATING",
+      created: false,
+    });
+
+    expect(provider.plan).not.toHaveBeenCalled();
+    expect(provider.answer).not.toHaveBeenCalled();
+    expect(store.buildChildFacts).not.toHaveBeenCalled();
+    expect(store.startGenerating).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on an invalid plan without broad fact fallback", async () => {
+    const store = makeStore();
+    const provider = makeProvider();
+    vi.mocked(provider.plan).mockResolvedValue({
+      baby_id: "attacker-selected-id",
+      windows: ["ROLLING_24H"],
+      metrics: [],
+      timeline_event_types: [],
+      timeline_limit: 0,
+      guide_topics: [],
+    });
+
+    await expect(runAiTurn(store, provider, input)).rejects.toMatchObject({
+      code: "AI_INVALID_REQUEST",
+    });
+
+    expect(store.buildChildFacts).not.toHaveBeenCalled();
+    expect(provider.answer).not.toHaveBeenCalled();
+    expect(store.failTurn).toHaveBeenCalledWith({
+      userId: "user-1",
+      turnId: "turn-1",
+      errorCode: "AI_FACT_PLAN_INVALID",
+    });
+  });
+
+  it("isolates provider failure to one FAILED turn without retries", async () => {
+    const store = makeStore();
+    const provider = makeProvider();
+    vi.mocked(provider.answer).mockRejectedValue(new Error("provider secret detail"));
+
+    await expect(runAiTurn(store, provider, input)).rejects.toEqual(
+      new AiRuntimeError("AI_PROVIDER_FAILED", 502),
+    );
+
+    expect(provider.answer).toHaveBeenCalledOnce();
+    expect(store.failTurn).toHaveBeenCalledOnce();
+    expect(store.completeTurn).not.toHaveBeenCalled();
+  });
+});
