@@ -83,6 +83,37 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["referrer-policy"]).toBe("no-referrer");
 });
 
+test("keeps the internal AI preview isolated from record and AI APIs", async ({ page }, testInfo) => {
+  const japanese = testInfo.project.name.includes("flip");
+  await configureDevice(page, japanese ? "ja" : "ko", japanese ? "dark" : "light");
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/ai") || request.url().includes("supabase.co")) apiRequests.push(request.url());
+  });
+
+  await page.goto("/ai-preview");
+  await expect(page.getByRole("heading", { name: japanese ? "AIに聞く" : "AI에게 묻기", exact: true })).toBeVisible();
+  const introFits = await page.getByTestId("ai-preview-intro").evaluate((element) => element.scrollWidth <= element.clientWidth);
+  expect(introFits).toBe(true);
+  await assertNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: japanese ? /赤ちゃん1に合わせて回答/ : /아이 1에게 맞춰 답변/ }).click();
+  await expect(page.getByRole("heading", { name: japanese ? "AIデータ利用のご案内" : "AI 데이터 사용 안내", exact: true })).toBeVisible();
+  await page.getByLabel(japanese ? "上記を確認し、AI機能の利用に同意します。" : "위 내용을 확인했고 AI 기능 사용에 동의해요.").check();
+  await page.getByRole("button", { name: japanese ? "同意して続ける" : "동의하고 계속", exact: true }).click();
+  await expect(page.getByText(japanese ? "赤ちゃん1に合わせて回答中" : "아이 1에게 맞춰 답변 중", { exact: true })).toBeVisible();
+
+  await page.getByPlaceholder(japanese ? "質問を入力してください" : "질문을 입력해주세요").fill(japanese ? "排便がつらそうなとき、どう手伝えばいい？" : "배변을 힘들어 보일 때 어떻게 도울 수 있을까?");
+  await page.getByRole("button", { name: japanese ? "送信" : "보내기", exact: true }).click();
+  await expect(page.getByText(japanese ? /実際のAIや赤ちゃんの記録には接続していません/ : /실제 AI와 아이 기록에는 연결하지 않았어요/)).toBeVisible();
+  const messagesFit = await page.getByTestId("ai-message").evaluateAll((elements) => elements.every((element) => element.scrollWidth <= element.clientWidth));
+  expect(messagesFit).toBe(true);
+  await page.getByRole("button", { name: japanese ? "使用した記録と限界" : "사용한 기록과 한계", exact: true }).click();
+  await expect(page.getByText(japanese ? /実際の赤ちゃんの記録、自由メモ、家族情報は読み取りも送信もしていません/ : /실제 아이 기록, 자유 메모, 가족 정보는 읽거나 전송하지 않았어요/)).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+  expect(apiRequests).toEqual([]);
+});
+
 test("prepares the installed app shell and records locally while offline", async ({ page, context, browserName }) => {
   await configureDevice(page);
   await onboard(page);

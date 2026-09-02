@@ -30,7 +30,7 @@
 
 ## v0.4 AI 대화
 
-구현 상태: 3단계 server API·mock runtime 기반까지 개발 중. 외부 provider 호출과 production AI UI는 비활성 상태다.
+구현 상태: 3단계 server API·mock runtime 기반을 완료했고, 4단계 GENERAL/CHILD 대화 UI를 내부 fixture 경로에서 개발 중이다. 외부 provider 호출과 production AI UI는 비활성 상태다.
 
 - ChatGPT와 유사한 일반 대화 화면
 - 질문 주제가 아니라 개인 기록 사용 여부를 `일반 정보로 답변 / {아이 이름}에게 맞춰 답변`으로 명확히 선택
@@ -56,7 +56,8 @@
 - 1단계 기반: thread·turn·message·fact snapshot·사용자별 동의 schema, 불변 제약, 현재 권한 RLS, idempotency, 사용자·가족별 동시/일일 상한과 bounded cleanup
 - 2단계 기반: exact-shape fact plan validator와 단일 statement snapshot fact builder
 - 3단계 기반: 기본 비활성 인증 API, 같은 origin mutation 방어, mock-only provider adapter, 비스트리밍 turn 상태 전이·오류 정리와 중복 provider 호출 차단
-- 다음 구현: 대화 UI·삭제 workflow → evidence 검증·fixed eval·Safety Card 검수 후 별도 activation 판단
+- 4단계 내부 UI: server flag가 명시된 테스트 환경의 `/ai-preview`에서 범위 선택, 사용자별 동의 안내, 대화 목록, 비스트리밍 완료 표시, 오류·근거 펼침을 fixture로 검증. 운영 내비게이션·기록 저장·동기화·AI API와 연결하지 않음
+- 다음 구현: 내부 UI를 인증 API에 연결하고 thread 삭제 workflow 구현 → evidence 검증·fixed eval·Safety Card 검수 후 별도 activation 판단
 
 ## 공개 제공 전
 
