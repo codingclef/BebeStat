@@ -35,8 +35,8 @@ describe("v0.2 analytics", () => {
         { id: "outside", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T03:14:29.999Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T03:14:29.999Z", updatedAt: "2026-08-28T03:14:29.999Z", deletedAt: null },
       ],
       feedingDetails: [
-        { eventId: "inside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
-        { eventId: "outside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+        { eventId: "inside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
+        { eventId: "outside", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
       ],
     };
     expect(analyzeRecent24Hours(snapshot, baby, now).metrics.feedingCount).toBe(1);
@@ -51,8 +51,8 @@ describe("v0.2 analytics", () => {
         { id: "yesterday", scopeId: "scope", babyId: "baby", eventType: "FEEDING", occurredAt: "2026-08-28T14:59:59.999Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-28T14:59:59.999Z", updatedAt: "2026-08-28T14:59:59.999Z", deletedAt: null },
       ],
       feedingDetails: [
-        { eventId: "today", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
-        { eventId: "yesterday", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true },
+        { eventId: "today", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
+        { eventId: "yesterday", method: "BOTTLE", milkType: "FORMULA", consumedMl: 60, offeredMl: null, amountKnown: true, durationSeconds: null },
       ],
     };
     expect(analyzeTodaySoFar(snapshot, baby, now).metrics.feedingCount).toBe(1);
@@ -82,5 +82,26 @@ describe("v0.2 analytics", () => {
     expect(result.quality).toBe("DEGRADED");
     expect(result.qualityReasons).toContain("RECORDING_INCOMPLETE");
     expect(result.metrics.observationCount).toBe(0);
+  });
+
+  it("compares urine and stool counts as separate diaper metrics", () => {
+    const now = Date.parse("2026-08-29T12:00:00.000Z");
+    const events: CareSnapshot["events"] = [];
+    const diaperDetails: CareSnapshot["diaperDetails"] = [];
+    const addDiaper = (id: string, hoursAgo: number, hasUrine: boolean, hasStool: boolean) => {
+      const occurredAt = new Date(now - hoursAgo * 3_600_000).toISOString();
+      events.push({ id, scopeId: "scope", babyId: baby.id, eventType: "DIAPER", occurredAt, endedAt: null, note: null, version: 1, createdAt: occurredAt, updatedAt: occurredAt, deletedAt: null });
+      diaperDetails.push({ eventId: id, hasUrine, hasStool, urineAmount: null, stoolAmount: null, stoolColor: null, stoolConsistency: null });
+    };
+
+    addDiaper("current-urine", 1, true, false);
+    addDiaper("current-stool", 2, false, true);
+    addDiaper("current-both", 3, true, true);
+    [25, 49, 73, 97, 121].forEach((hoursAgo, index) => addDiaper(`baseline-${index}`, hoursAgo, true, true));
+
+    const result = analyzeRecent24Hours({ ...empty, events, diaperDetails }, baby, now);
+    expect(result.baselineSampleCount).toBe(5);
+    expect(result.comparisons.find((item) => item.key === "urineCount")).toMatchObject({ baseline: 1, current: 2 });
+    expect(result.comparisons.find((item) => item.key === "stoolCount")).toMatchObject({ baseline: 1, current: 2 });
   });
 });

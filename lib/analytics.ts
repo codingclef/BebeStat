@@ -24,7 +24,7 @@ export type RecordedMetrics = {
 };
 
 export type MetricComparison = {
-  key: "feedingCount" | "urineCount" | "bottleMl" | "breastfeedingSeconds" | "sleepSeconds";
+  key: "feedingCount" | "urineCount" | "stoolCount" | "bottleMl" | "breastfeedingSeconds" | "sleepSeconds";
   current: number;
   baseline: number;
   sampleCount: number;
@@ -113,6 +113,7 @@ function windowQuality(snapshot: CareSnapshot, baby: Baby, from: number, to: num
 const thresholds = {
   feedingCount: { absolute: 2, relative: 25 },
   urineCount: { absolute: 2, relative: 25 },
+  stoolCount: { absolute: 2, relative: 25 },
   bottleMl: { absolute: 30, relative: 25 },
   breastfeedingSeconds: { absolute: 1200, relative: 25 },
   sleepSeconds: { absolute: Number.POSITIVE_INFINITY, relative: Number.POSITIVE_INFINITY },

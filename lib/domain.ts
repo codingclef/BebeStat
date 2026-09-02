@@ -79,6 +79,8 @@ export type FeedingDetail = {
   offeredMl: number | null;
   consumedMl: number | null;
   amountKnown: boolean;
+  /** Optional elapsed time for a bottle feeding. Breast duration lives in feeding segments. */
+  durationSeconds: number | null;
 };
 
 export type FeedingSegment = {
@@ -174,6 +176,7 @@ export type RecordBottleInput = {
   amountKnown: boolean;
   offeredMl?: number | null;
   milkType?: MilkType;
+  durationSeconds?: number | null;
 };
 
 export type RecordDiaperInput = {

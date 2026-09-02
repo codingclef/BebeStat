@@ -103,6 +103,23 @@ export class HaruwaDatabase extends Dexie {
         state.lastPulledId = null;
       });
     });
+    this.version(6).stores({
+      babies: "id, scopeId, birthDate, updatedAt, archivedAt",
+      careEvents: "id, [scopeId+babyId], [scopeId+occurredAt], [babyId+occurredAt], eventType, updatedAt, deletedAt",
+      feedingDetails: "eventId, method",
+      feedingSegments: "id, eventId, [eventId+sequence]",
+      diaperDetails: "eventId",
+      measurementDetails: "eventId, kind",
+      healthObservationItems: "id, eventId, code",
+      appState: "scopeId",
+      localMutations: "id, [scopeId+createdAt], entityId, entityType, operation",
+      syncStates: "scopeId, status, lastSuccessfulSyncAt",
+      localConflicts: "id, [scopeId+createdAt], entityId, entityType, resolvedAt",
+    }).upgrade(async (transaction) => {
+      await transaction.table("feedingDetails").toCollection().modify((detail) => {
+        if (!("durationSeconds" in detail)) detail.durationSeconds = null;
+      });
+    });
   }
 }
 

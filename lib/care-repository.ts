@@ -21,6 +21,7 @@ import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
 import { HaruwaDatabase } from "./local-db";
 import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
 import { MAX_FUTURE_EVENT_MS } from "./care-validation";
+import { isBottleFeedingDurationValid } from "./bottle-duration";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
 
@@ -36,6 +37,12 @@ function assertBottleAmounts(input: Pick<RecordBottleInput, "amountKnown" | "con
     : input.consumedMl === null;
   const offeredIsValid = input.offeredMl === undefined || input.offeredMl === null || (Number.isFinite(input.offeredMl) && input.offeredMl >= 0 && input.offeredMl <= 9_999.9);
   if (!consumedIsValid || !offeredIsValid) throw new Error("Bottle amounts must be finite and zero or greater");
+}
+
+function assertBottleDuration(input: Pick<RecordBottleInput, "durationSeconds">) {
+  if (!isBottleFeedingDurationValid(input.durationSeconds)) {
+    throw new Error("Bottle feeding duration must be between one second and six hours");
+  }
 }
 
 function assertNote(note: string | null | undefined) {
@@ -312,6 +319,7 @@ export class CareRepository {
   async recordBottle(input: RecordBottleInput) {
     assertEventTimestamp(input.occurredAt);
     assertBottleAmounts(input);
+    assertBottleDuration(input);
     const timestamp = await this.editTimestamp();
     const event: CareEvent = {
       id: createUuidV7(),
@@ -334,6 +342,7 @@ export class CareRepository {
       offeredMl: input.offeredMl ?? null,
       consumedMl: input.amountKnown ? input.consumedMl : null,
       amountKnown: input.amountKnown,
+      durationSeconds: input.durationSeconds ?? null,
     };
     await this.db.transaction("rw", this.db.careEvents, this.db.feedingDetails, this.db.localMutations, async () => {
       await this.db.careEvents.add(event);
@@ -481,7 +490,7 @@ export class CareRepository {
       id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: "FEEDING", occurredAt: startedAt,
       endedAt: null, note: null, ...this.actorFields(), version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
-    const detail = { eventId: event.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false };
+    const detail = { eventId: event.id, method: "BREAST" as const, milkType: null, offeredMl: null, consumedMl: null, amountKnown: false, durationSeconds: null };
     const segment: FeedingSegment = { id: createUuidV7(), eventId: event.id, side, startedAt, endedAt: null, sequence: 1 };
     const timer: ActiveTimer = { eventId: event.id, babyId, activeSide: side, paused: false };
     await this.db.transaction("rw", this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
@@ -573,7 +582,10 @@ export class CareRepository {
   async updateEvent(input: UpdateEventInput) {
     assertEventTimestamp(input.occurredAt);
     if (input.endedAt) assertEventTimestamp(input.endedAt);
-    if (input.bottle) assertBottleAmounts(input.bottle);
+    if (input.bottle) {
+      assertBottleAmounts(input.bottle);
+      assertBottleDuration(input.bottle);
+    }
     assertNote(input.note);
     if (input.measurement && !isMeasurementValueValid(input.measurement.kind, input.measurement.value)) {
       throw new Error(measurementValueError(input.measurement.kind));
@@ -648,6 +660,7 @@ export class CareRepository {
           offeredMl: input.bottle.offeredMl ?? null,
           consumedMl: input.bottle.amountKnown ? input.bottle.consumedMl : null,
           amountKnown: input.bottle.amountKnown,
+          durationSeconds: input.bottle.durationSeconds ?? null,
         });
       }
       if (input.diaper) {

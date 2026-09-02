@@ -37,6 +37,17 @@ describe("pushMutations conflict safety", () => {
     expect(AUTOMATIC_SYNC_INTERVAL_MS).toBe(30_000);
   });
 
+  it("uses the additive v3 RPC only for bottle details that carry duration semantics", async () => {
+    const { eventId } = await pendingBottle();
+    const rpc = vi.fn().mockResolvedValue({ data: { _syncOutcome: "APPLIED" }, error: null });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    expect(rpc).toHaveBeenCalledWith("sync_care_event_v3", expect.objectContaining({
+      p_payload: expect.objectContaining({ feeding: expect.objectContaining({ eventId, durationSeconds: null }) }),
+    }));
+  });
+
   it("uses bounded exponential backoff", () => {
     expect([1, 2, 3, 4, 5, 6, 100].map(automaticSyncBackoffMs)).toEqual([
       30_000, 120_000, 300_000, 900_000, 1_800_000, 1_800_000, 1_800_000,

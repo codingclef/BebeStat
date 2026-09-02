@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Baby, Locale } from "@/lib/domain";
 import type { CareValidationCurrentValue, CareValidationIssue, CareValidationIssueCode } from "@/lib/care-validation";
 import { ArrowLeftIcon, CheckIcon } from "./Icons";
+import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 
 const typeCopy = {
   FEEDING: { ko: "수유", ja: "授乳" },
@@ -37,6 +38,10 @@ const issueCopy: Record<CareValidationIssueCode, { ko: { title: string; help: st
   BOTTLE_AMOUNT_INVALID: {
     ko: { title: "젖병 수유 정보가 올바르지 않아요", help: "먹인 내용과 실제로 먹은 양, 준비한 양을 확인해주세요." },
     ja: { title: "哺乳びん授乳の情報が正しくありません", help: "飲ませた内容と、実際に飲んだ量・用意した量を確認してください。" },
+  },
+  BOTTLE_DURATION_INVALID: {
+    ko: { title: "젖병 수유 시간이 올바르지 않아요", help: "실제로 먹는 데 걸린 시간을 1초~6시간 범위로 고치거나 비워주세요." },
+    ja: { title: "哺乳びん授乳の時間が正しくありません", help: "実際にかかった時間を1秒〜6時間の範囲に修正するか、空欄にしてください。" },
   },
   BREAST_SEGMENTS_REQUIRED: {
     ko: { title: "모유 수유 구간이 없어요", help: "왼쪽·오른쪽 수유 시간을 추가하거나 기록을 삭제해주세요." },
@@ -99,7 +104,8 @@ function currentValueLabel(value: CareValidationCurrentValue, locale: Locale) {
     const milk = value.milkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : value.milkType === "FORMULA" ? (locale === "ko" ? "분유" : "ミルク") : (locale === "ko" ? "구분 없음" : "種別なし");
     const consumed = value.amountKnown ? `${numberLabel(value.consumedMl, locale)}ml` : (locale === "ko" ? "양 모름" : "量不明");
     const offered = value.offeredMl === null ? (locale === "ko" ? "기록 없음" : "記録なし") : `${numberLabel(value.offeredMl, locale)}ml`;
-    return locale === "ko" ? `${milk} · 먹은 양 ${consumed} · 준비한 양 ${offered}` : `${milk}・飲んだ量 ${consumed}・用意した量 ${offered}`;
+    const duration = formatBottleFeedingDuration(value.durationSeconds, locale) ?? (value.durationSeconds === null ? (locale === "ko" ? "기록 없음" : "記録なし") : `${value.durationSeconds}${locale === "ko" ? "초" : "秒"}`);
+    return locale === "ko" ? `${milk} · 먹은 양 ${consumed} · 준비한 양 ${offered} · 걸린 시간 ${duration}` : `${milk}・飲んだ量 ${consumed}・用意した量 ${offered}・かかった時間 ${duration}`;
   }
   if (value.kind === "BREAST_SEGMENT") {
     const end = value.endedAt ? dateTimeLabel(value.endedAt, locale) : (locale === "ko" ? "진행 중" : "進行中");
