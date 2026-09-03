@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next build",
-    "start:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= next start -H 127.0.0.1",
+    "build:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= HARUWA_AI_UI_PREVIEW_ENABLED=true next build",
+    "start:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= HARUWA_AI_UI_PREVIEW_ENABLED=true next start -H 127.0.0.1",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",

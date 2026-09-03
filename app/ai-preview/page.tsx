@@ -1,0 +1,17 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { AiChatPreview } from "@/components/AiChatPreview";
+import { isAiUiPreviewEnabled } from "@/lib/ai-ui-preview";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "AI 화면 내부 검증 · HARUWA",
+  robots: { index: false, follow: false },
+};
+
+export default function AiPreviewPage() {
+  if (!isAiUiPreviewEnabled()) notFound();
+  return <AiChatPreview />;
+}
+
