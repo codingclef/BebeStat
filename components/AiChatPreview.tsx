@@ -11,12 +11,38 @@ import {
   type Theme,
   type ThemePreference,
 } from "@/lib/device-preferences";
+import { getSupabaseClient } from "@/lib/supabase-client";
 import { ArrowLeftIcon, ChevronIcon, PlusIcon } from "./Icons";
 import styles from "./AiChatPreview.module.css";
 
 type Scope = "GENERAL" | "CHILD";
 type Screen = "scope" | "consent" | "chat" | "threads";
-type Message = { id: number; role: "USER" | "ASSISTANT"; text: string };
+type Message = { id: string; role: "USER" | "ASSISTANT"; text: string };
+type RuntimeBaby = { babyId: string; displayName: string };
+type RuntimeThread = {
+  threadId: string;
+  familyId: string;
+  scope: Scope;
+  babyId: string | null;
+  createdAt: string;
+  archivedAt: string | null;
+};
+type RuntimeContext = { accessToken: string; familyId: string; babies: RuntimeBaby[] };
+
+async function aiRequest<T>(path: string, accessToken: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    cache: "no-store",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...init?.headers,
+    },
+  });
+  const result = await response.json().catch(() => ({ code: "AI_UNAVAILABLE" })) as T & { code?: string };
+  if (!response.ok) throw new Error(result.code ?? "AI_UNAVAILABLE");
+  return result;
+}
 
 const copy = {
   ko: {
@@ -68,6 +94,13 @@ const copy = {
     delete: "삭제",
     open: "열기",
     threadNotice: "이 화면의 대화는 새로고침하면 사라지는 내부 fixture예요.",
+    runtimeNotice: "이 계정에 저장된 내부 mock 대화예요. 외부 AI에는 전송하지 않아요.",
+    loading: "AI mock 환경을 준비하고 있어요.",
+    loginRequired: "기록 화면에서 로그인한 뒤 다시 열어주세요.",
+    retry: "다시 시도",
+    deleteConfirm: "이 대화와 저장된 메시지를 삭제할까요? 삭제 후 복구할 수 없어요.",
+    runtimeEvidence: "선택한 아이의 필요한 최소 집계를 HARUWA 서버 안에서 확인했어요. 외부 AI에는 전송하지 않았고, 세부 evidence 표시는 아직 구현 전이에요.",
+    noBaby: "선택할 수 있는 아이가 없어요.",
   },
   ja: {
     preview: "内部画面テスト",
@@ -118,15 +151,29 @@ const copy = {
     delete: "削除",
     open: "開く",
     threadNotice: "この画面の会話は再読み込みすると消える内部fixtureです。",
+    runtimeNotice: "このアカウントに保存された内部mock会話です。外部AIには送信しません。",
+    loading: "AI mock環境を準備しています。",
+    loginRequired: "記録画面でログインしてから、もう一度開いてください。",
+    retry: "再試行",
+    deleteConfirm: "この会話と保存されたメッセージを削除しますか？削除後は元に戻せません。",
+    runtimeEvidence: "選択した赤ちゃんの必要最小限の集計をHARUWAサーバー内で確認しました。外部AIには送信しておらず、詳細なevidence表示はまだ未実装です。",
+    noBaby: "選択できる赤ちゃんがいません。",
   },
 } as const;
 
-function initialMessage(scope: Scope, locale: Locale): Message {
+function initialMessage(scope: Scope, locale: Locale, childName?: string): Message {
   const t = copy[locale];
-  return { id: 1, role: "ASSISTANT", text: scope === "CHILD" ? t.greetingChild : t.greetingGeneral };
+  const text = scope === "GENERAL"
+    ? t.greetingGeneral
+    : childName
+      ? locale === "ko"
+        ? `${childName}에 관해 궁금한 내용을 적어주세요. 필요한 최소 기록만 확인해요.`
+        : `${childName}について気になることを入力してください。必要最小限の記録だけを確認します。`
+      : t.greetingChild;
+  return { id: "greeting", role: "ASSISTANT", text };
 }
 
-export function AiChatPreview() {
+export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) {
   const [locale, setLocale] = useState<Locale>("ko");
   const [theme, setTheme] = useState<Theme>("light");
   const [screen, setScreen] = useState<Screen>("scope");
@@ -139,6 +186,13 @@ export function AiChatPreview() {
   const [online, setOnline] = useState(true);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const [archived, setArchived] = useState(false);
+  const [runtimeStatus, setRuntimeStatus] = useState<"loading" | "ready" | "error">(connectApi ? "loading" : "ready");
+  const [runtimeError, setRuntimeError] = useState("");
+  const [runtimeContext, setRuntimeContext] = useState<RuntimeContext | null>(null);
+  const [threads, setThreads] = useState<RuntimeThread[]>([]);
+  const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
+  const [selectedBabyId, setSelectedBabyId] = useState<string | null>(null);
+  const [actionPending, setActionPending] = useState(false);
   const sequence = useRef(2);
   const responseTimer = useRef<number | null>(null);
 
@@ -162,9 +216,69 @@ export function AiChatPreview() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!connectApi) return;
+    const client = getSupabaseClient();
+    let cancelled = false;
+
+    async function initializeRuntime() {
+      if (!client) throw new Error("AI_UNAVAILABLE");
+      const { data: auth, error: authError } = await client.auth.getSession();
+      if (authError || !auth.session) throw new Error("AI_AUTH_REQUIRED");
+
+      const { data: membership, error: membershipError } = await client
+        .from("family_members")
+        .select("family_id")
+        .eq("user_id", auth.session.user.id)
+        .order("joined_at")
+        .limit(1)
+        .maybeSingle();
+      if (membershipError || !membership) throw new Error("AI_ACCESS_DENIED");
+
+      const familyId = String(membership.family_id);
+      const { data: babyRows, error: babyError } = await client
+        .from("babies")
+        .select("id, display_name")
+        .eq("family_id", familyId)
+        .is("archived_at", null)
+        .order("created_at");
+      if (babyError) throw new Error("AI_UNAVAILABLE");
+
+      const accessToken = auth.session.access_token;
+      const [consentResult, threadResult] = await Promise.all([
+        aiRequest<{ consent: { active: boolean } | null }>("/api/ai/consent", accessToken),
+        aiRequest<{ threads: RuntimeThread[] }>("/api/ai/threads", accessToken),
+      ]);
+      if (cancelled) return;
+
+      setRuntimeContext({
+        accessToken,
+        familyId,
+        babies: (babyRows ?? []).map((baby) => ({
+          babyId: String(baby.id),
+          displayName: String(baby.display_name),
+        })),
+      });
+      setConsented(Boolean(consentResult.consent?.active));
+      setThreads(threadResult.threads);
+      setRuntimeStatus("ready");
+    }
+
+    void initializeRuntime().catch((error: unknown) => {
+      if (cancelled) return;
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+      setRuntimeStatus("error");
+    });
+    return () => { cancelled = true; };
+  }, [connectApi]);
+
   const t = copy[locale];
-  const threadTitle = scope === "CHILD" ? t.threadTitleChild : t.threadTitleGeneral;
-  const hasThread = messages.length > 0;
+  const selectedBaby = runtimeContext?.babies.find((baby) => baby.babyId === selectedBabyId) ?? null;
+  const childName = selectedBaby?.displayName ?? (locale === "ko" ? "아이 1" : "赤ちゃん1");
+  const threadTitle = scope === "CHILD"
+    ? locale === "ko" ? `${childName} 기록 질문` : `${childName}の記録について`
+    : t.threadTitleGeneral;
+  const hasThread = connectApi ? threads.length > 0 : messages.length > 0;
 
   function cancelPendingResponse() {
     if (responseTimer.current !== null) window.clearTimeout(responseTimer.current);
@@ -172,25 +286,89 @@ export function AiChatPreview() {
     setPending(false);
   }
 
-  function chooseScope(nextScope: Scope) {
+  function titleForThread(thread: RuntimeThread) {
+    if (thread.scope === "GENERAL") return t.threadTitleGeneral;
+    const name = runtimeContext?.babies.find((baby) => baby.babyId === thread.babyId)?.displayName ?? childName;
+    return locale === "ko" ? `${name} 기록 질문` : `${name}の記録について`;
+  }
+
+  async function createRuntimeThread(nextScope: Scope, babyId: string | null) {
+    if (!runtimeContext) throw new Error("AI_UNAVAILABLE");
+    const result = await aiRequest<{
+      thread: Omit<RuntimeThread, "familyId" | "archivedAt">;
+    }>("/api/ai/threads", runtimeContext.accessToken, {
+      method: "POST",
+      body: JSON.stringify({ familyId: runtimeContext.familyId, scope: nextScope, babyId }),
+    });
+    const thread: RuntimeThread = {
+      ...result.thread,
+      familyId: runtimeContext.familyId,
+      archivedAt: null,
+    };
+    setThreads((current) => [thread, ...current]);
+    setCurrentThreadId(thread.threadId);
+    setScope(thread.scope);
+    setSelectedBabyId(thread.babyId);
+    const name = runtimeContext.babies.find((baby) => baby.babyId === thread.babyId)?.displayName;
+    setMessages([initialMessage(thread.scope, locale, name)]);
+    setArchived(false);
+    setScreen("chat");
+  }
+
+  async function chooseScope(nextScope: Scope, babyId: string | null = null) {
     cancelPendingResponse();
     setScope(nextScope);
+    setSelectedBabyId(babyId);
     setEvidenceOpen(false);
-    if (consented) {
+    setRuntimeError("");
+    if (!connectApi) {
+      if (!consented) {
+        setScreen("consent");
+        return;
+      }
       setMessages([initialMessage(nextScope, locale)]);
       setArchived(false);
       setScreen("chat");
       return;
     }
-    setScreen("consent");
+    if (!consented) {
+      setScreen("consent");
+      return;
+    }
+    setActionPending(true);
+    try {
+      await createRuntimeThread(nextScope, babyId);
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
   }
 
-  function acceptConsent() {
-    if (!consentChecked) return;
-    setConsented(true);
-    setMessages([initialMessage(scope, locale)]);
-    setArchived(false);
-    setScreen("chat");
+  async function acceptConsent() {
+    if (!consentChecked || actionPending) return;
+    if (!connectApi) {
+      setConsented(true);
+      setMessages([initialMessage(scope, locale)]);
+      setArchived(false);
+      setScreen("chat");
+      return;
+    }
+    if (!runtimeContext) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      await aiRequest("/api/ai/consent", runtimeContext.accessToken, {
+        method: "POST",
+        body: JSON.stringify({ locale: locale === "ko" ? "ko-KR" : "ja-JP" }),
+      });
+      setConsented(true);
+      await createRuntimeThread(scope, selectedBabyId);
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
   }
 
   function startNewThread() {
@@ -198,24 +376,160 @@ export function AiChatPreview() {
     setDraft("");
     setMessages([]);
     setArchived(false);
+    setCurrentThreadId(null);
+    setSelectedBabyId(null);
+    setRuntimeError("");
     setScreen("scope");
   }
 
-  function sendMessage(value = draft) {
+  async function openRuntimeThread(thread: RuntimeThread) {
+    if (!runtimeContext || actionPending) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      const result = await aiRequest<{
+        thread: RuntimeThread & {
+          messages: Array<{ messageId: string; role: "USER" | "ASSISTANT"; content: string }>;
+        };
+      }>(`/api/ai/threads/${thread.threadId}`, runtimeContext.accessToken);
+      setCurrentThreadId(thread.threadId);
+      setScope(thread.scope);
+      setSelectedBabyId(thread.babyId);
+      setArchived(Boolean(thread.archivedAt));
+      setMessages([
+        initialMessage(
+          thread.scope,
+          locale,
+          runtimeContext.babies.find((baby) => baby.babyId === thread.babyId)?.displayName,
+        ),
+        ...result.thread.messages.map((message) => ({
+          id: message.messageId,
+          role: message.role,
+          text: message.content,
+        })),
+      ]);
+      setScreen("chat");
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  async function setThreadArchived(thread: RuntimeThread, nextArchived: boolean) {
+    if (!runtimeContext || actionPending) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      const result = await aiRequest<{ archivedAt: string | null }>(
+        `/api/ai/threads/${thread.threadId}`,
+        runtimeContext.accessToken,
+        { method: "PATCH", body: JSON.stringify({ archived: nextArchived }) },
+      );
+      setThreads((current) => current.map((item) => item.threadId === thread.threadId
+        ? { ...item, archivedAt: result.archivedAt }
+        : item));
+      if (thread.threadId === currentThreadId) setArchived(nextArchived);
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  async function deleteRuntimeThread(thread: RuntimeThread) {
+    if (!runtimeContext || actionPending || !window.confirm(t.deleteConfirm)) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      await aiRequest(`/api/ai/threads/${thread.threadId}`, runtimeContext.accessToken, {
+        method: "DELETE",
+        body: JSON.stringify({}),
+      });
+      setThreads((current) => current.filter((item) => item.threadId !== thread.threadId));
+      if (thread.threadId === currentThreadId) startNewThread();
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  async function sendMessage(value = draft) {
     const text = value.trim();
     if (!text || text.length > 1_500 || pending || !online || archived) return;
-    setMessages((current) => [...current, { id: sequence.current++, role: "USER", text }]);
+    const messageId = connectApi ? crypto.randomUUID() : String(sequence.current++);
+    setMessages((current) => [...current, { id: messageId, role: "USER", text }]);
     setDraft("");
     setPending(true);
+    setRuntimeError("");
+    if (connectApi) {
+      if (!runtimeContext || !currentThreadId) {
+        setPending(false);
+        setRuntimeError("AI_STATE_INVALID");
+        return;
+      }
+      try {
+        const result = await aiRequest<{ turnId: string; status: string }>(
+          "/api/ai/turns",
+          runtimeContext.accessToken,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              threadId: currentThreadId,
+              clientTurnId: crypto.randomUUID(),
+              text,
+              locale: locale === "ko" ? "ko-KR" : "ja-JP",
+            }),
+          },
+        );
+        if (result.status !== "COMPLETED") throw new Error("AI_STATE_INVALID");
+        const turn = await aiRequest<{
+          turn: { assistant: { content: string } | null };
+        }>(`/api/ai/turns/${result.turnId}`, runtimeContext.accessToken);
+        if (!turn.turn.assistant) throw new Error("AI_STATE_INVALID");
+        const answer = turn.turn.assistant.content;
+        setMessages((current) => [...current, {
+          id: result.turnId,
+          role: "ASSISTANT",
+          text: answer,
+        }]);
+      } catch (error) {
+        setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
     responseTimer.current = window.setTimeout(() => {
       setMessages((current) => [...current, {
-        id: sequence.current++,
+        id: String(sequence.current++),
         role: "ASSISTANT",
         text: scope === "CHILD" ? copy[locale].mockChild : copy[locale].mockGeneral,
       }]);
       setPending(false);
       responseTimer.current = null;
     }, 650);
+  }
+
+  if (connectApi && runtimeStatus !== "ready") {
+    return (
+      <main className={`prototype-root ${styles.shell}`} data-theme={theme} data-testid="ai-preview-shell">
+        <div className={styles.frame}>
+          <section className={styles.selection} aria-labelledby="ai-preview-title">
+            <header className={styles.topbar}>
+              <Link className={`icon-button ${styles.iconLink}`} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
+            </header>
+            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <h1 id="ai-preview-title">{t.title}</h1>
+            <p className={styles.lead}>{runtimeStatus === "loading" ? t.loading : runtimeError === "AI_AUTH_REQUIRED" ? t.loginRequired : t.unavailable}</p>
+            {runtimeStatus === "error" && (
+              <button className={styles.primaryButton} type="button" onClick={() => window.location.reload()}>{t.retry}</button>
+            )}
+          </section>
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -231,17 +545,27 @@ export function AiChatPreview() {
             <h1 id="ai-preview-title">{t.title}</h1>
             <p className={styles.lead} data-testid="ai-preview-intro">{t.intro}</p>
             <div className={styles.scopeChoices}>
-              <button type="button" onClick={() => chooseScope("GENERAL")}>
+              <button type="button" disabled={actionPending} onClick={() => void chooseScope("GENERAL")}>
                 <span className={styles.scopeMark}>G</span>
                 <span><strong>{t.general}</strong><small>{t.generalDetail}</small></span>
                 <b aria-hidden="true">→</b>
               </button>
-              <button type="button" onClick={() => chooseScope("CHILD")}>
-                <span className={`${styles.scopeMark} ${styles.childMark}`}>1</span>
-                <span><strong>{t.child}</strong><small>{t.childDetail}</small></span>
-                <b aria-hidden="true">→</b>
-              </button>
+              {connectApi ? runtimeContext?.babies.map((baby, index) => (
+                <button key={baby.babyId} type="button" disabled={actionPending} onClick={() => void chooseScope("CHILD", baby.babyId)}>
+                  <span className={`${styles.scopeMark} ${styles.childMark}`}>{index + 1}</span>
+                  <span><strong>{locale === "ko" ? `${baby.displayName}에게 맞춰 답변` : `${baby.displayName}に合わせて回答`}</strong><small>{t.childDetail}</small></span>
+                  <b aria-hidden="true">→</b>
+                </button>
+              )) : (
+                <button type="button" onClick={() => void chooseScope("CHILD")}>
+                  <span className={`${styles.scopeMark} ${styles.childMark}`}>1</span>
+                  <span><strong>{t.child}</strong><small>{t.childDetail}</small></span>
+                  <b aria-hidden="true">→</b>
+                </button>
+              )}
             </div>
+            {connectApi && runtimeContext?.babies.length === 0 && <p className={styles.empty}>{t.noBaby}</p>}
+            {runtimeError && <p className={styles.empty} role="alert">{t.unavailable}</p>}
             <p className={styles.directInput}>{t.directInput}</p>
             <aside className={styles.boundaryNote}>
               <span aria-hidden="true">↯</span>
@@ -269,30 +593,45 @@ export function AiChatPreview() {
               <span aria-hidden="true" />
               <b>{t.consentCheck}</b>
             </label>
-            <button className={styles.primaryButton} type="button" disabled={!consentChecked} onClick={acceptConsent}>{t.continue}</button>
+            {runtimeError && <p className={styles.empty} role="alert">{t.unavailable}</p>}
+            <button className={styles.primaryButton} type="button" disabled={!consentChecked || actionPending} onClick={() => void acceptConsent()}>{t.continue}</button>
           </section>
         )}
 
         {screen === "threads" && (
           <section className={styles.threads} aria-labelledby="ai-threads-title">
             <header className={styles.topbar}>
-              <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen(hasThread ? "chat" : "scope")} aria-label={t.back}><ArrowLeftIcon /></button>
-              <button className={styles.newButton} type="button" onClick={startNewThread}><PlusIcon />{t.newThread}</button>
+              <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen(currentThreadId ? "chat" : "scope")} aria-label={t.back}><ArrowLeftIcon /></button>
+              <button className={styles.newButton} type="button" disabled={actionPending} onClick={startNewThread}><PlusIcon />{t.newThread}</button>
             </header>
             <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
             <h1 id="ai-threads-title">{t.history}</h1>
-            <p className={styles.threadNotice}>{t.threadNotice}</p>
+            <p className={styles.threadNotice}>{connectApi ? t.runtimeNotice : t.threadNotice}</p>
+            {runtimeError && <p className={styles.empty} role="alert">{t.unavailable}</p>}
             {!hasThread ? <p className={styles.empty}>{t.emptyThreads}</p> : (
-              <article className={styles.threadRow}>
-                <button type="button" className={styles.threadOpen} onClick={() => setScreen("chat")}>
-                  <span><strong>{threadTitle}</strong><small>{archived ? t.archived : t.activeThread}</small></span>
-                  <b>{t.open}</b>
-                </button>
-                <div className={styles.threadActions}>
-                  <button type="button" onClick={() => setArchived((value) => !value)}>{archived ? t.restore : t.archive}</button>
-                  <button type="button" onClick={startNewThread}>{t.delete}</button>
-                </div>
-              </article>
+              connectApi ? threads.map((thread) => (
+                <article className={styles.threadRow} key={thread.threadId}>
+                  <button type="button" className={styles.threadOpen} disabled={actionPending} onClick={() => void openRuntimeThread(thread)}>
+                    <span><strong>{titleForThread(thread)}</strong><small>{thread.archivedAt ? t.archived : t.activeThread}</small></span>
+                    <b>{t.open}</b>
+                  </button>
+                  <div className={styles.threadActions}>
+                    <button type="button" disabled={actionPending} onClick={() => void setThreadArchived(thread, !thread.archivedAt)}>{thread.archivedAt ? t.restore : t.archive}</button>
+                    <button type="button" disabled={actionPending} onClick={() => void deleteRuntimeThread(thread)}>{t.delete}</button>
+                  </div>
+                </article>
+              )) : (
+                <article className={styles.threadRow}>
+                  <button type="button" className={styles.threadOpen} onClick={() => setScreen("chat")}>
+                    <span><strong>{threadTitle}</strong><small>{archived ? t.archived : t.activeThread}</small></span>
+                    <b>{t.open}</b>
+                  </button>
+                  <div className={styles.threadActions}>
+                    <button type="button" onClick={() => setArchived((value) => !value)}>{archived ? t.restore : t.archive}</button>
+                    <button type="button" onClick={startNewThread}>{t.delete}</button>
+                  </div>
+                </article>
+              )
             )}
           </section>
         )}
@@ -305,10 +644,11 @@ export function AiChatPreview() {
               <button className={`icon-button ${styles.newIconButton}`} type="button" onClick={startNewThread} aria-label={t.newThread}><PlusIcon /></button>
             </header>
             <button className={styles.scopeRibbon} type="button" onClick={startNewThread}>
-              <span><i className={scope === "CHILD" ? styles.childDot : ""} />{scope === "CHILD" ? t.childMode : t.generalMode}</span>
+              <span><i className={scope === "CHILD" ? styles.childDot : ""} />{scope === "CHILD" ? locale === "ko" ? `${childName}에게 맞춰 답변 중` : `${childName}に合わせて回答中` : t.generalMode}</span>
               <small>{scope === "CHILD" ? t.recordUsed : t.noRecord}</small>
             </button>
             {!online && <div className={styles.offlineAlert} role="alert"><strong>{t.unavailable}</strong><span>{t.unavailableDetail}</span><Link href="/">{t.records}</Link></div>}
+            {runtimeError && <div className={styles.offlineAlert} role="alert"><strong>{t.unavailable}</strong><span>{t.unavailableDetail}</span></div>}
             <div className={styles.messages} aria-live="polite">
               {messages.map((message) => (
                 <div key={message.id} className={message.role === "USER" ? styles.userMessage : styles.assistantMessage}>
@@ -319,18 +659,18 @@ export function AiChatPreview() {
               {pending && <div className={styles.pendingMessage}><span /><span /><span /><b className="sr-only">{t.generating}</b></div>}
               {!pending && messages.length === 1 && (
                 <div className={styles.quickPrompts}>
-                  <button type="button" onClick={() => sendMessage(t.quickOne)}>{t.quickOne}</button>
-                  {scope === "CHILD" && <button type="button" onClick={() => sendMessage(t.quickTwo)}>{t.quickTwo}</button>}
+                  <button type="button" onClick={() => void sendMessage(t.quickOne)}>{t.quickOne}</button>
+                  {scope === "CHILD" && <button type="button" onClick={() => void sendMessage(t.quickTwo)}>{t.quickTwo}</button>}
                 </div>
               )}
               {messages.some((message) => message.role === "USER") && !pending && (
                 <div className={styles.evidence}>
                   <button type="button" aria-expanded={evidenceOpen} onClick={() => setEvidenceOpen((value) => !value)}>{t.evidence}<ChevronIcon /></button>
-                  <div className={evidenceOpen ? styles.evidenceOpen : ""}><div><strong>{t.evidenceTitle}</strong><p>{t.evidenceBody}</p></div></div>
+                  <div className={evidenceOpen ? styles.evidenceOpen : ""}><div><strong>{t.evidenceTitle}</strong><p>{connectApi ? t.runtimeEvidence : t.evidenceBody}</p></div></div>
                 </div>
               )}
             </div>
-            <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); sendMessage(); }}>
+            <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
               <label>
                 <span className="sr-only">{t.placeholder}</span>
                 <textarea rows={1} maxLength={1_500} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} disabled={pending || archived} />
