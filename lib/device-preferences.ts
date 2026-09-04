@@ -5,7 +5,7 @@ export type ThemePreference = "system" | Theme;
 
 export const LOCALE_STORAGE_KEY = "haruwa-locale";
 export const THEME_STORAGE_KEY = "haruwa-theme";
-export const DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY = "haruwa-dismissed-development-guides-v1";
+export const DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY = "haruwa-dismissed-development-guides-daily-v1";
 
 type StorageReader = Pick<Storage, "getItem">;
 type StorageWriter = Pick<Storage, "setItem">;
@@ -42,17 +42,18 @@ export function saveThemePreference(storage: StorageWriter, theme: ThemePreferen
   storage.setItem(THEME_STORAGE_KEY, theme);
 }
 
-export function readDismissedDevelopmentGuides(storage: StorageReader) {
+export function readDismissedDevelopmentGuides(storage: StorageReader, dateKey: string) {
   try {
-    const value: unknown = JSON.parse(storage.getItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY) ?? "[]");
-    return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string"))].slice(-100) : [];
+    const value: unknown = JSON.parse(storage.getItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY) ?? "null");
+    if (!value || typeof value !== "object" || !("date" in value) || !("keys" in value) || value.date !== dateKey || !Array.isArray(value.keys)) return [];
+    return [...new Set(value.keys.filter((item): item is string => typeof item === "string"))].slice(-100);
   } catch {
     return [];
   }
 }
 
-export function saveDismissedDevelopmentGuides(storage: StorageWriter, keys: readonly string[]) {
-  storage.setItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY, JSON.stringify([...new Set(keys)].slice(-100)));
+export function saveDismissedDevelopmentGuides(storage: StorageWriter, dateKey: string, keys: readonly string[]) {
+  storage.setItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY, JSON.stringify({ date: dateKey, keys: [...new Set(keys)].slice(-100) }));
 }
 
 export function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): Theme {

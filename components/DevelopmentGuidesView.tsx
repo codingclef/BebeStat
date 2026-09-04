@@ -16,7 +16,7 @@ import {
   type DevelopmentGuideCategory,
   type DevelopmentStageId,
 } from "@/lib/development-guides";
-import { babyAgeLabel } from "@/lib/time";
+import { babyAgeLabel, localDateKey } from "@/lib/time";
 import { ArrowLeftIcon, ChevronIcon, SproutIcon } from "./Icons";
 
 const categoryLabels: Record<DevelopmentGuideCategory, Record<Locale, string>> = {
@@ -27,19 +27,21 @@ const categoryLabels: Record<DevelopmentGuideCategory, Record<Locale, string>> =
 };
 
 export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; locale: Locale; now: number; onOpen: () => void }) {
-  const [dismissedGuideKeys, setDismissedGuideKeys] = useState<string[]>(() => {
-    if (typeof window === "undefined") return [];
+  const today = localDateKey(now);
+  const [dismissals, setDismissals] = useState<{ date: string; keys: string[] }>(() => {
+    if (typeof window === "undefined") return { date: today, keys: [] };
     const currentVersionPrefix = `${DEVELOPMENT_CONTENT_VERSION}:`;
-    return readDismissedDevelopmentGuides(window.localStorage).filter((key) => key.startsWith(currentVersionPrefix));
+    return { date: today, keys: readDismissedDevelopmentGuides(window.localStorage, today).filter((key) => key.startsWith(currentVersionPrefix)) };
   });
+  const dismissedGuideKeys = dismissals.date === today ? dismissals.keys : [];
   const guide = homeDevelopmentGuide(baby, now, dismissedGuideKeys);
   if (!guide) return null;
   const text = guide.copy[locale];
 
   function dismissGuide() {
     const next = [...dismissedGuideKeys, developmentGuideDismissalKey(guide!)];
-    setDismissedGuideKeys(next);
-    saveDismissedDevelopmentGuides(window.localStorage, next);
+    setDismissals({ date: today, keys: next });
+    saveDismissedDevelopmentGuides(window.localStorage, today, next);
   }
 
   return <section className="home-guide-section" aria-labelledby="home-guide-title">
@@ -49,7 +51,7 @@ export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; 
       <small>{text.summary}</small>
       <span className="home-guide-link">{locale === "ko" ? "방법과 안전 안내 보기" : "方法と安全のポイントを見る"}<ChevronIcon /></span>
     </button>
-    <button className="home-guide-dismiss" type="button" onClick={dismissGuide}>{locale === "ko" ? "이 내용 다시 표시하지 않기" : "この内容を今後表示しない"}</button>
+    <button className="home-guide-dismiss" type="button" onClick={dismissGuide}>{locale === "ko" ? "오늘은 이 내용 그만 보기" : "今日はこの内容を表示しない"}</button>
   </section>;
 }
 

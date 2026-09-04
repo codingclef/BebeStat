@@ -50,17 +50,18 @@ describe("device preferences", () => {
     expect(resolveInitialLocale(null, ["en-US"])).toBe("ko");
   });
 
-  it("keeps dismissed development guides device-local, unique, and bounded", () => {
+  it("keeps today's dismissed development guides device-local, expiring, unique, and bounded", () => {
     const values = new Map<string, string>();
     const storage = {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
     };
 
-    saveDismissedDevelopmentGuides(storage, ["v1:guide-a", "v1:guide-a", ...Array.from({ length: 105 }, (_, index) => `v1:${index}`)]);
+    saveDismissedDevelopmentGuides(storage, "2026-09-04", ["v1:guide-a", "v1:guide-a", ...Array.from({ length: 105 }, (_, index) => `v1:${index}`)]);
 
-    expect(readDismissedDevelopmentGuides(storage)).toHaveLength(100);
+    expect(readDismissedDevelopmentGuides(storage, "2026-09-04")).toHaveLength(100);
+    expect(readDismissedDevelopmentGuides(storage, "2026-09-05")).toEqual([]);
     values.set(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY, "not-json");
-    expect(readDismissedDevelopmentGuides(storage)).toEqual([]);
+    expect(readDismissedDevelopmentGuides(storage, "2026-09-04")).toEqual([]);
   });
 });
