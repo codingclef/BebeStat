@@ -104,4 +104,27 @@ describe("v0.2 analytics", () => {
     expect(result.comparisons.find((item) => item.key === "urineCount")).toMatchObject({ baseline: 1, current: 2 });
     expect(result.comparisons.find((item) => item.key === "stoolCount")).toMatchObject({ baseline: 1, current: 2 });
   });
+
+  it("only marks a comparison when it clearly exceeds the full five-window range", () => {
+    const now = Date.parse("2026-08-29T12:00:00.000Z");
+    const snapshotWithFeedingCounts = (current: number, historical: number[]): CareSnapshot => {
+      const events: CareSnapshot["events"] = [];
+      const addFeedings = (count: number, windowIndex: number) => {
+        const firstHoursAgo = windowIndex === 0 ? 1 : 25 + (windowIndex - 1) * 24;
+        for (let index = 0; index < count; index += 1) {
+          const occurredAt = new Date(now - (firstHoursAgo + index / 10) * 3_600_000).toISOString();
+          events.push({ id: `${windowIndex}-${index}`, scopeId: "scope", babyId: baby.id, eventType: "FEEDING", occurredAt, endedAt: null, note: null, version: 1, createdAt: occurredAt, updatedAt: occurredAt, deletedAt: null });
+        }
+      };
+      addFeedings(current, 0);
+      historical.forEach((count, index) => addFeedings(count, index + 1));
+      return { ...empty, events };
+    };
+
+    const ordinaryVariation = analyzeRecent24Hours(snapshotWithFeedingCounts(7, [4, 6, 4, 6, 4]), baby, now);
+    const clearDifference = analyzeRecent24Hours(snapshotWithFeedingCounts(8, [4, 6, 4, 6, 4]), baby, now);
+
+    expect(ordinaryVariation.comparisons.find((item) => item.key === "feedingCount")?.notable).toBe(false);
+    expect(clearDifference.comparisons.find((item) => item.key === "feedingCount")?.notable).toBe(true);
+  });
 });

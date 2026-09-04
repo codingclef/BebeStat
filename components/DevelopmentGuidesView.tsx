@@ -2,14 +2,16 @@
 
 import { useState } from "react";
 import type { Baby, Locale } from "@/lib/domain";
+import { readDismissedDevelopmentGuides, saveDismissedDevelopmentGuides } from "@/lib/device-preferences";
 import {
   DEVELOPMENT_CONTENT_VERSION,
   DEVELOPMENT_STAGES,
   babyCalendarAgeDays,
+  developmentGuideDismissalKey,
   developmentGuidesForStage,
   developmentSource,
   developmentStageForAge,
-  featuredDevelopmentGuide,
+  homeDevelopmentGuide,
   type DevelopmentGuide,
   type DevelopmentGuideCategory,
   type DevelopmentStageId,
@@ -25,9 +27,21 @@ const categoryLabels: Record<DevelopmentGuideCategory, Record<Locale, string>> =
 };
 
 export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; locale: Locale; now: number; onOpen: () => void }) {
-  const guide = featuredDevelopmentGuide(baby, now);
+  const [dismissedGuideKeys, setDismissedGuideKeys] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    const currentVersionPrefix = `${DEVELOPMENT_CONTENT_VERSION}:`;
+    return readDismissedDevelopmentGuides(window.localStorage).filter((key) => key.startsWith(currentVersionPrefix));
+  });
+  const guide = homeDevelopmentGuide(baby, now, dismissedGuideKeys);
   if (!guide) return null;
   const text = guide.copy[locale];
+
+  function dismissGuide() {
+    const next = [...dismissedGuideKeys, developmentGuideDismissalKey(guide!)];
+    setDismissedGuideKeys(next);
+    saveDismissedDevelopmentGuides(window.localStorage, next);
+  }
+
   return <section className="home-guide-section" aria-labelledby="home-guide-title">
     <button className="home-guide-card" type="button" onClick={onOpen}>
       <span className="home-guide-kicker"><SproutIcon />{locale === "ko" ? "지금 함께 해볼까요?" : "今、一緒にやってみませんか？"}</span>
@@ -35,6 +49,7 @@ export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; 
       <small>{text.summary}</small>
       <span className="home-guide-link">{locale === "ko" ? "방법과 안전 안내 보기" : "方法と安全のポイントを見る"}<ChevronIcon /></span>
     </button>
+    <button className="home-guide-dismiss" type="button" onClick={dismissGuide}>{locale === "ko" ? "이 내용 다시 표시하지 않기" : "この内容を今後表示しない"}</button>
   </section>;
 }
 
@@ -80,7 +95,7 @@ export function DevelopmentGuidesView({ baby, locale, now, onBack }: { baby: Bab
     <footer className="development-footer">
       <p>{locale === "ko" ? "이 내용은 놀이 아이디어이며 발달 평가나 의료적 판단이 아니에요. 아기가 싫어하거나 불편해 보이면 중단하고, 건강상 특이사항이 있으면 담당 의료진과 상의해주세요." : "この内容はあそびのヒントであり、発達評価や医学的な判断ではありません。嫌がったり不快そうな時は中止し、健康上の配慮がある場合は担当医へ相談してください。"}</p>
       <p>{locale === "ko" ? "이른둥이는 알맞은 시기가 달라질 수 있어요. 교정 연령 적용은 담당 의료진과 확인해주세요." : "早産の場合は、合う時期が異なることがあります。修正月齢の扱いは担当医へ確認してください。"}</p>
-      <small>{locale === "ko" ? `콘텐츠 ${DEVELOPMENT_CONTENT_VERSION} · 출처 확인 2026.08.29` : `コンテンツ ${DEVELOPMENT_CONTENT_VERSION}・出典確認 2026.08.29`}</small>
+      <small>{locale === "ko" ? `콘텐츠 ${DEVELOPMENT_CONTENT_VERSION} · 출처 확인일은 각 항목에 표시` : `コンテンツ ${DEVELOPMENT_CONTENT_VERSION}・出典確認日は各項目に表示`}</small>
     </footer>
   </div>;
 }

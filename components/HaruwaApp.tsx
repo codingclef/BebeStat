@@ -765,7 +765,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.9 · 가족 베타" : "v0.3.9・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.9-beta" : "HARUWA 0.3.9-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.10 · 가족 베타" : "v0.3.10・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.10-beta" : "HARUWA 0.3.10-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 

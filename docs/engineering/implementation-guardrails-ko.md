@@ -167,6 +167,7 @@ revision history 필수 회귀 테스트:
 - 기록 sheet를 열 때는 공통 `useEntrySheetBehavior`로 document와 app screen의 배경 scroll을 함께 잠그고, 닫을 때 이전 위치를 복원한다. 개별 sheet에서 body lock이나 고정 keyboard offset을 복제하지 않는다.
 - 숫자 입력을 가진 복합 sheet는 열자마자 입력창에 `autoFocus`하지 않는다. 사용자가 입력을 선택했을 때 `visualViewport` 기준으로 활성 control을 키보드 위에 유지한다.
 - 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
+- 개인 비교 숫자는 사용 가능한 이전 구간 3개부터 표시하되 큰 차이 안내는 5개가 모두 있고 현재 값이 과거 전체 범위와 지표별 절대·상대 기준을 함께 벗어날 때만 표시한다. 작은 표본의 중앙값 대비 변화율만으로 안내하지 않는다.
 - 분석 그래프의 범위 전환, 점 선택, tooltip, 현재 시각 갱신은 읽기 전용 UI 상태다. `useEffect`에서 mutation enqueue, sync pass, remote query 또는 Realtime subscription을 호출하지 않는다.
 - `오늘 / 최근 24시간 / 7일`과 체중 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
 - 오늘·7일 경계는 공통 `Asia/Tokyo` calendar helper를 사용하고 component 안에서 `Date` 문자열 비교나 임의 자정 계산을 복제하지 않는다.
@@ -193,6 +194,7 @@ revision history 필수 회귀 테스트:
 - 한국어 밝은 화면과 일본어 어두운 화면 조합을 최소 포함
 - 보안 header의 CSP frame/object 차단, MIME sniffing 차단과 외부 font 요청 부재
 - modal sheet에서 Tab/Shift+Tab이 뒤 화면으로 빠지지 않고 닫을 때 focus가 복원됨
+- 900px 이상 데스크톱에서 긴 화면의 내부 `scrollTop`이 실제로 증가하고 마지막 콘텐츠까지 접근 가능함
 
 ## 11. 변경별 필수 검증
 
@@ -200,10 +202,11 @@ revision history 필수 회귀 테스트:
 
 - 성장·놀이 화면 render, 시기 전환, 출처 link 표시는 Supabase query, IndexedDB write, local mutation, sync trigger를 만들지 않는다.
 - 모든 콘텐츠는 고유 ID, 적용 시기, content version, 한 개 이상의 출처, 출처 확인일, 다음 검토일을 가진다.
-- 시기마다 홈 대표 팁은 정확히 한 건이어야 한다.
+- 시기마다 검수된 팁 4건을 유지하고 홈에서는 숨기지 않은 현재 시기 콘텐츠 한 건만 날짜별로 순환한다.
 - 적용 시기 밖의 팁을 현재 월령 추천처럼 표시하지 않는다.
 - 엎드려 놀기 콘텐츠는 깨어 있음, 지속 관찰, 바로 눕혀 자기, 특별한 건강상황의 의료진 상담 문구를 한국어·일본어 모두 포함한다.
-- 사용자 반응, 완료, 점수, 발달 판정 상태를 기록 데이터에 추가하지 않는다.
+- `이 내용 다시 표시하지 않기`는 명시적 클릭 때만 `콘텐츠 버전:콘텐츠 ID`를 기기별 `localStorage`에 최대 100개 저장한다. IndexedDB, Supabase, mutation, sync와 백업에는 넣지 않는다.
+- 숨김 외의 사용자 반응, 완료, 점수, 발달 판정 상태를 기록 데이터에 추가하지 않는다.
 - 콘텐츠 source 또는 구조를 변경하면 unit test와 iPhone WebKit·Flip Chromium overflow test를 함께 실행한다.
 
 ### AI 기능

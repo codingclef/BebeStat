@@ -17,6 +17,7 @@
 - 타임라인의 `전체 / 수유 / 기저귀 / 수면 / 측정 / 특이사항` 필터가 작은 화면에서 잘리거나 page 가로 scroll을 만들지 않는지
 - 한국어 밝은 화면과 일본어 어두운 화면의 핵심 흐름이 유지되는지
 - 현재 월령의 성장·놀이 홈 카드, 상세 안전 문구, 출처 link가 iPhone WebKit과 Flip Chromium에서 가로 overflow 없이 보이는지
+- 성장·놀이 홈 카드를 숨기면 다음 콘텐츠가 나오고 새로고침 뒤에도 같은 기기에서 숨김이 유지되는지
 - `오늘 / 최근 24시간 / 7일` 분석 범위, 흐름·추세 그래프와 체중 0개·1개 진입이 두 모바일 엔진에서 가로 overflow 없이 동작하는지
 - 지원 범위를 벗어난 기록이 차트·요약을 오염시키지 않고 `확인 필요`에 아이·종류·시각·현재값·이유와 함께 표시되며, 수정 후 사라지고 같은 queue의 정상 기록은 계속 동기화되는지
 - 한국어·일본어 선택에 따라 document 언어가 바뀌고 pinch zoom을 막는 viewport 설정이 없는지
@@ -24,6 +25,7 @@
 - production 응답에 CSP, frame/MIME/referrer/device API 제한 header가 있는지
 - online에서 한 번 연 PWA가 비행기 모드 재실행 후에도 기존 아이를 표시하고 새 기록을 IndexedDB에 저장하는지
 - 젖병 수유의 선택 시간 분·초가 iPhone/Flip에서 잘리지 않고 생성·수정·타임라인에 같은 값으로 표시되는지
+- 1440×900 데스크톱에서 홈·분석·성장·놀이처럼 긴 화면을 앱 프레임 안에서 끝까지 스크롤할 수 있는지
 
 ## 2. 변경 화면별 실기기 확인
 
@@ -54,7 +56,7 @@
 
 | 변경 | 최소 실기기 확인 |
 |---|---|
-| 공통 layout, sheet, bottom navigation | iPhone Safari/PWA + Flip Chrome/PWA |
+| 공통 layout, sheet, bottom navigation | iPhone Safari/PWA + Flip Chrome/PWA + 1440×900 데스크톱 브라우저 |
 | 날짜·시간·숫자 native input | iPhone Safari + Flip Chrome, 한국어/일본어 |
 | 색상·theme | 영향 화면의 밝게/어둡게, 두 기기 중 최소 1대. 공통 token 변경은 두 기기 |
 | 문구만 변경 | 영향 언어와 작은 viewport. layout 길이가 달라지면 두 언어 |
