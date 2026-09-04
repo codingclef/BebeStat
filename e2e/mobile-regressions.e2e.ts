@@ -83,18 +83,26 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["referrer-policy"]).toBe("no-referrer");
 });
 
-test("rotates away from a dismissed development guide and remembers it on this device", async ({ page }) => {
+test("rotates away from a guide dismissed for today and restores it after expiry", async ({ page }) => {
   await configureDevice(page);
   await onboard(page, "ko", localDateInputValue());
   const guideTitle = page.locator(".home-guide-card > strong");
   const firstTitle = await guideTitle.innerText();
 
-  await page.getByRole("button", { name: "이 내용 다시 표시하지 않기", exact: true }).click();
+  await page.getByRole("button", { name: "오늘은 이 내용 그만 보기", exact: true }).click();
   await expect(guideTitle).not.toHaveText(firstTitle);
   const nextTitle = await guideTitle.innerText();
   await page.reload();
 
   await expect(guideTitle).toHaveText(nextTitle);
+  await page.evaluate(() => {
+    const key = "haruwa-dismissed-development-guides-daily-v1";
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? "null");
+    window.localStorage.setItem(key, JSON.stringify({ ...saved, date: "2000-01-01" }));
+  });
+  await page.reload();
+
+  await expect(guideTitle).toHaveText(firstTitle);
 });
 
 test("scrolls long screens inside the desktop app frame", async ({ page }) => {
