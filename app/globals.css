@@ -3526,7 +3526,7 @@ button.sync-status {
 .week-bars button > i,
 .week-bars button > span { align-self: end; }
 .week-bars .single-bar { width: min(1.1rem, 66%); height: var(--height); min-height: 0.16rem; border-radius: 0.3rem 0.3rem 0.08rem 0.08rem; background: var(--sage); }
-.week-bars button > span { display: flex; height: 100%; align-items: end; justify-content: center; gap: 0.14rem; }
+.week-bars button > span { display: flex; width: 100%; height: 100%; align-items: end; justify-content: center; gap: 0.14rem; }
 .week-bars button > span i { width: min(0.55rem, 34%); height: var(--height); min-height: 0.14rem; border-radius: 0.22rem 0.22rem 0.06rem 0.06rem; }
 .week-bars .urine-bar { background: var(--sun); }
 .week-bars .stool-bar { background: var(--coral); }

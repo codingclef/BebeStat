@@ -410,6 +410,7 @@ test("uses plain-language rolling 24-hour analysis copy", async ({ page }) => {
 test("shows responsive analysis ranges, weekly charts, and the weight detail path", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);
+  await page.getByRole("button", { name: "소변", exact: true }).click();
   await page.getByRole("button", { name: "분석", exact: true }).click();
 
   await expect(page.getByRole("button", { name: "오늘", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -421,6 +422,9 @@ test("shows responsive analysis ranges, weekly charts, and the weight detail pat
   await expect(page.getByRole("heading", { name: "수유 횟수", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "기저귀", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "기록된 수면", exact: true })).toBeVisible();
+  const todayDiaper = page.locator(".week-bars.paired button").last();
+  await expect(todayDiaper).toHaveAttribute("aria-label", /소변 1 · 대변 0/);
+  await expect.poll(async () => (await todayDiaper.locator(".urine-bar").boundingBox())?.width ?? 0).toBeGreaterThan(0);
   await assertNoHorizontalOverflow(page);
 
   await page.locator(".analysis-weight-entry").click();
