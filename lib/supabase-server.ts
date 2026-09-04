@@ -10,7 +10,7 @@ export function getServerConfig() {
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const inviteSecret = process.env.HARUWA_INVITE_SECRET;
-  if (!supabaseUrl || !publishableKey || !serviceRoleKey || !inviteSecret) return null;
+  if (!supabaseUrl || !publishableKey || !serviceRoleKey) return null;
   return { supabaseUrl, publishableKey, serviceRoleKey, inviteSecret };
 }
 

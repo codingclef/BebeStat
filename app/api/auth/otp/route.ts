@@ -36,6 +36,7 @@ export async function POST(request: Request) {
   }
 
   if (!isOwner && !isExistingMember) {
+    if (!config.inviteSecret) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
     const invitedEmailHmac = hashInviteValue(config.inviteSecret, "email", email);
     const { data: invite, error: inviteError } = await adminClient
       .from("family_invites")

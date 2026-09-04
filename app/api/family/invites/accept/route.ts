@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   const accessToken = readBearerToken(request);
   const config = getServerConfig();
   if (!accessToken) return json({ ok: false, code: "AUTH_REQUIRED" }, 401);
-  if (!config) return json({ ok: false, code: "INVITE_NOT_READY" }, 503);
+  if (!config?.inviteSecret) return json({ ok: false, code: "INVITE_NOT_READY" }, 503);
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(contentLength) && contentLength > 1024) return json({ ok: false, code: "INVALID_INVITE_CODE" }, 400);
