@@ -4,10 +4,11 @@ import {
   DEVELOPMENT_CONTENT_VERSION,
   DEVELOPMENT_GUIDES,
   babyCalendarAgeDays,
+  developmentGuideDismissalKey,
   developmentGuidesForStage,
   developmentSource,
   developmentStageForAge,
-  featuredDevelopmentGuide,
+  homeDevelopmentGuide,
 } from "./development-guides";
 
 function baby(birthDate: string): Baby {
@@ -51,10 +52,10 @@ describe("age-based development guides", () => {
     expect(babyCalendarAgeDays(child, new Date(2026, 7, 29, 23, 59))).toBe(1);
   });
 
-  it("selects exactly one featured guide per stage and keeps every guide versioned and sourced", () => {
+  it("keeps four versioned and sourced guides per stage", () => {
     for (const stageId of ["NEWBORN", "ONE_TO_THREE", "THREE_TO_SIX", "SIX_TO_NINE", "NINE_TO_TWELVE"] as const) {
       const guides = developmentGuidesForStage(stageId);
-      expect(guides.filter((guide) => guide.featured)).toHaveLength(1);
+      expect(guides).toHaveLength(4);
       for (const guide of guides) {
         expect(guide.contentVersion).toBe(DEVELOPMENT_CONTENT_VERSION);
         expect(guide.sourceIds.length).toBeGreaterThan(0);
@@ -65,8 +66,15 @@ describe("age-based development guides", () => {
     }
   });
 
-  it("shows the newborn featured card for a seven-day-old baby", () => {
-    expect(featuredDevelopmentGuide(baby("2026-08-22"), new Date(2026, 7, 29, 12))?.id).toBe("newborn-close-face-and-voice");
+  it("rotates the home guide daily and skips device-dismissed content", () => {
+    const child = baby("2026-08-22");
+    const today = new Date(2026, 7, 29, 12);
+    const tomorrow = new Date(2026, 7, 30, 12);
+    const guide = homeDevelopmentGuide(child, today)!;
+
+    expect(homeDevelopmentGuide(child, tomorrow)?.id).not.toBe(guide.id);
+    expect(homeDevelopmentGuide(child, today, [developmentGuideDismissalKey(guide)])?.id).not.toBe(guide.id);
+    expect(homeDevelopmentGuide(child, today, developmentGuidesForStage("NEWBORN").map(developmentGuideDismissalKey))).toBeNull();
   });
 
   it("keeps awake supervision, back-to-sleep, and clinician guidance on every tummy-time guide", () => {

@@ -3885,6 +3885,8 @@ button.sync-status {
 
 /* v0.3: reviewed age-based development and play guides */
 .home-guide-section {
+  display: grid;
+  gap: var(--space-xs);
   padding-top: var(--space-xl);
 }
 
@@ -3959,6 +3961,18 @@ button.sync-status {
   width: 0.9rem;
   height: 0.9rem;
   transform: rotate(-90deg);
+}
+
+.home-guide-dismiss {
+  min-height: 2.75rem;
+  justify-self: end;
+  padding: 0 var(--space-xs);
+  border: 0;
+  color: var(--ink-faint);
+  background: transparent;
+  font-size: 0.64rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .development-screen {
@@ -4422,7 +4436,8 @@ button.sync-status {
   .key-ink { background: oklch(0.24 0.012 151); }
 
   .app-frame {
-    min-height: min(52rem, calc(100dvh - 6rem));
+    height: min(52rem, calc(100dvh - 6rem));
+    min-height: 0;
     max-height: 56rem;
     border: 0.6rem solid oklch(0.27 0.012 151);
     border-radius: 2.7rem;
@@ -4441,14 +4456,20 @@ button.sync-status {
   }
 
   .screen {
-    min-height: calc(min(52rem, 100dvh - 6rem) - 1.2rem);
+    height: 100%;
+    min-height: 0;
     overflow-y: auto;
     scrollbar-width: none;
   }
 
   .loading-state,
   .onboarding-screen {
-    min-height: calc(min(52rem, 100dvh - 6rem) - 1.2rem);
+    height: 100%;
+    min-height: 0;
+  }
+
+  .onboarding-screen {
+    overflow-y: auto;
   }
 
   .screen::-webkit-scrollbar {

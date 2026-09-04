@@ -111,13 +111,15 @@ function windowQuality(snapshot: CareSnapshot, baby: Baby, from: number, to: num
 }
 
 const thresholds = {
-  feedingCount: { absolute: 2, relative: 25 },
-  urineCount: { absolute: 2, relative: 25 },
-  stoolCount: { absolute: 2, relative: 25 },
-  bottleMl: { absolute: 30, relative: 25 },
-  breastfeedingSeconds: { absolute: 1200, relative: 25 },
-  sleepSeconds: { absolute: Number.POSITIVE_INFINITY, relative: Number.POSITIVE_INFINITY },
+  feedingCount: { outsideRange: 2, relative: 50 },
+  urineCount: { outsideRange: 2, relative: 50 },
+  stoolCount: { outsideRange: 2, relative: 50 },
+  bottleMl: { outsideRange: 60, relative: 50 },
+  breastfeedingSeconds: { outsideRange: 1800, relative: 50 },
+  sleepSeconds: { outsideRange: Number.POSITIVE_INFINITY, relative: Number.POSITIVE_INFINITY },
 } as const;
+
+const NOTABLE_SAMPLE_COUNT = 5;
 
 export function analyzeRecent24Hours(snapshot: CareSnapshot, baby: Baby, now = Date.now()): AnalysisResult {
   const from = now - TOKYO_DAY_MS;
@@ -161,7 +163,10 @@ function analyzeWindow(
     const absoluteChange = current - baseline;
     const changePct = baseline === 0 ? null : (absoluteChange / baseline) * 100;
     const threshold = thresholds[key];
-    const notable = currentQuality.quality === "USABLE" && Math.abs(absoluteChange) >= threshold.absolute && changePct !== null && Math.abs(changePct) >= threshold.relative
+    const historicalMin = Math.min(...values);
+    const historicalMax = Math.max(...values);
+    const outsideRangeChange = current < historicalMin ? current - historicalMin : current > historicalMax ? current - historicalMax : 0;
+    const notable = samples.length >= NOTABLE_SAMPLE_COUNT && currentQuality.quality === "USABLE" && Math.abs(outsideRangeChange) >= threshold.outsideRange && changePct !== null && Math.abs(changePct) >= threshold.relative
       && !(key === "bottleMl" && metrics.unknownBottleCount > 0);
     return { key, current, baseline, sampleCount: samples.length, absoluteChange, changePct, notable };
   }).filter((value): value is MetricComparison => Boolean(value));

@@ -83,6 +83,32 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["referrer-policy"]).toBe("no-referrer");
 });
 
+test("rotates away from a dismissed development guide and remembers it on this device", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page, "ko", localDateInputValue());
+  const guideTitle = page.locator(".home-guide-card > strong");
+  const firstTitle = await guideTitle.innerText();
+
+  await page.getByRole("button", { name: "이 내용 다시 표시하지 않기", exact: true }).click();
+  await expect(guideTitle).not.toHaveText(firstTitle);
+  const nextTitle = await guideTitle.innerText();
+  await page.reload();
+
+  await expect(guideTitle).toHaveText(nextTitle);
+});
+
+test("scrolls long screens inside the desktop app frame", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await configureDevice(page);
+  await onboard(page, "ko", localDateInputValue());
+  const screen = page.locator(".screen-home");
+  const before = await screen.evaluate((element) => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop }));
+
+  expect(before.scrollHeight).toBeGreaterThan(before.clientHeight);
+  await screen.evaluate((element) => element.scrollTo({ top: element.scrollHeight }));
+  expect(await screen.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+});
+
 test("keeps the internal AI preview isolated from record and AI APIs", async ({ page }, testInfo) => {
   const japanese = testInfo.project.name.includes("flip");
   await configureDevice(page, japanese ? "ja" : "ko", japanese ? "dark" : "light");

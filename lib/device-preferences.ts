@@ -5,6 +5,7 @@ export type ThemePreference = "system" | Theme;
 
 export const LOCALE_STORAGE_KEY = "haruwa-locale";
 export const THEME_STORAGE_KEY = "haruwa-theme";
+export const DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY = "haruwa-dismissed-development-guides-v1";
 
 type StorageReader = Pick<Storage, "getItem">;
 type StorageWriter = Pick<Storage, "setItem">;
@@ -39,6 +40,19 @@ export function saveLocale(storage: StorageWriter, locale: Locale) {
 
 export function saveThemePreference(storage: StorageWriter, theme: ThemePreference) {
   storage.setItem(THEME_STORAGE_KEY, theme);
+}
+
+export function readDismissedDevelopmentGuides(storage: StorageReader) {
+  try {
+    const value: unknown = JSON.parse(storage.getItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY) ?? "[]");
+    return Array.isArray(value) ? [...new Set(value.filter((item): item is string => typeof item === "string"))].slice(-100) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDismissedDevelopmentGuides(storage: StorageWriter, keys: readonly string[]) {
+  storage.setItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY, JSON.stringify([...new Set(keys)].slice(-100)));
 }
 
 export function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): Theme {
