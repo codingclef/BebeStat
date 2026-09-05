@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const { user, userClient } = await authenticateAiRequest(request);
     const { data, error } = await userClient
       .from("ai_threads")
-      .select("id, family_id, scope, baby_id, created_at, archived_at")
+      .select("id, family_id, scope, baby_id, title, created_at, archived_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(50);
@@ -34,6 +34,7 @@ export async function GET(request: Request) {
         familyId: thread.family_id,
         scope: thread.scope,
         babyId: thread.baby_id,
+        title: thread.title,
         createdAt: thread.created_at,
         archivedAt: thread.archived_at,
       })),

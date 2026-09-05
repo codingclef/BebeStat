@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AiChatPreview } from "@/components/AiChatPreview";
+import { getAiRuntimeFlags } from "@/lib/ai-runtime";
 import { isAiUiPreviewEnabled } from "@/lib/ai-ui-preview";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,6 @@ export const metadata: Metadata = {
 
 export default function AiPreviewPage() {
   if (!isAiUiPreviewEnabled()) notFound();
-  return <AiChatPreview />;
+  const flags = getAiRuntimeFlags();
+  return <AiChatPreview connectApi={flags.featureEnabled && flags.newTurnsEnabled && flags.provider === "mock"} />;
 }
-
