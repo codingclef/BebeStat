@@ -362,7 +362,15 @@
 .threadMeta {
   display: grid;
   min-width: 0;
+  align-self: stretch;
+  align-content: center;
   gap: 0.35rem;
+  padding: 0;
+  border: 0;
+  color: var(--ai-ink);
+  background: transparent;
+  font: inherit;
+  text-align: left;
 }
 
 .threadMeta strong {

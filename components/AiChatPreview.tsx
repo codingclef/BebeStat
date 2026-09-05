@@ -632,9 +632,8 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
                     </form>
                   ) : (
                     <div className={styles.threadSummary}>
-                      <span className={styles.threadMeta}><strong>{titleForThread(thread)}</strong><small>{new Date(thread.createdAt).toLocaleString(locale === "ko" ? "ko-KR" : "ja-JP", { dateStyle: "medium", timeStyle: "short" })}</small></span>
+                      <button type="button" className={styles.threadMeta} disabled={actionPending} aria-label={`${titleForThread(thread)} ${t.open}`} onClick={() => void openRuntimeThread(thread)}><strong>{titleForThread(thread)}</strong><small>{new Date(thread.createdAt).toLocaleString(locale === "ko" ? "ko-KR" : "ja-JP", { dateStyle: "medium", timeStyle: "short" })}</small></button>
                       <div className={styles.threadActions}>
-                        <button type="button" disabled={actionPending} onClick={() => void openRuntimeThread(thread)}>{t.open}</button>
                         <button type="button" disabled={actionPending} onClick={() => { setEditingThreadId(thread.threadId); setTitleDraft(titleForThread(thread)); }}>{t.rename}</button>
                         <button type="button" disabled={actionPending} onClick={() => void deleteRuntimeThread(thread)}>{t.delete}</button>
                       </div>
@@ -644,9 +643,8 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               )) : (
                 <article className={styles.threadRow}>
                   <div className={styles.threadSummary}>
-                    <span className={styles.threadMeta}><strong>{threadTitle}</strong></span>
+                    <button type="button" className={styles.threadMeta} aria-label={`${threadTitle} ${t.open}`} onClick={() => setScreen("chat")}><strong>{threadTitle}</strong></button>
                     <div className={styles.threadActions}>
-                      <button type="button" onClick={() => setScreen("chat")}>{t.open}</button>
                       <button type="button" onClick={startNewThread}>{t.delete}</button>
                     </div>
                   </div>
