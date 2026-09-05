@@ -110,6 +110,11 @@ test("keeps the internal AI preview isolated from record and AI APIs", async ({ 
   expect(messagesFit).toBe(true);
   await page.getByRole("button", { name: japanese ? "使用した記録と限界" : "사용한 기록과 한계", exact: true }).click();
   await expect(page.getByText(japanese ? /実際の赤ちゃんの記録、自由メモ、家族情報は読み取りも送信もしていません/ : /실제 아이 기록, 자유 메모, 가족 정보는 읽거나 전송하지 않았어요/)).toBeVisible();
+  await page.getByRole("button", { name: japanese ? "自分の会話" : "내 대화", exact: true }).click();
+  await expect(page.getByRole("heading", { name: japanese ? "自分の会話" : "내 대화", exact: true })).toBeVisible();
+  await expect(page.getByText(japanese ? /保管済み|進行中/ : /보관됨|진행 중/)).toHaveCount(0);
+  await page.getByRole("button", { name: japanese ? /開く/ : /열기/ }).click();
+  await expect(page.getByRole("heading", { name: japanese ? "赤ちゃん1の記録について" : "아이 1 기록 질문", exact: true })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   expect(apiRequests).toEqual([]);
 });

@@ -87,10 +87,6 @@ const copy = {
     unavailable: "지금은 AI 질문을 보낼 수 없어요.",
     unavailableDetail: "인터넷 연결 후 다시 시도해주세요. 기존 기록 저장과 조회에는 영향이 없어요.",
     emptyThreads: "아직 저장된 대화가 없어요.",
-    activeThread: "진행 중",
-    archived: "보관됨",
-    archive: "보관",
-    restore: "복원",
     delete: "삭제",
     open: "열기",
     threadNotice: "이 화면의 대화는 새로고침하면 사라지는 내부 fixture예요.",
@@ -144,10 +140,6 @@ const copy = {
     unavailable: "現在AIへの質問を送れません。",
     unavailableDetail: "インターネット接続後に再度お試しください。既存の記録保存と閲覧には影響しません。",
     emptyThreads: "保存された会話はまだありません。",
-    activeThread: "進行中",
-    archived: "保管済み",
-    archive: "保管",
-    restore: "復元",
     delete: "削除",
     open: "開く",
     threadNotice: "この画面の会話は再読み込みすると消える内部fixtureです。",
@@ -185,7 +177,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
   const [pending, setPending] = useState(false);
   const [online, setOnline] = useState(true);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
-  const [archived, setArchived] = useState(false);
   const [runtimeStatus, setRuntimeStatus] = useState<"loading" | "ready" | "error">(connectApi ? "loading" : "ready");
   const [runtimeError, setRuntimeError] = useState("");
   const [runtimeContext, setRuntimeContext] = useState<RuntimeContext | null>(null);
@@ -311,7 +302,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
     setSelectedBabyId(thread.babyId);
     const name = runtimeContext.babies.find((baby) => baby.babyId === thread.babyId)?.displayName;
     setMessages([initialMessage(thread.scope, locale, name)]);
-    setArchived(false);
     setScreen("chat");
   }
 
@@ -327,7 +317,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
         return;
       }
       setMessages([initialMessage(nextScope, locale)]);
-      setArchived(false);
       setScreen("chat");
       return;
     }
@@ -350,7 +339,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
     if (!connectApi) {
       setConsented(true);
       setMessages([initialMessage(scope, locale)]);
-      setArchived(false);
       setScreen("chat");
       return;
     }
@@ -375,7 +363,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
     cancelPendingResponse();
     setDraft("");
     setMessages([]);
-    setArchived(false);
     setCurrentThreadId(null);
     setSelectedBabyId(null);
     setRuntimeError("");
@@ -387,6 +374,16 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
     setActionPending(true);
     setRuntimeError("");
     try {
+      if (thread.archivedAt) {
+        await aiRequest(
+          `/api/ai/threads/${thread.threadId}`,
+          runtimeContext.accessToken,
+          { method: "PATCH", body: JSON.stringify({ archived: false }) },
+        );
+        setThreads((current) => current.map((item) => item.threadId === thread.threadId
+          ? { ...item, archivedAt: null }
+          : item));
+      }
       const result = await aiRequest<{
         thread: RuntimeThread & {
           messages: Array<{ messageId: string; role: "USER" | "ASSISTANT"; content: string }>;
@@ -395,7 +392,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
       setCurrentThreadId(thread.threadId);
       setScope(thread.scope);
       setSelectedBabyId(thread.babyId);
-      setArchived(Boolean(thread.archivedAt));
       setMessages([
         initialMessage(
           thread.scope,
@@ -409,27 +405,6 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
         })),
       ]);
       setScreen("chat");
-    } catch (error) {
-      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
-    } finally {
-      setActionPending(false);
-    }
-  }
-
-  async function setThreadArchived(thread: RuntimeThread, nextArchived: boolean) {
-    if (!runtimeContext || actionPending) return;
-    setActionPending(true);
-    setRuntimeError("");
-    try {
-      const result = await aiRequest<{ archivedAt: string | null }>(
-        `/api/ai/threads/${thread.threadId}`,
-        runtimeContext.accessToken,
-        { method: "PATCH", body: JSON.stringify({ archived: nextArchived }) },
-      );
-      setThreads((current) => current.map((item) => item.threadId === thread.threadId
-        ? { ...item, archivedAt: result.archivedAt }
-        : item));
-      if (thread.threadId === currentThreadId) setArchived(nextArchived);
     } catch (error) {
       setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
     } finally {
@@ -457,7 +432,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
 
   async function sendMessage(value = draft) {
     const text = value.trim();
-    if (!text || text.length > 1_500 || pending || !online || archived) return;
+    if (!text || text.length > 1_500 || pending || !online) return;
     const messageId = connectApi ? crypto.randomUUID() : String(sequence.current++);
     setMessages((current) => [...current, { id: messageId, role: "USER", text }]);
     setDraft("");
@@ -612,22 +587,20 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               connectApi ? threads.map((thread) => (
                 <article className={styles.threadRow} key={thread.threadId}>
                   <button type="button" className={styles.threadOpen} disabled={actionPending} onClick={() => void openRuntimeThread(thread)}>
-                    <span><strong>{titleForThread(thread)}</strong><small>{thread.archivedAt ? t.archived : t.activeThread}</small></span>
+                    <span><strong>{titleForThread(thread)}</strong><small>{new Date(thread.createdAt).toLocaleString(locale === "ko" ? "ko-KR" : "ja-JP", { dateStyle: "medium", timeStyle: "short" })}</small></span>
                     <b>{t.open}</b>
                   </button>
                   <div className={styles.threadActions}>
-                    <button type="button" disabled={actionPending} onClick={() => void setThreadArchived(thread, !thread.archivedAt)}>{thread.archivedAt ? t.restore : t.archive}</button>
                     <button type="button" disabled={actionPending} onClick={() => void deleteRuntimeThread(thread)}>{t.delete}</button>
                   </div>
                 </article>
               )) : (
                 <article className={styles.threadRow}>
                   <button type="button" className={styles.threadOpen} onClick={() => setScreen("chat")}>
-                    <span><strong>{threadTitle}</strong><small>{archived ? t.archived : t.activeThread}</small></span>
+                    <span><strong>{threadTitle}</strong></span>
                     <b>{t.open}</b>
                   </button>
                   <div className={styles.threadActions}>
-                    <button type="button" onClick={() => setArchived((value) => !value)}>{archived ? t.restore : t.archive}</button>
                     <button type="button" onClick={startNewThread}>{t.delete}</button>
                   </div>
                 </article>
@@ -673,10 +646,10 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
             <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
               <label>
                 <span className="sr-only">{t.placeholder}</span>
-                <textarea rows={1} maxLength={1_500} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} disabled={pending || archived} />
+                <textarea rows={1} maxLength={1_500} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} disabled={pending} />
               </label>
               <span className={styles.characterCount}>{draft.length}/1500</span>
-              <button type="submit" disabled={!draft.trim() || pending || !online || archived} aria-label={t.send}>↑</button>
+              <button type="submit" disabled={!draft.trim() || pending || !online} aria-label={t.send}>↑</button>
             </form>
           </section>
         )}
