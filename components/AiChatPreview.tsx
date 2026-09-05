@@ -100,6 +100,9 @@ const copy = {
     loginRequired: "기록 화면에서 로그인한 뒤 다시 열어주세요.",
     retry: "다시 시도",
     deleteConfirm: "이 대화와 저장된 메시지를 삭제할까요? 삭제 후 복구할 수 없어요.",
+    deleteAll: "내 대화 전체 삭제",
+    deleteAllHelp: "이 계정의 AI 대화만 삭제해요. 아이 기록과 다른 부모의 대화는 그대로 유지돼요.",
+    deleteAllConfirm: "이 계정의 모든 AI 대화를 삭제할까요? 복구할 수 없으며 아이 기록과 다른 부모의 대화는 삭제되지 않아요.",
     runtimeEvidence: "선택한 아이의 필요한 최소 집계를 HARUWA 서버 안에서 확인했어요. 외부 AI에는 전송하지 않았고, 세부 evidence 표시는 아직 구현 전이에요.",
     noBaby: "선택할 수 있는 아이가 없어요.",
   },
@@ -157,6 +160,9 @@ const copy = {
     loginRequired: "記録画面でログインしてから、もう一度開いてください。",
     retry: "再試行",
     deleteConfirm: "この会話と保存されたメッセージを削除しますか？削除後は元に戻せません。",
+    deleteAll: "自分の会話をすべて削除",
+    deleteAllHelp: "このアカウントのAI会話だけを削除します。赤ちゃんの記録ともう一人の保護者の会話は残ります。",
+    deleteAllConfirm: "このアカウントのAI会話をすべて削除しますか？元に戻せません。赤ちゃんの記録ともう一人の保護者の会話は削除されません。",
     runtimeEvidence: "選択した赤ちゃんの必要最小限の集計をHARUWAサーバー内で確認しました。外部AIには送信しておらず、詳細なevidence表示はまだ未実装です。",
     noBaby: "選択できる赤ちゃんがいません。",
   },
@@ -444,6 +450,32 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
     }
   }
 
+  async function deleteAllRuntimeThreads() {
+    if (!hasThread || actionPending || !window.confirm(t.deleteAllConfirm)) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      if (connectApi) {
+        if (!runtimeContext) return;
+        await aiRequest("/api/ai/data", runtimeContext.accessToken, {
+          method: "DELETE",
+          body: JSON.stringify({}),
+        });
+      }
+      cancelPendingResponse();
+      setThreads([]);
+      setMessages([]);
+      setCurrentThreadId(null);
+      setSelectedBabyId(null);
+      setEditingThreadId(null);
+      setScreen("threads");
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
+  }
+
   async function renameRuntimeThread(thread: RuntimeThread) {
     const title = titleDraft.trim();
     if (!runtimeContext || actionPending || !title || title.length > 40) return;
@@ -650,6 +682,12 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
                   </div>
                 </article>
               )
+            )}
+            {hasThread && (
+              <aside className={styles.deleteAllPanel}>
+                <p>{t.deleteAllHelp}</p>
+                <button type="button" disabled={actionPending} onClick={() => void deleteAllRuntimeThreads()}>{t.deleteAll}</button>
+              </aside>
             )}
           </section>
         )}

@@ -449,6 +449,32 @@
   opacity: 0.5;
 }
 
+.deleteAllPanel {
+  display: grid;
+  gap: 0.75rem;
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--ai-line);
+}
+
+.deleteAllPanel p {
+  margin: 0;
+  color: var(--ai-secondary);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.deleteAllPanel button {
+  width: fit-content;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid oklch(0.66 0.08 31);
+  border-radius: 0.8rem;
+  color: oklch(0.57 0.12 31);
+  background: transparent;
+  font-weight: 760;
+}
+
 .chat {
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr) auto;
