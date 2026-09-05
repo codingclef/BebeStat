@@ -10,6 +10,7 @@ import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib
 import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
+import type { DevelopmentGuide } from "@/lib/development-guides";
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
@@ -222,6 +223,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
   const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
   const [developmentReturnView, setDevelopmentReturnView] = useState<"home" | "settings">("home");
+  const [developmentInitialGuide, setDevelopmentInitialGuide] = useState<DevelopmentGuide | null>(null);
   const analysisScrollRef = useRef(0);
   const restoreAnalysisScrollRef = useRef<number | null>(null);
   const t = copy[locale];
@@ -378,8 +380,9 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
     saveThemePreference(window.localStorage, nextTheme);
   }
 
-  function openDevelopment(returnView: "home" | "settings") {
+  function openDevelopment(returnView: "home" | "settings", initialGuide: DevelopmentGuide | null = null) {
     setDevelopmentReturnView(returnView);
+    setDevelopmentInitialGuide(initialGuide);
     setView("development");
   }
 
@@ -610,7 +613,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             </div>
           </section>
 
-          <DevelopmentTipCard baby={activeBaby} locale={locale} now={tick} onOpen={() => openDevelopment("home")} />
+          <DevelopmentTipCard baby={activeBaby} locale={locale} now={tick} onOpen={(guide) => openDevelopment("home", guide)} />
 
           <section className="recent-section" aria-labelledby="recent-title">
             <div className="section-heading"><p className="eyebrow" id="recent-title">{t.recent}</p><button onClick={() => navigate("timeline")}>{t.seeAll}</button></div>
@@ -686,7 +689,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
 
       {view === "weight" && <WeightChangeView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={returnToAnalysis} onRecord={() => setEntrySheet("other")} onEditEvent={setEditingId} />}
 
-      {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} onBack={() => navigate(developmentReturnView)} />}
+      {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} initialGuide={developmentInitialGuide} onBack={() => navigate(developmentReturnView)} />}
 
       {view === "hospital" && <HospitalView baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("settings")} />}
 

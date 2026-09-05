@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Baby, Locale } from "@/lib/domain";
 import { readDismissedDevelopmentGuides, saveDismissedDevelopmentGuides } from "@/lib/device-preferences";
 import {
@@ -26,7 +26,7 @@ const categoryLabels: Record<DevelopmentGuideCategory, Record<Locale, string>> =
   PLAY: { ko: "놀이", ja: "あそび" },
 };
 
-export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; locale: Locale; now: number; onOpen: () => void }) {
+export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; locale: Locale; now: number; onOpen: (guide: DevelopmentGuide) => void }) {
   const today = localDateKey(now);
   const [dismissals, setDismissals] = useState<{ date: string; keys: string[] }>(() => {
     if (typeof window === "undefined") return { date: today, keys: [] };
@@ -45,7 +45,7 @@ export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; 
   }
 
   return <section className="home-guide-section" aria-labelledby="home-guide-title">
-    <button className="home-guide-card" type="button" onClick={onOpen}>
+    <button className="home-guide-card" type="button" onClick={() => onOpen(guide)}>
       <span className="home-guide-kicker"><SproutIcon />{locale === "ko" ? "지금 함께 해볼까요?" : "今、一緒にやってみませんか？"}</span>
       <strong id="home-guide-title">{text.title}</strong>
       <small>{text.summary}</small>
@@ -55,11 +55,12 @@ export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; 
   </section>;
 }
 
-export function DevelopmentGuidesView({ baby, locale, now, onBack }: { baby: Baby; locale: Locale; now: number; onBack: () => void }) {
+export function DevelopmentGuidesView({ baby, locale, now, initialGuide, onBack }: { baby: Baby; locale: Locale; now: number; initialGuide: DevelopmentGuide | null; onBack: () => void }) {
   const ageDays = babyCalendarAgeDays(baby, now);
   const currentStage = developmentStageForAge(ageDays);
-  const initialStageId = currentStage?.id ?? DEVELOPMENT_STAGES.at(-1)!.id;
+  const initialStageId = initialGuide?.stageId ?? currentStage?.id ?? DEVELOPMENT_STAGES.at(-1)!.id;
   const [selection, setSelection] = useState<{ babyId: string; stageId: DevelopmentStageId }>({ babyId: baby.id, stageId: initialStageId });
+  const [targetGuideId, setTargetGuideId] = useState(initialGuide?.id ?? null);
   const selectedStageId = selection.babyId === baby.id ? selection.stageId : initialStageId;
   const selectedStageIndex = DEVELOPMENT_STAGES.findIndex((stage) => stage.id === selectedStageId);
   const selectedStage = DEVELOPMENT_STAGES[selectedStageIndex];
@@ -67,6 +68,7 @@ export function DevelopmentGuidesView({ baby, locale, now, onBack }: { baby: Bab
 
   function selectStage(stageId: DevelopmentStageId) {
     setSelection({ babyId: baby.id, stageId });
+    setTargetGuideId(null);
   }
 
   return <div className="screen development-screen">
@@ -91,7 +93,7 @@ export function DevelopmentGuidesView({ baby, locale, now, onBack }: { baby: Bab
     </section>
 
     <section className="development-guide-list" aria-label={selectedStage.label[locale]}>
-      {guides.map((guide, index) => <DevelopmentGuideItem key={guide.id} guide={guide} locale={locale} defaultOpen={index === 0} />)}
+      {guides.map((guide) => <DevelopmentGuideItem key={guide.id} guide={guide} locale={locale} defaultOpen={guide.id === targetGuideId} />)}
     </section>
 
     <footer className="development-footer">
@@ -105,8 +107,16 @@ export function DevelopmentGuidesView({ baby, locale, now, onBack }: { baby: Bab
 function DevelopmentGuideItem({ guide, locale, defaultOpen }: { guide: DevelopmentGuide; locale: Locale; defaultOpen: boolean }) {
   const text = guide.copy[locale];
   const sources = guide.sourceIds.map(developmentSource).filter((source) => source !== null);
+  const summaryRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!defaultOpen) return;
+    summaryRef.current?.focus({ preventScroll: true });
+    summaryRef.current?.scrollIntoView({ block: "start" });
+  }, [defaultOpen]);
+
   return <details className="development-guide" open={defaultOpen}>
-    <summary>
+    <summary ref={summaryRef}>
       <span className="development-guide-category">{categoryLabels[guide.category][locale]}</span>
       <strong>{text.title}</strong>
       <small>{text.summary}</small>
