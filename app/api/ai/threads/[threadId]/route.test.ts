@@ -74,6 +74,7 @@ describe("AI thread management route", () => {
           role: "ASSISTANT",
           content: "mock answer",
           created_at: "2026-09-03T01:01:00.000Z",
+          evidence_claims: [{ quote: "3회예요.", factIds: ["ROLLING_24H:URINE_COUNT"] }],
         }],
         error: null,
       }),
@@ -88,7 +89,14 @@ describe("AI thread management route", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      thread: { threadId, title: "밤중 수유 질문", messages: [{ content: "mock answer" }] },
+      thread: {
+        threadId,
+        title: "밤중 수유 질문",
+        messages: [{
+          content: "mock answer",
+          evidence: [{ quote: "3회예요.", factIds: ["ROLLING_24H:URINE_COUNT"] }],
+        }],
+      },
     });
   });
 
