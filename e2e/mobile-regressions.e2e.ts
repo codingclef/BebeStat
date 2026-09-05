@@ -527,8 +527,12 @@ for (const appearance of [
     const pageTitle = appearance.locale === "ko" ? "성장·놀이" : "成長・あそび";
     const safetyTitle = appearance.locale === "ko" ? "안전하게 해요" : "安全のポイント";
     await expect(page.getByText(cardTitle, { exact: true })).toBeVisible();
+    await page.locator(".home-guide-dismiss").click();
+    const selectedCardTitle = await page.locator(".home-guide-card > strong").innerText();
     await page.locator(".home-guide-card").click();
     await expect(page.getByRole("heading", { name: pageTitle, exact: true })).toBeVisible();
+    await expect(page.locator(".development-guide[open] summary strong")).toHaveText(selectedCardTitle);
+    await expect(page.locator(".development-guide[open] summary")).toBeFocused();
     await expect(page.locator(".development-guide[open] .development-safety > strong")).toHaveText(safetyTitle);
     await expect(page.locator(".development-guide[open] .development-sources a").first()).toHaveAttribute("href", /^https:\/\//);
     await assertNoHorizontalOverflow(page);
@@ -536,10 +540,22 @@ for (const appearance of [
     const nextStage = appearance.locale === "ko" ? "다음 시기" : "次の時期";
     await page.getByRole("button", { name: nextStage, exact: true }).click();
     await expect(page.locator(".development-stage-picker select")).toHaveValue("ONE_TO_THREE");
+    await expect(page.locator(".development-guide[open]")).toHaveCount(0);
     await expect(page.locator(".prototype-root")).toHaveAttribute("data-theme", appearance.theme);
     await assertNoHorizontalOverflow(page);
   });
 }
+
+test("opens play guides collapsed from settings", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page, "ko", localDateInputValue());
+
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("button", { name: "성장·놀이 보기", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "성장·놀이", exact: true })).toBeVisible();
+  await expect(page.locator(".development-guide[open]")).toHaveCount(0);
+});
 
 for (const appearance of [
   { locale: "ko" as const, theme: "light" as const },
