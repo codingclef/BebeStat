@@ -27,6 +27,7 @@ begin
     or coalesce(p_input_tokens, -1) < 0
     or coalesce(p_output_tokens, -1) < 0
     or coalesce(p_cost_microusd, -1) < 0
+    or p_evidence_claims is null
     or jsonb_typeof(p_evidence_claims) <> 'array'
     or jsonb_array_length(p_evidence_claims) > 20 then
     raise exception 'AI_COMPLETION_INVALID' using errcode = '22023';
