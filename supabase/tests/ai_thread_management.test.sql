@@ -5,6 +5,14 @@ select no_plan();
 select ok(
   not has_function_privilege(
     'authenticated',
+    'public.haruwa_ai_set_thread_title(uuid,uuid,text)',
+    'execute'
+  ),
+  'browser role cannot rename AI threads directly'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
     'public.haruwa_ai_set_thread_archived(uuid,uuid,boolean)',
     'execute'
   ),
@@ -53,6 +61,41 @@ select thread_id from public.haruwa_ai_create_thread_v2(
   '91000000-0000-4000-8000-000000000001',
   '93000000-0000-4000-8000-000000000003',
   'GENERAL', null, 'family-beta-v1'
+);
+
+select is(
+  public.haruwa_ai_set_thread_title(
+    '91000000-0000-4000-8000-000000000001',
+    (select thread_id from ai_thread_management_ids),
+    '  밤중 수유 질문  '
+  ),
+  '밤중 수유 질문',
+  'thread owner can set a trimmed title'
+);
+select is(
+  (select title from public.ai_threads where id = (select thread_id from ai_thread_management_ids)),
+  '밤중 수유 질문',
+  'the custom title is stored on the thread'
+);
+select throws_ok(
+  $$select public.haruwa_ai_set_thread_title(
+    '92000000-0000-4000-8000-000000000002',
+    (select thread_id from ai_thread_management_ids),
+    '다른 부모의 제목'
+  )$$,
+  '42501',
+  'AI_THREAD_ACCESS_DENIED',
+  'another parent cannot rename the first parent thread'
+);
+select throws_ok(
+  $$select public.haruwa_ai_set_thread_title(
+    '91000000-0000-4000-8000-000000000001',
+    (select thread_id from ai_thread_management_ids),
+    repeat('a', 41)
+  )$$,
+  '22023',
+  'AI_THREAD_TITLE_INVALID',
+  'titles longer than 40 characters are rejected'
 );
 
 select throws_ok(
