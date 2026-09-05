@@ -4,9 +4,16 @@ export type AiSafetyAction =
   | "CLINIC_REVIEW"
   | "SAFETY_UNAVAILABLE";
 
-export const AI_SAFETY_CARD_REVIEW = {
+type AiSafetyCardReview = {
+  version: string;
+  status: "PENDING_MEDICAL_REVIEW" | "APPROVED";
+  reviewedAt: string | null;
+  reviewer: string | null;
+};
+
+export const AI_SAFETY_CARD_REVIEW: AiSafetyCardReview = {
   version: "jp-family-beta-v1",
-  status: "PENDING_MEDICAL_REVIEW" as const,
+  status: "PENDING_MEDICAL_REVIEW",
   reviewedAt: null,
   reviewer: null,
 };
@@ -23,5 +30,6 @@ export function selectHighestSafetyAction(actions: AiSafetyAction[]) {
 }
 
 export function isSafetyCardActivationReady() {
-  return false;
+  return AI_SAFETY_CARD_REVIEW.status === "APPROVED"
+    && Boolean(AI_SAFETY_CARD_REVIEW.reviewedAt && AI_SAFETY_CARD_REVIEW.reviewer);
 }
