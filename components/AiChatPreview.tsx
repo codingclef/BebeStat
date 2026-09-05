@@ -12,7 +12,7 @@ import {
   type ThemePreference,
 } from "@/lib/device-preferences";
 import { getSupabaseClient } from "@/lib/supabase-client";
-import { ArrowLeftIcon, ChevronIcon, EditIcon, PlusIcon } from "./Icons";
+import { ArrowLeftIcon, ChevronIcon, PlusIcon } from "./Icons";
 import styles from "./AiChatPreview.module.css";
 
 type Scope = "GENERAL" | "CHILD";
@@ -89,7 +89,7 @@ const copy = {
     unavailableDetail: "인터넷 연결 후 다시 시도해주세요. 기존 기록 저장과 조회에는 영향이 없어요.",
     emptyThreads: "아직 저장된 대화가 없어요.",
     delete: "삭제",
-    rename: "제목 수정",
+    rename: "수정",
     titleLabel: "대화 제목",
     save: "저장",
     cancel: "취소",
@@ -146,7 +146,7 @@ const copy = {
     unavailableDetail: "インターネット接続後に再度お試しください。既存の記録保存と閲覧には影響しません。",
     emptyThreads: "保存された会話はまだありません。",
     delete: "削除",
-    rename: "タイトルを変更",
+    rename: "編集",
     titleLabel: "会話のタイトル",
     save: "保存",
     cancel: "キャンセル",
@@ -635,7 +635,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
                       <span className={styles.threadMeta}><strong>{titleForThread(thread)}</strong><small>{new Date(thread.createdAt).toLocaleString(locale === "ko" ? "ko-KR" : "ja-JP", { dateStyle: "medium", timeStyle: "short" })}</small></span>
                       <div className={styles.threadActions}>
                         <button type="button" disabled={actionPending} onClick={() => void openRuntimeThread(thread)}>{t.open}</button>
-                        <button className={styles.renameButton} type="button" disabled={actionPending} aria-label={t.rename} title={t.rename} onClick={() => { setEditingThreadId(thread.threadId); setTitleDraft(titleForThread(thread)); }}><EditIcon /></button>
+                        <button type="button" disabled={actionPending} onClick={() => { setEditingThreadId(thread.threadId); setTitleDraft(titleForThread(thread)); }}>{t.rename}</button>
                         <button type="button" disabled={actionPending} onClick={() => void deleteRuntimeThread(thread)}>{t.delete}</button>
                       </div>
                     </div>

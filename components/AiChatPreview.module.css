@@ -393,18 +393,6 @@
   font-weight: 740;
 }
 
-.threadActions .renameButton {
-  display: grid;
-  width: 2.75rem;
-  padding: 0;
-  place-items: center;
-}
-
-.renameButton svg {
-  width: 1.05rem;
-  height: 1.05rem;
-}
-
 .threadActions button:last-child {
   color: oklch(0.57 0.12 31);
 }
