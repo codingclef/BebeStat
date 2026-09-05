@@ -5,6 +5,14 @@ select no_plan();
 select ok(
   not has_function_privilege(
     'authenticated',
+    'public.haruwa_ai_delete_user_data(uuid)',
+    'execute'
+  ),
+  'browser role cannot delete all AI user data directly'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
     'public.haruwa_ai_set_thread_title(uuid,uuid,text)',
     'execute'
   ),
@@ -167,6 +175,63 @@ select is(
    where turn_id = (select turn_id from ai_thread_management_ids)),
   0::bigint,
   'thread deletion cascades to its messages'
+);
+
+select * from public.haruwa_ai_upsert_consent(
+  '92000000-0000-4000-8000-000000000002', 'family-beta-v1', 'ko-KR'
+);
+
+create temporary table ai_user_delete_ids (
+  label text primary key,
+  thread_id uuid not null,
+  turn_id uuid
+) on commit drop;
+grant select, insert, update on ai_user_delete_ids to service_role;
+
+insert into ai_user_delete_ids (label, thread_id)
+select 'first-parent', thread_id from public.haruwa_ai_create_thread_v2(
+  '91000000-0000-4000-8000-000000000001',
+  '93000000-0000-4000-8000-000000000003',
+  'GENERAL', null, 'family-beta-v1'
+);
+insert into ai_user_delete_ids (label, thread_id)
+select 'second-parent', thread_id from public.haruwa_ai_create_thread_v2(
+  '92000000-0000-4000-8000-000000000002',
+  '93000000-0000-4000-8000-000000000003',
+  'GENERAL', null, 'family-beta-v1'
+);
+update ai_user_delete_ids
+set turn_id = created.turn_id
+from public.haruwa_ai_create_turn(
+  '91000000-0000-4000-8000-000000000001',
+  (select thread_id from ai_user_delete_ids where label = 'first-parent'),
+  '95000000-0000-4000-8000-000000000005',
+  '삭제할 대화', 'ko-KR', 'family-beta-v1'
+) created
+where label = 'first-parent';
+
+select is(
+  public.haruwa_ai_delete_user_data('91000000-0000-4000-8000-000000000001'),
+  1::bigint,
+  'user-wide deletion removes every thread owned by that user'
+);
+select is(
+  (select count(*) from public.ai_turns
+   where id = (select turn_id from ai_user_delete_ids where label = 'first-parent')),
+  0::bigint,
+  'user-wide deletion cascades through active turns and messages'
+);
+select is(
+  (select count(*) from public.ai_threads
+   where id = (select thread_id from ai_user_delete_ids where label = 'second-parent')),
+  1::bigint,
+  'user-wide deletion does not remove another parent conversation'
+);
+select is(
+  (select count(*) from public.ai_user_consents
+   where user_id = '91000000-0000-4000-8000-000000000001'),
+  1::bigint,
+  'deleting conversations does not withdraw AI consent'
 );
 
 select * from finish();

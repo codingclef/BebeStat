@@ -1,4 +1,5 @@
 import type { FactRequestPlan } from "@/lib/ai-fact-plan";
+import type { AiEvidenceClaim } from "@/lib/ai-evidence";
 import type { AiLocale, AiThreadScope } from "@/lib/ai-runtime";
 
 export type AiProviderAnswer = {
@@ -8,7 +9,7 @@ export type AiProviderAnswer = {
   inputTokens: number;
   outputTokens: number;
   costMicrousd: number;
-  evidenceFactIds: string[];
+  evidenceClaims: AiEvidenceClaim[];
 };
 
 export type AiProvider = {
@@ -108,7 +109,7 @@ export const mockAiProvider: AiProvider = {
       inputTokens: 0,
       outputTokens: 0,
       costMicrousd: 0,
-      evidenceFactIds: [],
+      evidenceClaims: [],
     };
   },
 };

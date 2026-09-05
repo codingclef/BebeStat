@@ -17,7 +17,8 @@ import styles from "./AiChatPreview.module.css";
 
 type Scope = "GENERAL" | "CHILD";
 type Screen = "scope" | "consent" | "chat" | "threads";
-type Message = { id: string; role: "USER" | "ASSISTANT"; text: string };
+type EvidenceClaim = { quote: string; factIds: string[] };
+type Message = { id: string; role: "USER" | "ASSISTANT"; text: string; evidence?: EvidenceClaim[] };
 type RuntimeBaby = { babyId: string; displayName: string };
 type RuntimeThread = {
   threadId: string;
@@ -100,7 +101,10 @@ const copy = {
     loginRequired: "기록 화면에서 로그인한 뒤 다시 열어주세요.",
     retry: "다시 시도",
     deleteConfirm: "이 대화와 저장된 메시지를 삭제할까요? 삭제 후 복구할 수 없어요.",
-    runtimeEvidence: "선택한 아이의 필요한 최소 집계를 HARUWA 서버 안에서 확인했어요. 외부 AI에는 전송하지 않았고, 세부 evidence 표시는 아직 구현 전이에요.",
+    deleteAll: "내 대화 전체 삭제",
+    deleteAllHelp: "이 계정의 AI 대화만 삭제해요. 아이 기록과 다른 부모의 대화는 그대로 유지돼요.",
+    deleteAllConfirm: "이 계정의 모든 AI 대화를 삭제할까요? 복구할 수 없으며 아이 기록과 다른 부모의 대화는 삭제되지 않아요.",
+    runtimeEvidence: "이 답변에는 표시할 수치 근거가 없어요. 외부 AI에는 아직 전송하지 않아요.",
     noBaby: "선택할 수 있는 아이가 없어요.",
   },
   ja: {
@@ -157,7 +161,10 @@ const copy = {
     loginRequired: "記録画面でログインしてから、もう一度開いてください。",
     retry: "再試行",
     deleteConfirm: "この会話と保存されたメッセージを削除しますか？削除後は元に戻せません。",
-    runtimeEvidence: "選択した赤ちゃんの必要最小限の集計をHARUWAサーバー内で確認しました。外部AIには送信しておらず、詳細なevidence表示はまだ未実装です。",
+    deleteAll: "自分の会話をすべて削除",
+    deleteAllHelp: "このアカウントのAI会話だけを削除します。赤ちゃんの記録ともう一人の保護者の会話は残ります。",
+    deleteAllConfirm: "このアカウントのAI会話をすべて削除しますか？元に戻せません。赤ちゃんの記録ともう一人の保護者の会話は削除されません。",
+    runtimeEvidence: "この回答には表示する数値根拠がありません。外部AIにはまだ送信していません。",
     noBaby: "選択できる赤ちゃんがいません。",
   },
 } as const;
@@ -172,6 +179,24 @@ function initialMessage(scope: Scope, locale: Locale, childName?: string): Messa
         : `${childName}について気になることを入力してください。必要最小限の記録だけを確認します。`
       : t.greetingChild;
   return { id: "greeting", role: "ASSISTANT", text };
+}
+
+function evidenceLabel(factId: string, locale: Locale) {
+  const metric = factId.split(":").at(-1);
+  const labels: Record<string, [string, string]> = {
+    FEEDING_COUNT: ["수유 횟수", "授乳回数"],
+    BREAST_COUNT: ["모유 수유 횟수", "母乳回数"],
+    BOTTLE_COUNT: ["젖병 수유 횟수", "哺乳瓶回数"],
+    BOTTLE_ML: ["젖병 섭취량", "哺乳瓶の摂取量"],
+    BREASTFEEDING_SECONDS: ["모유 수유 시간", "母乳の授乳時間"],
+    URINE_COUNT: ["소변 기록 횟수", "尿の記録回数"],
+    STOOL_COUNT: ["대변 기록 횟수", "便の記録回数"],
+    SLEEP_SECONDS: ["수면 기록 시간", "睡眠記録時間"],
+    TEMPERATURE_RANGE: ["체온 기록", "体温記録"],
+    LATEST_WEIGHT: ["최근 체중 기록", "最新の体重記録"],
+  };
+  if (factId.startsWith("event:")) return locale === "ko" ? "개별 기록" : "個別記録";
+  return labels[metric ?? ""]?.[locale === "ko" ? 0 : 1] ?? (locale === "ko" ? "HARUWA 기록" : "HARUWA記録");
 }
 
 export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) {
@@ -400,7 +425,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
       }
       const result = await aiRequest<{
         thread: RuntimeThread & {
-          messages: Array<{ messageId: string; role: "USER" | "ASSISTANT"; content: string }>;
+          messages: Array<{ messageId: string; role: "USER" | "ASSISTANT"; content: string; evidence?: EvidenceClaim[] }>;
         };
       }>(`/api/ai/threads/${thread.threadId}`, runtimeContext.accessToken);
       setCurrentThreadId(thread.threadId);
@@ -416,6 +441,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
           id: message.messageId,
           role: message.role,
           text: message.content,
+          evidence: message.evidence,
         })),
       ]);
       setScreen("chat");
@@ -437,6 +463,32 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
       });
       setThreads((current) => current.filter((item) => item.threadId !== thread.threadId));
       if (thread.threadId === currentThreadId) startNewThread();
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  async function deleteAllRuntimeThreads() {
+    if (!hasThread || actionPending || !window.confirm(t.deleteAllConfirm)) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      if (connectApi) {
+        if (!runtimeContext) return;
+        await aiRequest("/api/ai/data", runtimeContext.accessToken, {
+          method: "DELETE",
+          body: JSON.stringify({}),
+        });
+      }
+      cancelPendingResponse();
+      setThreads([]);
+      setMessages([]);
+      setCurrentThreadId(null);
+      setSelectedBabyId(null);
+      setEditingThreadId(null);
+      setScreen("threads");
     } catch (error) {
       setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
     } finally {
@@ -496,14 +548,15 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
         );
         if (result.status !== "COMPLETED") throw new Error("AI_STATE_INVALID");
         const turn = await aiRequest<{
-          turn: { assistant: { content: string } | null };
+          turn: { assistant: { content: string; evidence: EvidenceClaim[] } | null };
         }>(`/api/ai/turns/${result.turnId}`, runtimeContext.accessToken);
         if (!turn.turn.assistant) throw new Error("AI_STATE_INVALID");
-        const answer = turn.turn.assistant.content;
+        const assistant = turn.turn.assistant;
         setMessages((current) => [...current, {
           id: result.turnId,
           role: "ASSISTANT",
-          text: answer,
+          text: assistant.content,
+          evidence: assistant.evidence,
         }]);
       } catch (error) {
         setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
@@ -542,6 +595,8 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
       </main>
     );
   }
+
+  const evidenceClaims = messages.flatMap((message) => message.evidence ?? []);
 
   return (
     <main className={`prototype-root ${styles.shell}`} data-theme={theme} data-testid="ai-preview-shell">
@@ -651,6 +706,12 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
                 </article>
               )
             )}
+            {hasThread && (
+              <aside className={styles.deleteAllPanel}>
+                <p>{t.deleteAllHelp}</p>
+                <button type="button" disabled={actionPending} onClick={() => void deleteAllRuntimeThreads()}>{t.deleteAll}</button>
+              </aside>
+            )}
           </section>
         )}
 
@@ -684,7 +745,9 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               {messages.some((message) => message.role === "USER") && !pending && (
                 <div className={styles.evidence}>
                   <button type="button" aria-expanded={evidenceOpen} onClick={() => setEvidenceOpen((value) => !value)}>{t.evidence}<ChevronIcon /></button>
-                  <div className={evidenceOpen ? styles.evidenceOpen : ""}><div><strong>{t.evidenceTitle}</strong><p>{connectApi ? t.runtimeEvidence : t.evidenceBody}</p></div></div>
+                  <div className={evidenceOpen ? styles.evidenceOpen : ""}><div><strong>{t.evidenceTitle}</strong>{evidenceClaims.length > 0 ? (
+                    <ul>{evidenceClaims.map((claim, index) => <li key={`${claim.quote}-${index}`}><span>{claim.quote}</span><small>{[...new Set(claim.factIds.map((factId) => evidenceLabel(factId, locale)))].join(" · ")}</small></li>)}</ul>
+                  ) : <p>{connectApi ? t.runtimeEvidence : t.evidenceBody}</p>}</div></div>
                 </div>
               )}
             </div>

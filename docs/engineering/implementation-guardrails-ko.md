@@ -228,6 +228,8 @@ revision history 필수 회귀 테스트:
 - 실제 provider activation 전 API는 feature flag·new-turn flag·`mock` provider를 모두 명시해야만 열리는 fail-closed 상태여야 한다. 환경 변수가 없거나 provider 값이 다르면 인증·DB 접근 전에 종료한다.
 - 같은 `client_turn_id`를 다시 받아 `created=false`인 경우 planner, fact builder와 provider를 다시 호출하지 않는다. provider·plan·DB 실패를 자동 재시도하거나 다른 scope 답변으로 fallback하지 않는다.
 - `CONTEXT_READY → GENERATING → COMPLETED`와 assistant message 저장은 service-only bounded RPC를 사용한다. 완료 응답은 assistant message와 terminal 상태가 같은 transaction에서 저장되어야 하며 실패·취소 turn에는 부분 assistant text를 남기지 않는다.
+- assistant의 숫자 문장은 같은 immutable snapshot 안의 실제 `fact_id`와 연결돼야 한다. 존재하지 않는 fact, 답변에 없는 인용문, GENERAL의 HARUWA fact 연결 또는 연결 없는 숫자 문장은 저장 전에 fail-closed한다.
+- 사용자 전체 AI 대화 삭제는 현재 로그인 사용자의 `ai_threads`만 cascade 삭제한다. 아이 기록, 사용자 동의와 다른 부모의 thread를 삭제하거나 자동 재시도하면 회귀다.
 - AI mutation API는 JSON content type, 실제 body byte 상한과 same-origin `Origin`/`Sec-Fetch-Site`를 확인한다. API 오류에는 DB/provider 원문, prompt, fact payload와 stack을 포함하지 않는다.
 - `FactRequestPlan`은 exact-shape allowlist로 검증한다. 아이·가족 ID, 자유 filter·SQL·table 이름, 중복 enum, 상한을 넘는 timeline을 허용하거나 validation 실패를 광범위 조회로 fallback하면 회귀다.
 - fact builder는 현재 사용자·membership·CHILD binding을 재확인한 뒤 하나의 statement snapshot에서 한 번만 기록을 읽는다. 같은 turn 재호출은 저장된 immutable bundle을 반환해야 하며 기록 수정·plan 변경을 이유로 다시 집계하면 안 된다.

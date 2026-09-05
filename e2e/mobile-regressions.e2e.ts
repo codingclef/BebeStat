@@ -158,6 +158,10 @@ test("keeps the internal AI preview isolated from record and AI APIs", async ({ 
   expect(deleteCenter).toBeLessThan(openBox!.y + openBox!.height);
   await openButton.click();
   await expect(page.getByRole("heading", { name: japanese ? "赤ちゃん1の記録について" : "아이 1 기록 질문", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: japanese ? "自分の会話" : "내 대화", exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: japanese ? "自分の会話をすべて削除" : "내 대화 전체 삭제", exact: true }).click();
+  await expect(page.getByText(japanese ? "保存された会話はまだありません。" : "아직 저장된 대화가 없어요.", { exact: true })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   expect(apiRequests).toEqual([]);
 });
