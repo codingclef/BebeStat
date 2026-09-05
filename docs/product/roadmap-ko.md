@@ -58,7 +58,7 @@
 - 3단계 기반: 기본 비활성 인증 API, 같은 origin mutation 방어, mock-only provider adapter, 비스트리밍 turn 상태 전이·오류 정리와 중복 provider 호출 차단
 - 4단계 내부 UI: server flag가 명시된 테스트 환경의 `/ai-preview`에서 범위 선택, 사용자별 동의 안내, 대화 목록, 비스트리밍 완료 표시, 오류·근거 펼침을 fixture로 검증. 운영 내비게이션·기록 저장·동기화·AI API와 연결하지 않음
 - 5단계 내부 mock 연결: 모든 AI flag가 켜진 내부 환경에서 로그인 사용자·아이 목록, 동의, thread·message 조회, 표시용 대화 제목 수정, mock turn, 기존 대화 이어가기·삭제를 인증 API에 연결. 운영 flag와 내비게이션은 계속 비활성
-- 사용자 전체 AI 대화 삭제와 수치 문장별 immutable `fact_id` 검증·저장을 구현하고, 한국어·일본어 고정 eval 40건을 회귀 검사로 고정
+- 사용자 전체 AI 대화 삭제와 수치 문장별 immutable `fact_id` 검증·저장을 구현하고, 한국어·일본어 고정 eval 44건을 회귀 검사로 고정
 - 다음 gate: [`일본 Safety Card 검수 패키지`](v0.4-safety-card-review-package-ko.md)의 소아과 의료인·언어 검수와 실제 Luna/Terra 평가 후 별도 production activation 판단
 
 ## 공개 제공 전
