@@ -5,7 +5,7 @@ select no_plan();
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_complete_turn(uuid,uuid,text,integer,integer,bigint)',
+    'public.haruwa_ai_complete_turn(uuid,uuid,text,integer,integer,bigint,jsonb)',
     'execute'
   ),
   'browser role cannot complete an AI turn directly'
@@ -13,7 +13,7 @@ select ok(
 select ok(
   has_function_privilege(
     'service_role',
-    'public.haruwa_ai_complete_turn(uuid,uuid,text,integer,integer,bigint)',
+    'public.haruwa_ai_complete_turn(uuid,uuid,text,integer,integer,bigint,jsonb)',
     'execute'
   ),
   'service role can use the bounded completion RPC'
@@ -100,7 +100,7 @@ select is(
   public.haruwa_ai_complete_turn(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_runtime_ids where label = 'general-turn'),
-    '검증 완료 mock 응답', 0, 0, 0
+    '검증 완료 mock 응답', 0, 0, 0, '[]'::jsonb
   ),
   'COMPLETED',
   'assistant message and terminal status commit atomically'
@@ -116,7 +116,7 @@ select is(
   public.haruwa_ai_complete_turn(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_runtime_ids where label = 'general-turn'),
-    '재호출 응답은 저장되지 않음', 0, 0, 0
+    '재호출 응답은 저장되지 않음', 0, 0, 0, '[]'::jsonb
   ),
   'COMPLETED',
   'completion retry is terminal and idempotent'
@@ -164,7 +164,7 @@ select throws_ok(
   $$select public.haruwa_ai_complete_turn(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_runtime_ids where label = 'child-turn'),
-    '권한 철회 후 응답', 0, 0, 0
+    '권한 철회 후 응답', 0, 0, 0, '[]'::jsonb
   )$$,
   '42501',
   'AI_TURN_ACCESS_DENIED',

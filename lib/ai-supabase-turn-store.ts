@@ -96,6 +96,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
       p_input_tokens: input.answer.inputTokens,
       p_output_tokens: input.answer.outputTokens,
       p_cost_microusd: input.answer.costMicrousd,
+      p_evidence_claims: input.answer.evidenceClaims,
     });
     if (error) throw new AiStoreError(error.code ?? null);
   }

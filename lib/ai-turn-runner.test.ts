@@ -32,7 +32,7 @@ function makeProvider(): AiProvider {
       inputTokens: 0,
       outputTokens: 0,
       costMicrousd: 0,
-      evidenceFactIds: [],
+      evidenceClaims: [],
     }),
   };
 }
@@ -140,5 +140,47 @@ describe("AI turn runner", () => {
     expect(provider.answer).toHaveBeenCalledOnce();
     expect(store.failTurn).toHaveBeenCalledOnce();
     expect(store.completeTurn).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a numeric claim has no valid fact evidence", async () => {
+    const store = makeStore();
+    store.buildChildFacts.mockResolvedValue({
+      windows: [{ facts: [{ fact_id: "ROLLING_24H:URINE_COUNT", recorded_count: 3 }] }],
+    });
+    const provider = makeProvider();
+    vi.mocked(provider.answer).mockResolvedValue({
+      text: "최근 24시간에 소변 기록은 3회예요.",
+      providerKey: "mock",
+      modelKey: "mock-safe-v1",
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicrousd: 0,
+      evidenceClaims: [],
+    });
+
+    await expect(runAiTurn(store, provider, input)).rejects.toMatchObject({ code: "AI_PROVIDER_FAILED" });
+    expect(store.completeTurn).not.toHaveBeenCalled();
+    expect(store.failTurn).toHaveBeenCalledWith(expect.objectContaining({ errorCode: "AI_EVIDENCE_INVALID" }));
+  });
+
+  it("stores a numeric CHILD answer only when its fact link is valid", async () => {
+    const store = makeStore();
+    store.buildChildFacts.mockResolvedValue({
+      windows: [{ facts: [{ fact_id: "ROLLING_24H:URINE_COUNT", recorded_count: 3 }] }],
+    });
+    const provider = makeProvider();
+    const answer = {
+      text: "최근 24시간에 소변 기록은 3회예요.",
+      providerKey: "mock",
+      modelKey: "mock-safe-v1",
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicrousd: 0,
+      evidenceClaims: [{ quote: "소변 기록은 3회예요.", factIds: ["ROLLING_24H:URINE_COUNT"] }],
+    };
+    vi.mocked(provider.answer).mockResolvedValue(answer);
+
+    await expect(runAiTurn(store, provider, input)).resolves.toMatchObject({ status: "COMPLETED" });
+    expect(store.completeTurn).toHaveBeenCalledWith({ userId: "user-1", turnId: "turn-1", answer });
   });
 });

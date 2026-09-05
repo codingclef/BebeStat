@@ -25,17 +25,21 @@ export async function GET(
     if (turnError) throwAiDatabaseError(turnError);
     if (!turn) throw new AiRuntimeError("AI_ACCESS_DENIED", 403);
 
-    let assistant: { content: string; createdAt: string } | null = null;
+    let assistant: { content: string; createdAt: string; evidence: unknown[] } | null = null;
     if (turn.status === "COMPLETED") {
       const { data: message, error: messageError } = await userClient
         .from("ai_messages")
-        .select("content, created_at")
+        .select("content, created_at, evidence_claims")
         .eq("turn_id", turnId)
         .eq("role", "ASSISTANT")
         .maybeSingle();
       if (messageError) throwAiDatabaseError(messageError);
       if (!message) throw new AiRuntimeError("AI_STATE_INVALID", 409);
-      assistant = { content: message.content, createdAt: message.created_at };
+      assistant = {
+        content: message.content,
+        createdAt: message.created_at,
+        evidence: Array.isArray(message.evidence_claims) ? message.evidence_claims : [],
+      };
     }
 
     return aiJson({
@@ -50,7 +54,7 @@ export async function GET(
         createdAt: turn.created_at,
         completedAt: turn.completed_at,
         assistant,
-        evidence: [],
+        evidence: assistant?.evidence ?? [],
       },
     });
   } catch (error) {

@@ -19,7 +19,7 @@ async function readThread(request: Request, threadId: string) {
 
   const { data: messages, error: messagesError } = await userClient
     .from("ai_messages")
-    .select("id, turn_id, role, content, created_at")
+    .select("id, turn_id, role, content, created_at, evidence_claims")
     .eq("thread_id", threadId)
     .order("created_at", { ascending: true })
     .limit(100);
@@ -39,6 +39,7 @@ async function readThread(request: Request, threadId: string) {
       role: message.role,
       content: message.content,
       createdAt: message.created_at,
+      evidence: Array.isArray(message.evidence_claims) ? message.evidence_claims : [],
     })),
   };
 }

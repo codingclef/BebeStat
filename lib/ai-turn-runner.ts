@@ -1,4 +1,5 @@
 import { validateFactRequestPlan } from "@/lib/ai-fact-plan";
+import { validateAiEvidence } from "@/lib/ai-evidence";
 import type { AiProvider, AiProviderAnswer } from "@/lib/ai-provider";
 import {
   AI_RUNTIME_LIMITS,
@@ -63,6 +64,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
 function safeFailureCode(error: unknown) {
   if (error instanceof AiRuntimeError) return error.code;
   if (error instanceof Error && error.name === "AiFactPlanValidationError") return "AI_FACT_PLAN_INVALID";
+  if (error instanceof Error && error.name === "AiEvidenceValidationError") return "AI_EVIDENCE_INVALID";
   if (error instanceof Error && error.name === "AiStoreError") return "AI_UNAVAILABLE";
   return "AI_PROVIDER_FAILED";
 }
@@ -72,6 +74,9 @@ function publicRuntimeError(error: unknown) {
   if (error instanceof Error && error.name === "AiStoreError") return error;
   if (error instanceof Error && error.name === "AiFactPlanValidationError") {
     return new AiRuntimeError("AI_INVALID_REQUEST", 400);
+  }
+  if (error instanceof Error && error.name === "AiEvidenceValidationError") {
+    return new AiRuntimeError("AI_PROVIDER_FAILED", 502);
   }
   return new AiRuntimeError("AI_PROVIDER_FAILED", 502);
 }
@@ -122,6 +127,7 @@ export async function runAiTurn(
     if (answer.providerKey !== "mock" || answer.modelKey !== "mock-safe-v1") {
       throw new AiRuntimeError("AI_PROVIDER_FAILED", 502);
     }
+    validateAiEvidence({ scope: context.scope, text: answer.text, facts, claims: answer.evidenceClaims });
     if (Date.now() - startedAt >= AI_RUNTIME_LIMITS.totalTimeoutMs) throw new AiProviderTimeoutError();
 
     await store.completeTurn({ userId: input.userId, turnId, answer });

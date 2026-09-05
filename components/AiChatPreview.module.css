@@ -735,6 +735,25 @@
   color: var(--ai-secondary);
 }
 
+.evidence ul {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.evidence li span,
+.evidence li small {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.evidence li small {
+  color: var(--ai-secondary);
+}
+
 .composer {
   position: relative;
   display: grid;
