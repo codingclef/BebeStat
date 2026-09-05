@@ -113,7 +113,13 @@ test("keeps the internal AI preview isolated from record and AI APIs", async ({ 
   await page.getByRole("button", { name: japanese ? "自分の会話" : "내 대화", exact: true }).click();
   await expect(page.getByRole("heading", { name: japanese ? "自分の会話" : "내 대화", exact: true })).toBeVisible();
   await expect(page.getByText(japanese ? /保管済み|進行中/ : /보관됨|진행 중/)).toHaveCount(0);
-  await page.getByRole("button", { name: japanese ? /開く/ : /열기/ }).click();
+  const openButton = page.getByRole("button", { name: japanese ? /開く/ : /열기/ });
+  const deleteButton = page.getByRole("button", { name: japanese ? "削除" : "삭제", exact: true });
+  const [openBox, deleteBox] = await Promise.all([openButton.boundingBox(), deleteButton.boundingBox()]);
+  expect(openBox).not.toBeNull();
+  expect(deleteBox).not.toBeNull();
+  expect(Math.abs(openBox!.y - deleteBox!.y)).toBeLessThan(2);
+  await openButton.click();
   await expect(page.getByRole("heading", { name: japanese ? "赤ちゃん1の記録について" : "아이 1 기록 질문", exact: true })).toBeVisible();
   await assertNoHorizontalOverflow(page);
   expect(apiRequests).toEqual([]);

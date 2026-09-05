@@ -56,6 +56,7 @@ describe("AI thread management route", () => {
           family_id: "family-1",
           scope: "GENERAL",
           baby_id: null,
+          title: "밤중 수유 질문",
           created_at: "2026-09-03T01:00:00.000Z",
           archived_at: null,
         },
@@ -87,7 +88,7 @@ describe("AI thread management route", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      thread: { threadId, messages: [{ content: "mock answer" }] },
+      thread: { threadId, title: "밤중 수유 질문", messages: [{ content: "mock answer" }] },
     });
   });
 
@@ -109,6 +110,20 @@ describe("AI thread management route", () => {
     });
   });
 
+  it("renames through the server-only RPC", async () => {
+    mocks.adminClient.rpc.mockResolvedValue({ data: "밤중 수유 질문", error: null });
+
+    const response = await PATCH(request("PATCH", { title: "밤중 수유 질문" }), context);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ title: "밤중 수유 질문" });
+    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("haruwa_ai_set_thread_title", {
+      p_user_id: "user-1",
+      p_thread_id: threadId,
+      p_title: "밤중 수유 질문",
+    });
+  });
+
   it("deletes through the server-only RPC", async () => {
     mocks.adminClient.rpc.mockResolvedValue({ data: true, error: null });
 
@@ -126,6 +141,15 @@ describe("AI thread management route", () => {
     const response = await PATCH(request("PATCH", { archived: true, userId: "other" }), context);
 
     expect(response.status).toBe(400);
+    expect(mocks.adminClient.auth.getUser).not.toHaveBeenCalled();
+  });
+
+  it("rejects invalid titles before authentication", async () => {
+    const tooLong = await PATCH(request("PATCH", { title: "a".repeat(41) }), context);
+    const controlCharacter = await PATCH(request("PATCH", { title: "수유\t질문" }), context);
+
+    expect(tooLong.status).toBe(400);
+    expect(controlCharacter.status).toBe(400);
     expect(mocks.adminClient.auth.getUser).not.toHaveBeenCalled();
   });
 });

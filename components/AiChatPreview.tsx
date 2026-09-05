@@ -12,7 +12,7 @@ import {
   type ThemePreference,
 } from "@/lib/device-preferences";
 import { getSupabaseClient } from "@/lib/supabase-client";
-import { ArrowLeftIcon, ChevronIcon, PlusIcon } from "./Icons";
+import { ArrowLeftIcon, ChevronIcon, EditIcon, PlusIcon } from "./Icons";
 import styles from "./AiChatPreview.module.css";
 
 type Scope = "GENERAL" | "CHILD";
@@ -24,6 +24,7 @@ type RuntimeThread = {
   familyId: string;
   scope: Scope;
   babyId: string | null;
+  title: string | null;
   createdAt: string;
   archivedAt: string | null;
 };
@@ -88,6 +89,10 @@ const copy = {
     unavailableDetail: "인터넷 연결 후 다시 시도해주세요. 기존 기록 저장과 조회에는 영향이 없어요.",
     emptyThreads: "아직 저장된 대화가 없어요.",
     delete: "삭제",
+    rename: "제목 수정",
+    titleLabel: "대화 제목",
+    save: "저장",
+    cancel: "취소",
     open: "열기",
     threadNotice: "이 화면의 대화는 새로고침하면 사라지는 내부 fixture예요.",
     runtimeNotice: "이 계정에 저장된 내부 mock 대화예요. 외부 AI에는 전송하지 않아요.",
@@ -141,6 +146,10 @@ const copy = {
     unavailableDetail: "インターネット接続後に再度お試しください。既存の記録保存と閲覧には影響しません。",
     emptyThreads: "保存された会話はまだありません。",
     delete: "削除",
+    rename: "タイトルを変更",
+    titleLabel: "会話のタイトル",
+    save: "保存",
+    cancel: "キャンセル",
     open: "開く",
     threadNotice: "この画面の会話は再読み込みすると消える内部fixtureです。",
     runtimeNotice: "このアカウントに保存された内部mock会話です。外部AIには送信しません。",
@@ -184,6 +193,8 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
   const [selectedBabyId, setSelectedBabyId] = useState<string | null>(null);
   const [actionPending, setActionPending] = useState(false);
+  const [editingThreadId, setEditingThreadId] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
   const sequence = useRef(2);
   const responseTimer = useRef<number | null>(null);
 
@@ -266,9 +277,10 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
   const t = copy[locale];
   const selectedBaby = runtimeContext?.babies.find((baby) => baby.babyId === selectedBabyId) ?? null;
   const childName = selectedBaby?.displayName ?? (locale === "ko" ? "아이 1" : "赤ちゃん1");
-  const threadTitle = scope === "CHILD"
+  const defaultThreadTitle = scope === "CHILD"
     ? locale === "ko" ? `${childName} 기록 질문` : `${childName}の記録について`
     : t.threadTitleGeneral;
+  const threadTitle = threads.find((thread) => thread.threadId === currentThreadId)?.title ?? defaultThreadTitle;
   const hasThread = connectApi ? threads.length > 0 : messages.length > 0;
 
   function cancelPendingResponse() {
@@ -278,6 +290,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
   }
 
   function titleForThread(thread: RuntimeThread) {
+    if (thread.title) return thread.title;
     if (thread.scope === "GENERAL") return t.threadTitleGeneral;
     const name = runtimeContext?.babies.find((baby) => baby.babyId === thread.babyId)?.displayName ?? childName;
     return locale === "ko" ? `${name} 기록 질문` : `${name}の記録について`;
@@ -286,7 +299,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
   async function createRuntimeThread(nextScope: Scope, babyId: string | null) {
     if (!runtimeContext) throw new Error("AI_UNAVAILABLE");
     const result = await aiRequest<{
-      thread: Omit<RuntimeThread, "familyId" | "archivedAt">;
+      thread: Omit<RuntimeThread, "familyId" | "archivedAt" | "title">;
     }>("/api/ai/threads", runtimeContext.accessToken, {
       method: "POST",
       body: JSON.stringify({ familyId: runtimeContext.familyId, scope: nextScope, babyId }),
@@ -294,6 +307,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
     const thread: RuntimeThread = {
       ...result.thread,
       familyId: runtimeContext.familyId,
+      title: null,
       archivedAt: null,
     };
     setThreads((current) => [thread, ...current]);
@@ -423,6 +437,28 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
       });
       setThreads((current) => current.filter((item) => item.threadId !== thread.threadId));
       if (thread.threadId === currentThreadId) startNewThread();
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
+    } finally {
+      setActionPending(false);
+    }
+  }
+
+  async function renameRuntimeThread(thread: RuntimeThread) {
+    const title = titleDraft.trim();
+    if (!runtimeContext || actionPending || !title || title.length > 40) return;
+    setActionPending(true);
+    setRuntimeError("");
+    try {
+      const result = await aiRequest<{ title: string }>(
+        `/api/ai/threads/${thread.threadId}`,
+        runtimeContext.accessToken,
+        { method: "PATCH", body: JSON.stringify({ title }) },
+      );
+      setThreads((current) => current.map((item) => item.threadId === thread.threadId
+        ? { ...item, title: result.title }
+        : item));
+      setEditingThreadId(null);
     } catch (error) {
       setRuntimeError(error instanceof Error ? error.message : "AI_UNAVAILABLE");
     } finally {
@@ -586,22 +622,33 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
             {!hasThread ? <p className={styles.empty}>{t.emptyThreads}</p> : (
               connectApi ? threads.map((thread) => (
                 <article className={styles.threadRow} key={thread.threadId}>
-                  <button type="button" className={styles.threadOpen} disabled={actionPending} onClick={() => void openRuntimeThread(thread)}>
-                    <span><strong>{titleForThread(thread)}</strong><small>{new Date(thread.createdAt).toLocaleString(locale === "ko" ? "ko-KR" : "ja-JP", { dateStyle: "medium", timeStyle: "short" })}</small></span>
-                    <b>{t.open}</b>
-                  </button>
-                  <div className={styles.threadActions}>
-                    <button type="button" disabled={actionPending} onClick={() => void deleteRuntimeThread(thread)}>{t.delete}</button>
-                  </div>
+                  {editingThreadId === thread.threadId ? (
+                    <form className={styles.titleEditor} onSubmit={(event) => { event.preventDefault(); void renameRuntimeThread(thread); }}>
+                      <label><span className="sr-only">{t.titleLabel}</span><input autoFocus maxLength={40} value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} /></label>
+                      <div>
+                        <button type="button" disabled={actionPending} onClick={() => setEditingThreadId(null)}>{t.cancel}</button>
+                        <button type="submit" disabled={actionPending || !titleDraft.trim()}>{t.save}</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className={styles.threadSummary}>
+                      <span className={styles.threadMeta}><strong>{titleForThread(thread)}</strong><small>{new Date(thread.createdAt).toLocaleString(locale === "ko" ? "ko-KR" : "ja-JP", { dateStyle: "medium", timeStyle: "short" })}</small></span>
+                      <div className={styles.threadActions}>
+                        <button type="button" disabled={actionPending} onClick={() => void openRuntimeThread(thread)}>{t.open}</button>
+                        <button className={styles.renameButton} type="button" disabled={actionPending} aria-label={t.rename} title={t.rename} onClick={() => { setEditingThreadId(thread.threadId); setTitleDraft(titleForThread(thread)); }}><EditIcon /></button>
+                        <button type="button" disabled={actionPending} onClick={() => void deleteRuntimeThread(thread)}>{t.delete}</button>
+                      </div>
+                    </div>
+                  )}
                 </article>
               )) : (
                 <article className={styles.threadRow}>
-                  <button type="button" className={styles.threadOpen} onClick={() => setScreen("chat")}>
-                    <span><strong>{threadTitle}</strong></span>
-                    <b>{t.open}</b>
-                  </button>
-                  <div className={styles.threadActions}>
-                    <button type="button" onClick={startNewThread}>{t.delete}</button>
+                  <div className={styles.threadSummary}>
+                    <span className={styles.threadMeta}><strong>{threadTitle}</strong></span>
+                    <div className={styles.threadActions}>
+                      <button type="button" onClick={() => setScreen("chat")}>{t.open}</button>
+                      <button type="button" onClick={startNewThread}>{t.delete}</button>
+                    </div>
                   </div>
                 </article>
               )

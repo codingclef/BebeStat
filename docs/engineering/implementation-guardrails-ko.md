@@ -209,6 +209,7 @@ revision history 필수 회귀 테스트:
 ### AI 기능
 
 - AI thread의 사용자·가족·scope·baby binding은 생성 후 변경하지 않는다. client가 보낸 가족·아이 ID를 권한 근거로 사용하지 않는다.
+- 사용자가 정한 대화 제목은 표시용 metadata일 뿐이다. 제목을 AI prompt·fact·권한 판단에 사용하지 않고, 제목 수정은 현재 소유자와 membership을 재검증하는 server-only 경로로만 처리한다.
 - thread·message·turn fact를 읽을 때마다 현재 인증 사용자, 가족 membership과 CHILD의 아이 접근 권한을 다시 확인한다.
 - 한 CHILD turn의 건강 기록은 단일 transaction/RPC에서 한 번만 읽고 immutable fact bundle로 고정한다. 모델의 추가 tool 호출, 재시도나 화면 재렌더가 Supabase 기록 조회를 반복해서는 안 된다.
 - `client_turn_id`, 동시 turn lock, provider timeout, 사용자·가족별 사용량과 비용 상한 없이 실제 provider를 활성화하지 않는다.

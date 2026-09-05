@@ -350,43 +350,37 @@
   border-block: 1px solid var(--ai-line);
 }
 
-.threadOpen {
-  display: flex;
-  width: 100%;
+.threadSummary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-height: 5rem;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 0.5rem;
   padding: 1rem 0;
-  border: 0;
-  color: var(--ai-ink);
-  background: transparent;
-  text-align: left;
 }
 
-.threadOpen > span {
+.threadMeta {
   display: grid;
+  min-width: 0;
   gap: 0.35rem;
 }
 
-.threadOpen strong {
+.threadMeta strong {
+  overflow: hidden;
   font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.threadOpen small {
+.threadMeta small {
   color: var(--ai-secondary);
-}
-
-.threadOpen > b {
-  color: var(--ai-sage-deep);
-  font-size: 0.78rem;
+  white-space: nowrap;
 }
 
 .threadActions {
   display: flex;
-  justify-content: flex-end;
-  gap: 1rem;
-  padding: 0 0 0.85rem;
+  align-items: center;
+  gap: 0.15rem;
 }
 
 .threadActions button {
@@ -399,8 +393,64 @@
   font-weight: 740;
 }
 
+.threadActions .renameButton {
+  display: grid;
+  width: 2.75rem;
+  padding: 0;
+  place-items: center;
+}
+
+.renameButton svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 .threadActions button:last-child {
   color: oklch(0.57 0.12 31);
+}
+
+.titleEditor {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem 0;
+}
+
+.titleEditor input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--ai-sage);
+  border-radius: 0.8rem;
+  color: var(--ai-ink);
+  background: var(--ai-raised);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 740;
+}
+
+.titleEditor div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.titleEditor button {
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border: 0;
+  border-radius: 0.75rem;
+  color: var(--ai-secondary);
+  background: transparent;
+  font-weight: 740;
+}
+
+.titleEditor button[type="submit"] {
+  color: var(--ai-surface);
+  background: var(--ai-sage-deep);
+}
+
+.titleEditor button:disabled {
+  opacity: 0.5;
 }
 
 .chat {
