@@ -61,7 +61,7 @@
 - 사용자 전체 AI 대화 삭제와 수치 문장별 immutable `fact_id` 검증·저장을 구현하고, 한국어·일본어 고정 eval 44건을 회귀 검사로 고정
 - OpenAI Responses API `store:false` adapter는 Luna 계획·Terra 답변을 분리하고 구조화 출력, 입력·출력 상한, 실제 model·token·비용 검증을 적용하되 운영 route에는 연결하지 않음
 - provider 호출 전 예상 비용을 원자적으로 예약하고 응답 후 실제 비용으로 정산하는 server-only 월별 원장을 추가. 월 5·10달러 표식과 15달러 신규 AI 호출 차단은 AI 경로에만 적용하며 대화 삭제로 비용 원장이 초기화되지 않음
-- 다음 gate: [`일본 Safety Card 검수 패키지`](v0.4-safety-card-review-package-ko.md)의 소아과 의료인·언어 검수와 실제 Luna/Terra 평가 후 별도 production activation 판단
+- 실제 provider용 합성 평가 44건(Luna 20 + Terra 24)과 5·10달러 GitHub 비용 알림 workflow를 준비. 다음 gate는 API key로 실제 평가 실행·결과 기록, 비용 알림 secret·수동 실행 확인, OpenAI 전용 project 20달러 hard limit 설정과 [`일본 Safety Card 검수 패키지`](v0.4-safety-card-review-package-ko.md)의 소아과 의료인·언어 검수
 
 ## 공개 제공 전
 
