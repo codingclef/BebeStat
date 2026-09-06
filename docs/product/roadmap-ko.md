@@ -1,6 +1,6 @@
 # HARUWA 제품 로드맵
 
-> 갱신일: 2026-09-01
+> 갱신일: 2026-09-06
 > 현재 production 사양: [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)
 
 이 문서는 아직 제공하지 않는 기능만 관리한다. 구현과 production 배포가 끝난 기능은 현재 사양으로 옮긴다.
@@ -30,7 +30,7 @@
 
 ## v0.4 AI 대화
 
-구현 상태: 3단계 server API·mock runtime 기반을 완료했고, 4단계 GENERAL/CHILD 대화 UI를 내부 fixture 경로에서 개발 중이다. 외부 provider 호출과 production AI UI는 비활성 상태다.
+구현 상태: 인증 API·내부 mock UI·고정 평가 기반에 이어 OpenAI Responses adapter와 DB 비용 상한 기반까지 구현했다. adapter는 운영 route에 연결하지 않았고 외부 provider 호출과 production AI UI는 비활성 상태다.
 
 - ChatGPT와 유사한 일반 대화 화면
 - 질문 주제가 아니라 개인 기록 사용 여부를 `일반 정보로 답변 / {아이 이름}에게 맞춰 답변`으로 명확히 선택
@@ -59,6 +59,8 @@
 - 4단계 내부 UI: server flag가 명시된 테스트 환경의 `/ai-preview`에서 범위 선택, 사용자별 동의 안내, 대화 목록, 비스트리밍 완료 표시, 오류·근거 펼침을 fixture로 검증. 운영 내비게이션·기록 저장·동기화·AI API와 연결하지 않음
 - 5단계 내부 mock 연결: 모든 AI flag가 켜진 내부 환경에서 로그인 사용자·아이 목록, 동의, thread·message 조회, 표시용 대화 제목 수정, mock turn, 기존 대화 이어가기·삭제를 인증 API에 연결. 운영 flag와 내비게이션은 계속 비활성
 - 사용자 전체 AI 대화 삭제와 수치 문장별 immutable `fact_id` 검증·저장을 구현하고, 한국어·일본어 고정 eval 44건을 회귀 검사로 고정
+- OpenAI Responses API `store:false` adapter는 Luna 계획·Terra 답변을 분리하고 구조화 출력, 입력·출력 상한, 실제 model·token·비용 검증을 적용하되 운영 route에는 연결하지 않음
+- provider 호출 전 예상 비용을 원자적으로 예약하고 응답 후 실제 비용으로 정산하는 server-only 월별 원장을 추가. 월 5·10달러 표식과 15달러 신규 AI 호출 차단은 AI 경로에만 적용하며 대화 삭제로 비용 원장이 초기화되지 않음
 - 다음 gate: [`일본 Safety Card 검수 패키지`](v0.4-safety-card-review-package-ko.md)의 소아과 의료인·언어 검수와 실제 Luna/Terra 평가 후 별도 production activation 판단
 
 ## 공개 제공 전

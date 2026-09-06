@@ -4,19 +4,31 @@ import type { AiLocale, AiThreadScope } from "@/lib/ai-runtime";
 
 export type AiProviderAnswer = {
   text: string;
+  evidenceClaims: AiEvidenceClaim[];
+} & AiProviderUsage;
+
+export type AiProviderUsage = {
   providerKey: string;
   modelKey: string;
   inputTokens: number;
   outputTokens: number;
   costMicrousd: number;
-  evidenceClaims: AiEvidenceClaim[];
 };
 
+export type AiProviderPlan = {
+  plan: unknown;
+} & AiProviderUsage;
+
 export type AiProvider = {
+  providerKey: string;
+  plannerModelKey: string;
+  answerModelKey: string;
+  plannerCostReservationMicrousd: number;
+  answerCostReservationMicrousd: number;
   plan(input: {
     locale: AiLocale;
     userText: string;
-  }): Promise<unknown>;
+  }): Promise<AiProviderPlan>;
   answer(input: {
     scope: AiThreadScope;
     locale: AiLocale;
@@ -90,8 +102,20 @@ function mockPlan(userText: string): FactRequestPlan {
 }
 
 export const mockAiProvider: AiProvider = {
+  providerKey: "mock",
+  plannerModelKey: "mock-safe-v1",
+  answerModelKey: "mock-safe-v1",
+  plannerCostReservationMicrousd: 0,
+  answerCostReservationMicrousd: 0,
   async plan({ userText }) {
-    return mockPlan(userText);
+    return {
+      plan: mockPlan(userText),
+      providerKey: "mock",
+      modelKey: "mock-safe-v1",
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicrousd: 0,
+    };
   },
   async answer({ scope, locale }) {
     const text = locale === "ja-JP"

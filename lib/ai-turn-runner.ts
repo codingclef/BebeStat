@@ -1,6 +1,6 @@
 import { validateFactRequestPlan } from "@/lib/ai-fact-plan";
 import { validateAiEvidence } from "@/lib/ai-evidence";
-import type { AiProvider, AiProviderAnswer } from "@/lib/ai-provider";
+import type { AiProvider, AiProviderAnswer, AiProviderUsage } from "@/lib/ai-provider";
 import {
   AI_RUNTIME_LIMITS,
   AiRuntimeError,
@@ -20,6 +20,20 @@ export type AiTurnStore = {
   }): Promise<{ turnId: string; status: AiTurnStatus; created: boolean }>;
   prepareGeneralContext(input: { userId: string; turnId: string }): Promise<void>;
   buildChildFacts(input: { userId: string; turnId: string; plan: unknown }): Promise<unknown>;
+  reserveProviderCost(input: {
+    userId: string;
+    turnId: string;
+    stage: "PLANNER" | "ANSWER";
+    providerKey: string;
+    modelKey: string;
+    costMicrousd: number;
+  }): Promise<void>;
+  settleProviderCost(input: {
+    userId: string;
+    turnId: string;
+    stage: "PLANNER" | "ANSWER";
+    usage: AiProviderUsage;
+  }): Promise<void>;
   startGenerating(input: { userId: string; turnId: string; providerKey: string; modelKey: string }): Promise<void>;
   completeTurn(input: { userId: string; turnId: string; answer: AiProviderAnswer }): Promise<void>;
   failTurn(input: { userId: string; turnId: string; errorCode: string }): Promise<void>;
@@ -81,6 +95,30 @@ function publicRuntimeError(error: unknown) {
   return new AiRuntimeError("AI_PROVIDER_FAILED", 502);
 }
 
+function assertProviderUsage(
+  usage: AiProviderUsage,
+  providerKey: string,
+  modelKey: string,
+) {
+  if (usage.providerKey !== providerKey || usage.modelKey !== modelKey
+    || !Number.isSafeInteger(usage.inputTokens) || usage.inputTokens < 0
+    || !Number.isSafeInteger(usage.outputTokens) || usage.outputTokens < 0
+    || !Number.isSafeInteger(usage.costMicrousd) || usage.costMicrousd < 0) {
+    throw new AiRuntimeError("AI_PROVIDER_FAILED", 502);
+  }
+}
+
+function combineUsage(plan: AiProviderUsage | null, answer: AiProviderAnswer): AiProviderAnswer {
+  const combined = {
+    ...answer,
+    inputTokens: (plan?.inputTokens ?? 0) + answer.inputTokens,
+    outputTokens: (plan?.outputTokens ?? 0) + answer.outputTokens,
+    costMicrousd: (plan?.costMicrousd ?? 0) + answer.costMicrousd,
+  };
+  assertProviderUsage(combined, answer.providerKey, answer.modelKey);
+  return combined;
+}
+
 export async function runAiTurn(
   store: AiTurnStore,
   provider: AiProvider,
@@ -94,13 +132,34 @@ export async function runAiTurn(
   const turnId = createdTurn.turnId;
   try {
     let facts: unknown | null = null;
+    let planUsage: AiProviderUsage | null = null;
     if (context.scope === "CHILD") {
+      if (provider.plannerCostReservationMicrousd > 0) {
+        await store.reserveProviderCost({
+          userId: input.userId,
+          turnId,
+          stage: "PLANNER",
+          providerKey: provider.providerKey,
+          modelKey: provider.plannerModelKey,
+          costMicrousd: provider.plannerCostReservationMicrousd,
+        });
+      }
       const remainingMs = Math.max(1, AI_RUNTIME_LIMITS.totalTimeoutMs - (Date.now() - startedAt));
-      const rawPlan = await withTimeout(
+      const planResult = await withTimeout(
         provider.plan({ locale: input.locale, userText: input.userText }),
         Math.min(AI_RUNTIME_LIMITS.plannerTimeoutMs, remainingMs),
       );
-      const plan = validateFactRequestPlan(rawPlan);
+      assertProviderUsage(planResult, provider.providerKey, provider.plannerModelKey);
+      if (provider.plannerCostReservationMicrousd > 0) {
+        await store.settleProviderCost({
+          userId: input.userId,
+          turnId,
+          stage: "PLANNER",
+          usage: planResult,
+        });
+      }
+      planUsage = planResult;
+      const plan = validateFactRequestPlan(planResult.plan);
       facts = await store.buildChildFacts({ userId: input.userId, turnId, plan });
     } else {
       await store.prepareGeneralContext({ userId: input.userId, turnId });
@@ -109,9 +168,20 @@ export async function runAiTurn(
     await store.startGenerating({
       userId: input.userId,
       turnId,
-      providerKey: "mock",
-      modelKey: "mock-safe-v1",
+      providerKey: provider.providerKey,
+      modelKey: provider.answerModelKey,
     });
+
+    if (provider.answerCostReservationMicrousd > 0) {
+      await store.reserveProviderCost({
+        userId: input.userId,
+        turnId,
+        stage: "ANSWER",
+        providerKey: provider.providerKey,
+        modelKey: provider.answerModelKey,
+        costMicrousd: provider.answerCostReservationMicrousd,
+      });
+    }
 
     const remainingMs = AI_RUNTIME_LIMITS.totalTimeoutMs - (Date.now() - startedAt);
     if (remainingMs <= 0) throw new AiProviderTimeoutError();
@@ -124,13 +194,19 @@ export async function runAiTurn(
       }),
       Math.min(AI_RUNTIME_LIMITS.answerTimeoutMs, remainingMs),
     );
-    if (answer.providerKey !== "mock" || answer.modelKey !== "mock-safe-v1") {
-      throw new AiRuntimeError("AI_PROVIDER_FAILED", 502);
+    assertProviderUsage(answer, provider.providerKey, provider.answerModelKey);
+    if (provider.answerCostReservationMicrousd > 0) {
+      await store.settleProviderCost({
+        userId: input.userId,
+        turnId,
+        stage: "ANSWER",
+        usage: answer,
+      });
     }
     validateAiEvidence({ scope: context.scope, text: answer.text, facts, claims: answer.evidenceClaims });
     if (Date.now() - startedAt >= AI_RUNTIME_LIMITS.totalTimeoutMs) throw new AiProviderTimeoutError();
 
-    await store.completeTurn({ userId: input.userId, turnId, answer });
+    await store.completeTurn({ userId: input.userId, turnId, answer: combineUsage(planUsage, answer) });
     return { turnId, status: "COMPLETED", created: true };
   } catch (error) {
     await store.failTurn({ userId: input.userId, turnId, errorCode: safeFailureCode(error) }).catch(() => undefined);

@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase-server";
 import type { AiProviderAnswer } from "@/lib/ai-provider";
+import type { AiProviderUsage } from "@/lib/ai-provider";
 import { AI_CONSENT_VERSION, type AiLocale, type AiThreadScope, type AiTurnStatus } from "@/lib/ai-runtime";
 import type { AiTurnStore } from "@/lib/ai-turn-runner";
 
@@ -71,6 +72,44 @@ export class SupabaseAiTurnStore implements AiTurnStore {
     });
     if (error || data === null) throw new AiStoreError(error?.code ?? null);
     return data;
+  }
+
+  async reserveProviderCost(input: {
+    userId: string;
+    turnId: string;
+    stage: "PLANNER" | "ANSWER";
+    providerKey: string;
+    modelKey: string;
+    costMicrousd: number;
+  }) {
+    const { error } = await this.client.rpc("haruwa_ai_reserve_provider_cost", {
+      p_user_id: input.userId,
+      p_turn_id: input.turnId,
+      p_stage: input.stage,
+      p_provider_key: input.providerKey,
+      p_model_key: input.modelKey,
+      p_reserved_cost_microusd: input.costMicrousd,
+    });
+    if (error) throw new AiStoreError(error.code ?? null);
+  }
+
+  async settleProviderCost(input: {
+    userId: string;
+    turnId: string;
+    stage: "PLANNER" | "ANSWER";
+    usage: AiProviderUsage;
+  }) {
+    const { error } = await this.client.rpc("haruwa_ai_settle_provider_cost", {
+      p_user_id: input.userId,
+      p_turn_id: input.turnId,
+      p_stage: input.stage,
+      p_provider_key: input.usage.providerKey,
+      p_model_key: input.usage.modelKey,
+      p_input_tokens: input.usage.inputTokens,
+      p_output_tokens: input.usage.outputTokens,
+      p_actual_cost_microusd: input.usage.costMicrousd,
+    });
+    if (error) throw new AiStoreError(error.code ?? null);
   }
 
   async startGenerating(input: {
