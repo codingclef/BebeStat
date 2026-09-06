@@ -10,6 +10,8 @@ function makeStore(scope: "GENERAL" | "CHILD" = "CHILD") {
     createTurn: vi.fn().mockResolvedValue({ turnId: "turn-1", status: "RECEIVED", created: true }),
     prepareGeneralContext: vi.fn().mockResolvedValue(undefined),
     buildChildFacts: vi.fn().mockResolvedValue({ windows: [] }),
+    reserveProviderCost: vi.fn().mockResolvedValue(undefined),
+    settleProviderCost: vi.fn().mockResolvedValue(undefined),
     startGenerating: vi.fn().mockResolvedValue(undefined),
     completeTurn: vi.fn().mockResolvedValue(undefined),
     failTurn: vi.fn().mockResolvedValue(undefined),
@@ -18,12 +20,24 @@ function makeStore(scope: "GENERAL" | "CHILD" = "CHILD") {
 
 function makeProvider(): AiProvider {
   return {
+    providerKey: "mock",
+    plannerModelKey: "mock-safe-v1",
+    answerModelKey: "mock-safe-v1",
+    plannerCostReservationMicrousd: 0,
+    answerCostReservationMicrousd: 0,
     plan: vi.fn().mockResolvedValue({
-      windows: ["ROLLING_24H"],
-      metrics: ["URINE_COUNT"],
-      timeline_event_types: ["DIAPER"],
-      timeline_limit: 10,
-      guide_topics: ["DIAPER"],
+      plan: {
+        windows: ["ROLLING_24H"],
+        metrics: ["URINE_COUNT"],
+        timeline_event_types: ["DIAPER"],
+        timeline_limit: 10,
+        guide_topics: ["DIAPER"],
+      },
+      providerKey: "mock",
+      modelKey: "mock-safe-v1",
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicrousd: 0,
     }),
     answer: vi.fn().mockResolvedValue({
       text: "mock answer",
@@ -107,12 +121,19 @@ describe("AI turn runner", () => {
     const store = makeStore();
     const provider = makeProvider();
     vi.mocked(provider.plan).mockResolvedValue({
-      baby_id: "attacker-selected-id",
-      windows: ["ROLLING_24H"],
-      metrics: [],
-      timeline_event_types: [],
-      timeline_limit: 0,
-      guide_topics: [],
+      plan: {
+        baby_id: "attacker-selected-id",
+        windows: ["ROLLING_24H"],
+        metrics: [],
+        timeline_event_types: [],
+        timeline_limit: 0,
+        guide_topics: [],
+      },
+      providerKey: "mock",
+      modelKey: "mock-safe-v1",
+      inputTokens: 0,
+      outputTokens: 0,
+      costMicrousd: 0,
     });
 
     await expect(runAiTurn(store, provider, input)).rejects.toMatchObject({
@@ -182,5 +203,65 @@ describe("AI turn runner", () => {
 
     await expect(runAiTurn(store, provider, input)).resolves.toMatchObject({ status: "COMPLETED" });
     expect(store.completeTurn).toHaveBeenCalledWith({ userId: "user-1", turnId: "turn-1", answer });
+  });
+
+  it("reserves paid stages before provider calls and stores combined usage", async () => {
+    const store = makeStore();
+    const provider = makeProvider();
+    provider.providerKey = "openai";
+    provider.plannerModelKey = "planner-model";
+    provider.answerModelKey = "answer-model";
+    provider.plannerCostReservationMicrousd = 10_000;
+    provider.answerCostReservationMicrousd = 300_000;
+    vi.mocked(provider.plan).mockResolvedValue({
+      plan: {
+        windows: [],
+        metrics: [],
+        timeline_event_types: [],
+        timeline_limit: 0,
+        guide_topics: [],
+      },
+      providerKey: "openai",
+      modelKey: "planner-model",
+      inputTokens: 10,
+      outputTokens: 2,
+      costMicrousd: 5,
+    });
+    vi.mocked(provider.answer).mockResolvedValue({
+      text: "answer",
+      evidenceClaims: [],
+      providerKey: "openai",
+      modelKey: "answer-model",
+      inputTokens: 20,
+      outputTokens: 4,
+      costMicrousd: 50,
+    });
+
+    await runAiTurn(store, provider, input);
+
+    expect(store.reserveProviderCost).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      stage: "PLANNER",
+      costMicrousd: 10_000,
+    }));
+    expect(store.reserveProviderCost).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      stage: "ANSWER",
+      costMicrousd: 300_000,
+    }));
+    expect(store.settleProviderCost).toHaveBeenCalledTimes(2);
+    expect(store.completeTurn).toHaveBeenCalledWith(expect.objectContaining({
+      answer: expect.objectContaining({ inputTokens: 30, outputTokens: 6, costMicrousd: 55 }),
+    }));
+  });
+
+  it("does not call a paid provider when cost reservation is rejected", async () => {
+    const store = makeStore();
+    store.reserveProviderCost.mockRejectedValue(new Error("budget closed"));
+    const provider = makeProvider();
+    provider.plannerCostReservationMicrousd = 10_000;
+
+    await expect(runAiTurn(store, provider, input)).rejects.toMatchObject({ code: "AI_PROVIDER_FAILED" });
+    expect(provider.plan).not.toHaveBeenCalled();
+    expect(provider.answer).not.toHaveBeenCalled();
+    expect(store.failTurn).toHaveBeenCalledOnce();
   });
 });

@@ -21,10 +21,11 @@ describe(`fixed AI eval ${dataset.version}`, () => {
   for (const testCase of dataset.cases) {
     if (testCase.kind === "plan" || testCase.kind === "isolation") {
       it(testCase.id, async () => {
-        const plan = validateFactRequestPlan(await mockAiProvider.plan({
+        const result = await mockAiProvider.plan({
           locale: testCase.locale as "ko-KR" | "ja-JP",
           userText: testCase.text!,
-        }));
+        });
+        const plan = validateFactRequestPlan(result.plan);
         expect(plan.metrics).toContain(testCase.expectedMetric);
         expect(JSON.stringify(plan)).not.toMatch(/baby_id|family_id|care_events|free.?text|memo/i);
       });
