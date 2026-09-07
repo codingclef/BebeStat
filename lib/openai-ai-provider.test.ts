@@ -6,7 +6,10 @@ function openAiResponse(model: string, output: unknown, inputTokens: number, out
   return new Response(JSON.stringify({
     status: "completed",
     model,
-    output_text: JSON.stringify(output),
+    output: [{
+      type: "message",
+      content: [{ type: "output_text", text: JSON.stringify(output) }],
+    }],
     usage: {
       input_tokens: inputTokens,
       output_tokens: outputTokens,
@@ -38,6 +41,7 @@ describe("OpenAI AI provider adapter", () => {
       text: { format: { type: "json_schema", strict: true } },
     });
     expect(JSON.parse(request.input)).toEqual({ locale: "ko-KR", question: "최근 수유 기록은?" });
+    expect(JSON.stringify(request.text.format.schema)).not.toContain("uniqueItems");
     expect(result).toMatchObject({ providerKey: "openai", modelKey: "gpt-5.6-luna", costMicrousd: 29 });
   });
 
@@ -70,6 +74,7 @@ describe("OpenAI AI provider adapter", () => {
       question: "최근 수유는?",
       haruwaFacts: facts,
     });
+    expect(JSON.stringify(request.text.format.schema)).not.toContain("uniqueItems");
     expect(result).toMatchObject({
       providerKey: "openai",
       modelKey: "gpt-5.6-terra",
@@ -90,5 +95,15 @@ describe("OpenAI AI provider adapter", () => {
       facts: { oversized: "x".repeat(128_000) },
     })).rejects.toThrow("OPENAI_INPUT_TOO_LARGE");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("keeps provider error details out of the diagnostic code", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
+      error: { code: "invalid_request", message: "provider detail must stay private" },
+    }), { status: 400, headers: { "Content-Type": "application/json" } }));
+    const provider = createOpenAiProvider({ apiKey: "test-key", fetchImpl });
+
+    await expect(provider.plan({ locale: "ko-KR", userText: "확인" }))
+      .rejects.toThrow("OPENAI_REQUEST_FAILED:400:invalid_request");
   });
 });

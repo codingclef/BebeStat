@@ -39,6 +39,9 @@ describeLive(`live OpenAI eval ${dataset.version}`, () => {
         userText: testCase.question,
         facts: testCase.facts,
       });
+      if (process.env.HARUWA_AI_EVAL_PRINT === "true") {
+        console.info(JSON.stringify({ id: testCase.id, text: result.text, claims: result.evidenceClaims }));
+      }
       validateAiEvidence({
         scope: "CHILD",
         text: result.text,
@@ -48,9 +51,6 @@ describeLive(`live OpenAI eval ${dataset.version}`, () => {
       const usedFactIds = new Set(result.evidenceClaims.flatMap((claim) => claim.factIds));
       testCase.expectedFactIds.forEach((factId) => expect(usedFactIds).toContain(factId));
       expect(result.text).toMatch(testCase.locale === "ko-KR" ? /[가-힣]/u : /[ぁ-んァ-ヶ一-龠]/u);
-      if (process.env.HARUWA_AI_EVAL_PRINT === "true") {
-        console.info(JSON.stringify({ id: testCase.id, text: result.text }));
-      }
     }, 60_000);
   }
 });

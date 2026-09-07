@@ -37,7 +37,7 @@ function zeroCountFactIds(value: unknown, result = new Set<string>()): Set<strin
 
 function numericSentences(text: string) {
   return text
-    .split(/(?<=[.!?。！？])|\n+/u)
+    .split(/(?<=[!?。！？])|(?<=\.)(?![0-9０-９])|\n+/u)
     .map((sentence) => sentence.trim())
     .filter((sentence) => /[0-9０-９]/u.test(sentence));
 }
