@@ -3404,6 +3404,7 @@ button.sync-status {
 .quality-section button,
 .hospital-entry-setting > button,
 .development-entry-setting > button,
+.ai-entry-setting > a,
 .backup-entry-setting > a {
   display: inline-grid;
   place-items: center;

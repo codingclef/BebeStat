@@ -9,14 +9,21 @@ describe("AI API boundary", () => {
     vi.unstubAllEnvs();
   });
 
-  it("stays unavailable unless both the feature and mock provider are explicit", () => {
+  it("stays unavailable unless the feature and a supported provider are explicit", () => {
     vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
     vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "unsupported");
 
     expect(() => assertAiFeatureEnabled()).toThrowError(expect.objectContaining({
       code: "AI_NOT_AVAILABLE",
     }));
+  });
+
+  it("accepts the evaluated OpenAI provider only when explicitly enabled", () => {
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+
+    expect(assertAiFeatureEnabled()).toMatchObject({ featureEnabled: true, provider: "openai" });
   });
 
   it("lets the kill switch block only new turns after the hidden feature is enabled", () => {

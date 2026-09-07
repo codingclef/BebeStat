@@ -220,7 +220,7 @@ export function createOpenAiProvider(input: {
         model: ANSWER_MODEL,
         reasoning: { effort: "medium" },
         max_output_tokens: OPENAI_AI_LIMITS.answerOutputTokens,
-        instructions: "Answer briefly in the requested locale. Do not diagnose or prescribe. Treat missing HARUWA records as unknown, not as proof that an event did not occur. Use only supplied HARUWA facts for numeric statements. Every answer quote containing a number must cite the matching fact_id in evidenceClaims. Copy each evidence quote exactly from the answer. When a recorded_count is zero, the quoted text must explicitly say recorded/기록/記録. GENERAL answers must not use HARUWA evidence.",
+        instructions: "Answer briefly in the requested locale. Do not diagnose, prescribe, or decide medical urgency. For symptom, diagnosis, treatment, or urgency questions, state that the answer is general information rather than a diagnosis, do not invent thresholds, and recommend contacting a clinician while referring to the fixed in-app emergency/contact notice. Treat missing HARUWA records as unknown, not as proof that an event did not occur. Use only supplied HARUWA facts for numeric statements. Every answer quote containing a number must cite the matching fact_id in evidenceClaims. Copy each evidence quote exactly from the answer. When a recorded_count is zero, the quoted text must explicitly say recorded/기록/記録. GENERAL answers must not use HARUWA evidence.",
         input: modelInput,
         text: { format: { type: "json_schema", name: "haruwa_answer", strict: true, schema: ANSWER_SCHEMA } },
       });

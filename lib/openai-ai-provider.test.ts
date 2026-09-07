@@ -74,6 +74,7 @@ describe("OpenAI AI provider adapter", () => {
       question: "최근 수유는?",
       haruwaFacts: facts,
     });
+    expect(request.instructions).toContain("Do not diagnose, prescribe, or decide medical urgency.");
     expect(JSON.stringify(request.text.format.schema)).not.toContain("uniqueItems");
     expect(result).toMatchObject({
       providerKey: "openai",

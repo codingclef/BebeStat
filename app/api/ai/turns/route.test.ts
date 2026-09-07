@@ -97,6 +97,34 @@ describe("POST /api/ai/turns", () => {
     );
   });
 
+  it("uses the server-only OpenAI adapter when the evaluated provider is explicit", async () => {
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_API_KEY", "server-only-test-key");
+
+    const response = await POST(request(validBody));
+
+    expect(response.status).toBe(201);
+    expect(mocks.runAiTurn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ providerKey: "openai" }),
+      expect.objectContaining({ userId: "user-1" }),
+    );
+  });
+
+  it("fails closed before a provider call when the OpenAI key is missing", async () => {
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+
+    const response = await POST(request(validBody));
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toEqual({ ok: false, code: "AI_UNAVAILABLE" });
+    expect(mocks.runAiTurn).not.toHaveBeenCalled();
+  });
+
   it("rejects client-supplied IDs outside the fixed request contract", async () => {
     vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
     vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");

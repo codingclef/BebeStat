@@ -70,7 +70,7 @@ Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL과 publishable key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`는 최초 Auth user 준비, 가족 초대와 기본 비활성 AI server Route Handler에서만 사용하고 `HARUWA_INVITE_SECRET`은 초대 경로에서만 사용하며, 둘 다 브라우저 bundle에는 포함하지 않습니다.
 
-v0.4 AI 기반은 `HARUWA_AI_FEATURE_ENABLED=false`, `HARUWA_AI_NEW_TURNS_ENABLED=false`가 기본이다. 두 값과 `HARUWA_AI_PROVIDER=mock`을 모두 명시한 내부 개발 환경에서만 숨겨진 API를 시험할 수 있다. OpenAI adapter 코드는 합성 데이터 단위 테스트용으로만 존재하며 운영 route와 환경 변수에는 연결하지 않아 외부 AI provider를 호출할 수 없다. `/ai-preview` UI fixture도 server-only `HARUWA_AI_UI_PREVIEW_ENABLED=true`일 때만 열리고 실제 기록·AI API·Supabase를 호출하지 않는다. production에서 임의로 이 값들을 켜지 않는다.
+v0.4 AI는 모든 flag가 기본 비활성인 fail-closed 기능이다. 내부 검증은 `HARUWA_AI_PROVIDER=mock`, 초대된 부모 2명 production beta는 [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)에 따라 `HARUWA_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `HARUWA_AI_UI_PREVIEW_ENABLED=true`일 때만 열리며 실제 provider를 켜면 두 부모가 `family-beta-v2` 동의에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
 
 가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
 
@@ -80,5 +80,5 @@ v0.4 AI 기반은 `HARUWA_AI_FEATURE_ENABLED=false`, `HARUWA_AI_NEW_TURNS_ENABLE
 - Supabase 환경 변수가 없는 개발·배포 환경은 기존 local-only 모드로 안전하게 동작합니다.
 - 원격 프로젝트에 migration을 적용하기 전에는 인증·원격 복구가 활성화되지 않습니다.
 - 소유권 이전, Realtime, 공개 서비스 운영 기능은 아직 제공하지 않습니다.
-- v0.4 AI 화면과 외부 provider 호출은 아직 제공하지 않습니다. 숨겨진 API 기반도 기본 feature flag에서 닫혀 있습니다.
+- v0.4 AI는 초대된 가족 2인 beta에서만 제공하며, feature flag가 없거나 provider가 잘못되면 닫힙니다. 의료인이 검수한 증상별 Safety Card는 아직 제공하지 않습니다.
 - 주요 대상 기기는 iPhone 17과 Galaxy Z Flip7입니다.
