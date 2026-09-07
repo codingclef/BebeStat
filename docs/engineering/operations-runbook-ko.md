@@ -1,7 +1,7 @@
 # HARUWA 가족 beta 운영 runbook
 
 > 대상: v0.3 가족 2인 production
-> 갱신일: 2026-09-06
+> 갱신일: 2026-09-07
 
 ## 평상시
 
@@ -13,11 +13,11 @@
 
 ## AI 비용 알림
 
-- AI production 활성화 전 repository secret `HARUWA_SUPABASE_SERVICE_ROLE_KEY`를 설정하고 `AI cost alerts` workflow를 수동 실행해 성공을 확인한다.
-- workflow는 6시간마다 현재 UTC 월의 `ai_cost_alerts` 표식만 읽고 5달러·10달러별 GitHub issue를 한 번 생성한다. issue에는 prompt·응답·아이·가족 정보를 넣지 않는다.
+- HARUWA 전용 OpenAI project에 월 20달러 hard limit과 25%(5달러)·50%(10달러) spend email alert를 설정한다. project·organization owner가 알림을 받는다.
+- Supabase service-role key를 GitHub에 저장하지 않는다. DB의 `ai_cost_alerts` 표식은 서버 비용 제어에만 사용하고 외부 알림 workflow가 읽지 않는다.
 - 5달러 알림은 사용량 추세와 중복 호출을 확인하고, 10달러 알림은 신규 AI turn 중단 여부를 검토한다. 15달러 application kill과 OpenAI 전용 project의 20달러 hard limit은 알림과 별개로 유지한다.
-- 알림 workflow 실패는 AI 비용 관측 문제로 처리하며 기록 저장·조회·동기화 또는 `Production health` 재시도를 유발하지 않는다.
-- 월 경계는 비용 원장과 동일하게 UTC다. 임계치 issue의 제목에 포함된 월과 금액으로 중복 여부를 확인한다.
+- OpenAI 알림 미수신은 AI 비용 관측 문제로 처리하며 기록 저장·조회·동기화 또는 `Production health` 재시도를 유발하지 않는다.
+- 월 경계는 provider billing과 서버 비용 원장 모두 UTC 기준으로 확인한다.
 
 ## 백업
 
