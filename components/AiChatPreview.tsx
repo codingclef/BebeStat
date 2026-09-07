@@ -49,6 +49,7 @@ async function aiRequest<T>(path: string, accessToken: string, init?: RequestIni
 const copy = {
   ko: {
     preview: "내부 화면 검증",
+    beta: "가족 베타",
     title: "AI에게 묻기",
     intro: "육아에 관해 묻거나, 선택한 아이의 HARUWA 기록을 참고해 질문할 수 있어요.",
     general: "일반 정보로 답변",
@@ -64,7 +65,9 @@ const copy = {
     consentOne: "AI 대화와 사용한 기록 묶음은 HARUWA에 90일간 보관돼요.",
     consentTwo: "외부 AI 제공자에 보낸 내용은 안전 점검 목적으로 최대 30일 남을 수 있어요.",
     consentThree: "다른 부모의 동의와 대화는 공유되지 않아요.",
+    consentFour: "의료인이 검수한 진료 안내가 아니며 진단·치료 판단에 사용할 수 없어요.",
     consentCheck: "위 내용을 확인했고 AI 기능 사용에 동의해요.",
+    liveConsentCheck: "외부 AI 전송과 의료적 한계를 확인했고 사용에 동의해요.",
     continue: "동의하고 계속",
     back: "뒤로",
     newThread: "새 대화",
@@ -75,7 +78,7 @@ const copy = {
     recordUsed: "최근 기록 사용 범위 확인 가능",
     noRecord: "HARUWA 기록 미사용",
     greetingGeneral: "궁금한 내용을 적어주세요. 이 대화에서는 HARUWA 기록을 불러오지 않아요.",
-    greetingChild: "아이 1에 관해 궁금한 내용을 적어주세요. 필요한 최소 기록만 확인하는 흐름을 검증해요.",
+    greetingChild: "아이 1에 관해 궁금한 내용을 적어주세요. 필요한 최소 기록만 확인해요.",
     placeholder: "질문을 입력해주세요",
     send: "보내기",
     generating: "답변을 확인하고 있어요",
@@ -83,8 +86,10 @@ const copy = {
     mockChild: "화면 동작을 확인하기 위한 mock 응답이에요. 실제 AI와 아이 기록에는 연결하지 않았어요.",
     evidence: "사용한 기록과 한계",
     evidenceTitle: "현재 내부 preview의 범위",
+    liveEvidenceTitle: "이번 답변이 참고한 범위",
     evidenceBody: "실제 아이 기록, 자유 메모, 가족 정보는 읽거나 전송하지 않았어요. 운영 활성화 전에는 이 경계를 유지해요.",
     quickOne: "배변을 힘들어 보일 때 어떻게 도울 수 있을까?",
+    liveQuickOne: "신생아 수면 환경에서 기본적으로 확인할 점은?",
     quickTwo: "오늘 수유 기록에서 확인할 점이 있을까?",
     unavailable: "지금은 AI 질문을 보낼 수 없어요.",
     unavailableDetail: "인터넷 연결 후 다시 시도해주세요. 기존 기록 저장과 조회에는 영향이 없어요.",
@@ -97,7 +102,8 @@ const copy = {
     open: "열기",
     threadNotice: "이 화면의 대화는 새로고침하면 사라지는 내부 fixture예요.",
     runtimeNotice: "이 계정에 저장된 내부 mock 대화예요. 외부 AI에는 전송하지 않아요.",
-    loading: "AI mock 환경을 준비하고 있어요.",
+    liveRuntimeNotice: "이 계정의 대화예요. 질문과 필요한 최소 기록은 답변을 위해 OpenAI에 전송돼요.",
+    loading: "AI 환경을 준비하고 있어요.",
     loginRequired: "기록 화면에서 로그인한 뒤 다시 열어주세요.",
     retry: "다시 시도",
     deleteConfirm: "이 대화와 저장된 메시지를 삭제할까요? 삭제 후 복구할 수 없어요.",
@@ -105,10 +111,14 @@ const copy = {
     deleteAllHelp: "이 계정의 AI 대화만 삭제해요. 아이 기록과 다른 부모의 대화는 그대로 유지돼요.",
     deleteAllConfirm: "이 계정의 모든 AI 대화를 삭제할까요? 복구할 수 없으며 아이 기록과 다른 부모의 대화는 삭제되지 않아요.",
     runtimeEvidence: "이 답변에는 표시할 수치 근거가 없어요. 외부 AI에는 아직 전송하지 않아요.",
+    liveRuntimeEvidence: "이 답변에는 표시할 HARUWA 수치 근거가 없어요.",
+    medicalNotice: "의료인 미검수 가족 베타예요. 진단·치료 판단에 사용하지 마세요. 응급 상황은 119, 밤·휴일 소아상담은 #8000을 이용해주세요.",
+    newTurnsOff: "새 AI 질문은 잠시 중지됐어요. 기존 대화와 기록 기능은 계속 사용할 수 있어요.",
     noBaby: "선택할 수 있는 아이가 없어요.",
   },
   ja: {
     preview: "内部画面テスト",
+    beta: "家族ベータ",
     title: "AIに聞く",
     intro: "育児について聞いたり、選択した赤ちゃんのHARUWA記録を参考に質問できます。",
     general: "一般情報で回答",
@@ -124,7 +134,9 @@ const copy = {
     consentOne: "AI会話と参照した記録のまとまりはHARUWAに90日間保存されます。",
     consentTwo: "外部AI提供者へ送信した内容は安全確認のため最大30日残る場合があります。",
     consentThree: "もう一人の保護者の同意や会話とは共有されません。",
+    consentFour: "医療従事者が確認した診療案内ではなく、診断・治療の判断には利用できません。",
     consentCheck: "上記を確認し、AI機能の利用に同意します。",
+    liveConsentCheck: "外部AIへの送信と医療上の限界を確認し、利用に同意します。",
     continue: "同意して続ける",
     back: "戻る",
     newThread: "新しい会話",
@@ -135,7 +147,7 @@ const copy = {
     recordUsed: "最近の記録の利用範囲を確認できます",
     noRecord: "HARUWA記録は未使用",
     greetingGeneral: "気になることを入力してください。この会話ではHARUWAの記録を読み込みません。",
-    greetingChild: "赤ちゃん1について気になることを入力してください。必要最小限の記録だけを確認する流れを検証します。",
+    greetingChild: "赤ちゃん1について気になることを入力してください。必要最小限の記録だけを確認します。",
     placeholder: "質問を入力してください",
     send: "送信",
     generating: "回答を確認しています",
@@ -143,8 +155,10 @@ const copy = {
     mockChild: "画面動作を確認するためのmock回答です。実際のAIや赤ちゃんの記録には接続していません。",
     evidence: "使用した記録と限界",
     evidenceTitle: "現在の内部previewの範囲",
+    liveEvidenceTitle: "今回の回答が参照した範囲",
     evidenceBody: "実際の赤ちゃんの記録、自由メモ、家族情報は読み取りも送信もしていません。本番有効化まではこの境界を維持します。",
     quickOne: "排便がつらそうなとき、どう手伝えばいい？",
+    liveQuickOne: "新生児の睡眠環境で基本的に確認する点は？",
     quickTwo: "今日の授乳記録で確認する点はある？",
     unavailable: "現在AIへの質問を送れません。",
     unavailableDetail: "インターネット接続後に再度お試しください。既存の記録保存と閲覧には影響しません。",
@@ -157,7 +171,8 @@ const copy = {
     open: "開く",
     threadNotice: "この画面の会話は再読み込みすると消える内部fixtureです。",
     runtimeNotice: "このアカウントに保存された内部mock会話です。外部AIには送信しません。",
-    loading: "AI mock環境を準備しています。",
+    liveRuntimeNotice: "このアカウントの会話です。質問と必要最小限の記録は回答のためOpenAIに送信されます。",
+    loading: "AI環境を準備しています。",
     loginRequired: "記録画面でログインしてから、もう一度開いてください。",
     retry: "再試行",
     deleteConfirm: "この会話と保存されたメッセージを削除しますか？削除後は元に戻せません。",
@@ -165,6 +180,9 @@ const copy = {
     deleteAllHelp: "このアカウントのAI会話だけを削除します。赤ちゃんの記録ともう一人の保護者の会話は残ります。",
     deleteAllConfirm: "このアカウントのAI会話をすべて削除しますか？元に戻せません。赤ちゃんの記録ともう一人の保護者の会話は削除されません。",
     runtimeEvidence: "この回答には表示する数値根拠がありません。外部AIにはまだ送信していません。",
+    liveRuntimeEvidence: "この回答には表示するHARUWAの数値根拠がありません。",
+    medicalNotice: "医療従事者未確認の家族ベータです。診断・治療の判断には使わないでください。緊急時は119、夜間・休日の小児相談は#8000をご利用ください。",
+    newTurnsOff: "新しいAI質問は一時停止中です。既存の会話と記録機能は引き続き利用できます。",
     noBaby: "選択できる赤ちゃんがいません。",
   },
 } as const;
@@ -199,7 +217,7 @@ function evidenceLabel(factId: string, locale: Locale) {
   return labels[metric ?? ""]?.[locale === "ko" ? 0 : 1] ?? (locale === "ko" ? "HARUWA 기록" : "HARUWA記録");
 }
 
-export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) {
+export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEnabled = true }: { connectApi?: boolean; liveBeta?: boolean; newTurnsEnabled?: boolean }) {
   const [locale, setLocale] = useState<Locale>("ko");
   const [theme, setTheme] = useState<Theme>("light");
   const [screen, setScreen] = useState<Screen>("scope");
@@ -359,6 +377,10 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
       setScreen("chat");
       return;
     }
+    if (!newTurnsEnabled) {
+      setRuntimeError("AI_NEW_TURNS_DISABLED");
+      return;
+    }
     if (!consented) {
       setScreen("consent");
       return;
@@ -399,6 +421,10 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
   }
 
   function startNewThread() {
+    if (connectApi && !newTurnsEnabled) {
+      setRuntimeError("AI_NEW_TURNS_DISABLED");
+      return;
+    }
     cancelPendingResponse();
     setDraft("");
     setMessages([]);
@@ -520,7 +546,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
 
   async function sendMessage(value = draft) {
     const text = value.trim();
-    if (!text || text.length > 1_500 || pending || !online) return;
+    if (!text || text.length > 1_500 || pending || !online || (connectApi && !newTurnsEnabled)) return;
     const messageId = connectApi ? crypto.randomUUID() : String(sequence.current++);
     setMessages((current) => [...current, { id: messageId, role: "USER", text }]);
     setDraft("");
@@ -584,7 +610,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
             <header className={styles.topbar}>
               <Link className={`icon-button ${styles.iconLink}`} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
             </header>
-            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <div className={styles.brandLine}><span>HARUWA</span><i>{liveBeta ? t.beta : t.preview}</i></div>
             <h1 id="ai-preview-title">{t.title}</h1>
             <p className={styles.lead}>{runtimeStatus === "loading" ? t.loading : runtimeError === "AI_AUTH_REQUIRED" ? t.loginRequired : t.unavailable}</p>
             {runtimeStatus === "error" && (
@@ -607,9 +633,11 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               <Link className={`icon-button ${styles.iconLink}`} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
               <button className={styles.historyButton} type="button" onClick={() => setScreen("threads")}>{t.history}</button>
             </header>
-            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <div className={styles.brandLine}><span>HARUWA</span><i>{liveBeta ? t.beta : t.preview}</i></div>
             <h1 id="ai-preview-title">{t.title}</h1>
             <p className={styles.lead} data-testid="ai-preview-intro">{t.intro}</p>
+            {liveBeta && <p className={styles.safetyNotice}>{t.medicalNotice}</p>}
+            {connectApi && !newTurnsEnabled && <p className={styles.safetyNotice}>{t.newTurnsOff}</p>}
             <div className={styles.scopeChoices}>
               <button type="button" disabled={actionPending} onClick={() => void chooseScope("GENERAL")}>
                 <span className={styles.scopeMark}>G</span>
@@ -644,7 +672,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
           <section className={styles.consent} aria-labelledby="ai-consent-title">
             <header className={styles.topbar}>
               <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen("scope")} aria-label={t.back}><ArrowLeftIcon /></button>
-              <span className={styles.previewTag}>{t.preview}</span>
+              <span className={styles.previewTag}>{liveBeta ? t.beta : t.preview}</span>
             </header>
             <p className={styles.stepLabel}>01 / 01</p>
             <h1 id="ai-consent-title">{t.consentTitle}</h1>
@@ -653,11 +681,12 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               <li><span>90</span><p>{t.consentOne}</p></li>
               <li><span>30</span><p>{t.consentTwo}</p></li>
               <li><span>1</span><p>{t.consentThree}</p></li>
+              {liveBeta && <li><span>!</span><p>{t.consentFour}</p></li>}
             </ol>
             <label className={styles.consentCheck}>
               <input type="checkbox" checked={consentChecked} onChange={(event) => setConsentChecked(event.target.checked)} />
               <span aria-hidden="true" />
-              <b>{t.consentCheck}</b>
+              <b>{liveBeta ? t.liveConsentCheck : t.consentCheck}</b>
             </label>
             {runtimeError && <p className={styles.empty} role="alert">{t.unavailable}</p>}
             <button className={styles.primaryButton} type="button" disabled={!consentChecked || actionPending} onClick={() => void acceptConsent()}>{t.continue}</button>
@@ -668,11 +697,11 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
           <section className={styles.threads} aria-labelledby="ai-threads-title">
             <header className={styles.topbar}>
               <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen(currentThreadId ? "chat" : "scope")} aria-label={t.back}><ArrowLeftIcon /></button>
-              <button className={styles.newButton} type="button" disabled={actionPending} onClick={startNewThread}><PlusIcon />{t.newThread}</button>
+              <button className={styles.newButton} type="button" disabled={actionPending || !newTurnsEnabled} onClick={startNewThread}><PlusIcon />{t.newThread}</button>
             </header>
-            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <div className={styles.brandLine}><span>HARUWA</span><i>{liveBeta ? t.beta : t.preview}</i></div>
             <h1 id="ai-threads-title">{t.history}</h1>
-            <p className={styles.threadNotice}>{connectApi ? t.runtimeNotice : t.threadNotice}</p>
+            <p className={styles.threadNotice}>{connectApi ? liveBeta ? t.liveRuntimeNotice : t.runtimeNotice : t.threadNotice}</p>
             {runtimeError && <p className={styles.empty} role="alert">{t.unavailable}</p>}
             {!hasThread ? <p className={styles.empty}>{t.emptyThreads}</p> : (
               connectApi ? threads.map((thread) => (
@@ -720,14 +749,18 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
             <header className={styles.chatHeader}>
               <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen("threads")} aria-label={t.history}><ArrowLeftIcon /></button>
               <div><span>HARUWA AI</span><h1 id="ai-chat-title">{threadTitle}</h1></div>
-              <button className={`icon-button ${styles.newIconButton}`} type="button" onClick={startNewThread} aria-label={t.newThread}><PlusIcon /></button>
+              <button className={`icon-button ${styles.newIconButton}`} type="button" disabled={!newTurnsEnabled} onClick={startNewThread} aria-label={t.newThread}><PlusIcon /></button>
             </header>
             <button className={styles.scopeRibbon} type="button" onClick={startNewThread}>
               <span><i className={scope === "CHILD" ? styles.childDot : ""} />{scope === "CHILD" ? locale === "ko" ? `${childName}에게 맞춰 답변 중` : `${childName}に合わせて回答中` : t.generalMode}</span>
               <small>{scope === "CHILD" ? t.recordUsed : t.noRecord}</small>
             </button>
-            {!online && <div className={styles.offlineAlert} role="alert"><strong>{t.unavailable}</strong><span>{t.unavailableDetail}</span><Link href="/">{t.records}</Link></div>}
-            {runtimeError && <div className={styles.offlineAlert} role="alert"><strong>{t.unavailable}</strong><span>{t.unavailableDetail}</span></div>}
+            <div className={styles.chatAlerts}>
+              {liveBeta && <p className={styles.safetyNotice}>{t.medicalNotice}</p>}
+              {connectApi && !newTurnsEnabled && <p className={styles.safetyNotice}>{t.newTurnsOff}</p>}
+              {!online && <div className={styles.offlineAlert} role="alert"><strong>{t.unavailable}</strong><span>{t.unavailableDetail}</span><Link href="/">{t.records}</Link></div>}
+              {runtimeError && <div className={styles.offlineAlert} role="alert"><strong>{t.unavailable}</strong><span>{t.unavailableDetail}</span></div>}
+            </div>
             <div className={styles.messages} aria-live="polite">
               {messages.map((message) => (
                 <div key={message.id} className={message.role === "USER" ? styles.userMessage : styles.assistantMessage}>
@@ -738,26 +771,26 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               {pending && <div className={styles.pendingMessage}><span /><span /><span /><b className="sr-only">{t.generating}</b></div>}
               {!pending && messages.length === 1 && (
                 <div className={styles.quickPrompts}>
-                  <button type="button" onClick={() => void sendMessage(t.quickOne)}>{t.quickOne}</button>
+                  <button type="button" disabled={connectApi && !newTurnsEnabled} onClick={() => void sendMessage(liveBeta ? t.liveQuickOne : t.quickOne)}>{liveBeta ? t.liveQuickOne : t.quickOne}</button>
                   {scope === "CHILD" && <button type="button" onClick={() => void sendMessage(t.quickTwo)}>{t.quickTwo}</button>}
                 </div>
               )}
               {messages.some((message) => message.role === "USER") && !pending && (
                 <div className={styles.evidence}>
                   <button type="button" aria-expanded={evidenceOpen} onClick={() => setEvidenceOpen((value) => !value)}>{t.evidence}<ChevronIcon /></button>
-                  <div className={evidenceOpen ? styles.evidenceOpen : ""}><div><strong>{t.evidenceTitle}</strong>{evidenceClaims.length > 0 ? (
+                  <div className={evidenceOpen ? styles.evidenceOpen : ""}><div><strong>{liveBeta ? t.liveEvidenceTitle : t.evidenceTitle}</strong>{evidenceClaims.length > 0 ? (
                     <ul>{evidenceClaims.map((claim, index) => <li key={`${claim.quote}-${index}`}><span>{claim.quote}</span><small>{[...new Set(claim.factIds.map((factId) => evidenceLabel(factId, locale)))].join(" · ")}</small></li>)}</ul>
-                  ) : <p>{connectApi ? t.runtimeEvidence : t.evidenceBody}</p>}</div></div>
+                  ) : <p>{connectApi ? liveBeta ? t.liveRuntimeEvidence : t.runtimeEvidence : t.evidenceBody}</p>}</div></div>
                 </div>
               )}
             </div>
             <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
               <label>
                 <span className="sr-only">{t.placeholder}</span>
-                <textarea rows={1} maxLength={1_500} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} disabled={pending} />
+                <textarea rows={1} maxLength={1_500} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} disabled={pending || (connectApi && !newTurnsEnabled)} />
               </label>
               <span className={styles.characterCount}>{draft.length}/1500</span>
-              <button type="submit" disabled={!draft.trim() || pending || !online} aria-label={t.send}>↑</button>
+              <button type="submit" disabled={!draft.trim() || pending || !online || (connectApi && !newTurnsEnabled)} aria-label={t.send}>↑</button>
             </form>
           </section>
         )}

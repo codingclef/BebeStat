@@ -183,7 +183,7 @@ function backupTimeLabel(value: string | null, locale: Locale) {
   return locale === "ko" ? `마지막 파일 저장 요청: ${formatted}` : `最終ファイル保存: ${formatted}`;
 }
 
-export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
+export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, aiEnabled = false, onCreateInvite, onSignOut }: { scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; aiEnabled?: boolean; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
   const requestManualSync = useCallback(() => { void syncNow({ manual: true }).catch(() => undefined); }, [syncNow]);
@@ -730,6 +730,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             <div className="setting-copy"><strong>{locale === "ko" ? "성장·놀이" : "成長・あそび"}</strong><span>{locale === "ko" ? "현재 시기에 함께 해볼 수 있는 놀이와 안전 안내를 확인해요." : "今の時期に一緒にできるあそびと安全のポイントを確認できます。"}</span></div>
             <button onClick={() => openDevelopment("settings")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
           </section>
+          {remoteEnabled && aiEnabled && <section className="setting-section ai-entry-setting">
+            <div className="setting-copy"><strong>{locale === "ko" ? "AI에게 묻기" : "AIに聞く"}</strong><span>{locale === "ko" ? "일반 육아 정보나 선택한 아이의 기록에 관해 질문해요." : "一般的な育児情報や、選択した赤ちゃんの記録について質問できます。"}</span></div>
+            <a href="/ai-preview">{locale === "ko" ? "AI 대화 열기" : "AI会話を開く"}</a>
+          </section>}
           <section className="setting-section hospital-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "병원에 보여주기" : "医療機関に見せる"}</strong><span>{locale === "ko" ? "일본어 기본 화면으로 원자료를 정리하고 CSV·PDF로 저장해요." : "日本語を基本に記録をまとめ、CSV・PDFで保存できます。"}</span></div>
             <button onClick={() => navigate("hospital")}>{locale === "ko" ? "병원 모드 열기" : "病院モードを開く"}</button>
@@ -768,7 +772,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.3.11 · 가족 베타" : "v0.3.11・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.3.11-beta" : "HARUWA 0.3.11-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.4.0 beta 1 · 가족 베타" : "v0.4.0 beta 1・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.4.0-beta.1" : "HARUWA 0.4.0-beta.1-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
         </div>
       )}
 

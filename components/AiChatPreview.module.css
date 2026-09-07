@@ -228,6 +228,17 @@
   line-height: 1.55;
 }
 
+.safetyNotice {
+  margin: 1rem 0 0;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid color-mix(in oklch, var(--ai-sun) 55%, var(--ai-line));
+  border-radius: 0.9rem;
+  color: var(--ai-secondary);
+  background: var(--ai-sun-soft);
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
 .stepLabel {
   margin: clamp(3rem, 10vh, 6rem) 0 0;
   color: var(--ai-sage-deep);
@@ -562,6 +573,8 @@
   border-radius: 1rem;
   background: var(--ai-sun-soft);
 }
+
+.chatAlerts:empty { display: none; }
 
 .offlineAlert strong {
   font-size: 0.82rem;

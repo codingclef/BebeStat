@@ -218,14 +218,14 @@ revision history 필수 회귀 테스트:
 - `client_turn_id`, 동시 turn lock, provider timeout, 사용자·가족별 사용량과 비용 상한 없이 실제 provider를 활성화하지 않는다.
 - 초기 상한은 질문 1,500자, 최근 완료 8 turn 또는 8,000 input token, 표시 답변 600 token, planner/answer/전체 timeout 10/30/40초, 사용자 15 turn/현지일, 가족 25 turn/현지일, 동시 실행 사용자 1·가족 2다. client가 이 값을 늘릴 수 없어야 한다.
 - 첫 provider는 OpenAI Responses API foreground + `store:false`, planner는 `gpt-5.6-luna`, 답변은 `gpt-5.6-terra` `medium` 후보다. provider-managed conversation state·background mode·browser SDK 호출은 금지한다.
-- 모델 조합은 한국어·일본어 30~50건 eval과 소아과 의료인이 검수한 일본 Safety Card가 모두 준비되기 전까지 mock provider 상태를 벗어나지 않는다.
+- 모델 조합은 한국어·일본어 30~50건 eval을 통과해야 실제 provider를 사용할 수 있다. 의료 검수 전 부모 2인 beta 예외는 [`ADR 0022`](../decisions/0022-family-beta-ai-activation-without-medical-review.md)의 고정 경고·재동의·비공개 membership·비용 차단 경계를 모두 지켜야 하며 증상별 Safety Card를 활성화하면 안 된다.
 - 월 5·10달러 알림, application 15달러 AI kill과 provider project 20달러 hard spend limit을 우회하거나 기록·동기화까지 함께 중단시키면 회귀다.
 - 가족 beta에는 AI field application-level 암호화를 추가하지 않는다. 이 결정을 일반적인 암호화 불필요로 확대하지 말고 공개 서비스·사용자 확대·AI export·보관 연장·provider 변경 시 [`ADR 0019`](../decisions/0019-ai-provider-security-safety-and-cost-boundary.md)에 따라 재검토한다.
 - provider SDK는 공통 server adapter 한 곳에서만 호출한다. browser bundle에 provider secret을 넣거나 component에서 직접 호출하지 않는다.
 - prompt·응답 원문·건강 기록 fact bundle·email·token은 production log, analytics와 error tracker에 남기지 않는다.
 - AI provider 실패·timeout·rate limit은 AI turn 안에서 종료한다. IndexedDB mutation, sync queue, snapshot pull, Supabase sync retry를 유발하면 회귀다.
 - server-side feature flag와 kill switch는 AI 신규 turn만 차단해야 하며 홈·기록·동기화·backup은 계속 동작해야 한다.
-- 실제 provider activation 전 API는 feature flag·new-turn flag·`mock` provider를 모두 명시해야만 열리는 fail-closed 상태여야 한다. 환경 변수가 없거나 provider 값이 다르면 인증·DB 접근 전에 종료한다.
+- API는 feature flag와 허용 provider(`mock | openai`)를 모두 명시해야만 열리는 fail-closed 상태여야 한다. 신규 turn은 별도 new-turn flag가 켜져야 하며 환경 변수가 없거나 provider 값이 다르면 인증·DB 접근 전에 종료한다. `openai`는 server-only API key가 없으면 provider 호출 없이 종료한다.
 - 같은 `client_turn_id`를 다시 받아 `created=false`인 경우 planner, fact builder와 provider를 다시 호출하지 않는다. provider·plan·DB 실패를 자동 재시도하거나 다른 scope 답변으로 fallback하지 않는다.
 - `CONTEXT_READY → GENERATING → COMPLETED`와 assistant message 저장은 service-only bounded RPC를 사용한다. 완료 응답은 assistant message와 terminal 상태가 같은 transaction에서 저장되어야 하며 실패·취소 turn에는 부분 assistant text를 남기지 않는다.
 - assistant의 숫자 문장은 같은 immutable snapshot 안의 실제 `fact_id`와 연결돼야 한다. 존재하지 않는 fact, 답변에 없는 인용문, GENERAL의 HARUWA fact 연결 또는 연결 없는 숫자 문장은 저장 전에 fail-closed한다.

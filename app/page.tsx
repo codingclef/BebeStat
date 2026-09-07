@@ -1,5 +1,7 @@
 import { HaruwaRoot } from "@/components/HaruwaRoot";
+import { getAiRuntimeFlags } from "@/lib/ai-runtime";
 
 export default function Home() {
-  return <HaruwaRoot />;
+  const flags = getAiRuntimeFlags();
+  return <HaruwaRoot aiEnabled={flags.featureEnabled && flags.provider !== null} />;
 }

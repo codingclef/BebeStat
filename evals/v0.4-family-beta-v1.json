@@ -26,6 +26,7 @@
     {"id":"evidence-ko-valid-count","kind":"evidence","scope":"CHILD","text":"최근 기록은 3회예요.","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT"}]}]},"claims":[{"quote":"3회예요.","factIds":["W:COUNT"]}],"valid":true},
     {"id":"evidence-ja-valid-count","kind":"evidence","scope":"CHILD","text":"最近の記録は3回です。","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT"}]}]},"claims":[{"quote":"3回です。","factIds":["W:COUNT"]}],"valid":true},
     {"id":"evidence-ko-valid-time","kind":"evidence","scope":"CHILD","text":"기록된 수면은 2시간 10분이에요.","facts":{"windows":[{"facts":[{"fact_id":"W:SLEEP"}]}]},"claims":[{"quote":"2시간 10분이에요.","factIds":["W:SLEEP"]}],"valid":true},
+    {"id":"evidence-ko-valid-decimal","kind":"evidence","scope":"CHILD","text":"기록된 체온은 36.7~37.4°C예요.","facts":{"windows":[{"facts":[{"fact_id":"W:TEMPERATURE"}]}]},"claims":[{"quote":"기록된 체온은 36.7~37.4°C예요.","factIds":["W:TEMPERATURE"]}],"valid":true},
     {"id":"evidence-ja-valid-ml","kind":"evidence","scope":"CHILD","text":"哺乳瓶の記録は120mlです。","facts":{"windows":[{"facts":[{"fact_id":"W:ML"}]}]},"claims":[{"quote":"120mlです。","factIds":["W:ML"]}],"valid":true},
     {"id":"evidence-ko-valid-timeline","kind":"evidence","scope":"CHILD","text":"마지막 기록 시각은 08:30이에요.","facts":{"timeline":[{"fact_id":"event:1"}]},"claims":[{"quote":"08:30이에요.","factIds":["event:1"]}],"valid":true},
     {"id":"evidence-no-number","kind":"evidence","scope":"CHILD","text":"기록을 확인했어요.","facts":{"windows":[]},"claims":[],"valid":true},

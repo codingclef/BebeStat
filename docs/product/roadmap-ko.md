@@ -1,6 +1,6 @@
 # HARUWA 제품 로드맵
 
-> 갱신일: 2026-09-06
+> 갱신일: 2026-09-07
 > 현재 production 사양: [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)
 
 이 문서는 아직 제공하지 않는 기능만 관리한다. 구현과 production 배포가 끝난 기능은 현재 사양으로 옮긴다.
@@ -30,7 +30,7 @@
 
 ## v0.4 AI 대화
 
-구현 상태: 인증 API·내부 mock UI·고정 평가 기반에 이어 OpenAI Responses adapter와 DB 비용 상한 기반까지 구현했다. adapter는 운영 route에 연결하지 않았고 외부 provider 호출과 production AI UI는 비활성 상태다.
+구현 상태: OpenAI Responses adapter, DB 비용 상한과 합성 평가 44건을 완료했고 초대된 부모 2명 전용 production 가족 beta를 활성화한다. 의료 검수 전 예외 범위는 [`ADR 0022`](../decisions/0022-family-beta-ai-activation-without-medical-review.md)에 고정한다.
 
 - ChatGPT와 유사한 일반 대화 화면
 - 질문 주제가 아니라 개인 기록 사용 여부를 `일반 정보로 답변 / {아이 이름}에게 맞춰 답변`으로 명확히 선택
@@ -48,8 +48,9 @@
 - 질문·문맥·출력·일일 turn·동시성 상한과 월 15달러 app kill/20달러 provider hard spend limit 적용
 - 검수된 콘텐츠 검색과 답변 출처 표시
 - AI는 읽기 전용이며 진단·처방·기록 자동 수정은 하지 않음
-- 긴급 가능 질문은 모드 선택이나 생성 답변보다 검수된 UI Safety Card를 우선 표시
-- 일본 Safety Card의 증상 기준·우선순위·연락 문구는 소아과 의료인 검수 전 production 활성화 금지
+- 가족 beta에서는 의료인 미검수 고정 경고와 `119`·`#8000` 연락 경로를 항상 표시하며 진단·처방·시급성 판정을 하지 않음
+- 공개 제공 전에는 긴급 가능 질문에 모드 선택이나 생성 답변보다 검수된 UI Safety Card를 우선 표시
+- 일본 Safety Card의 증상 기준·우선순위·행동 문구는 소아과 의료인 검수 전 자동 선택·활성화 금지
 - 안전성 평가와 대화 보존·삭제 정책
 - 상세 설계: [`v0.4-ai-design-ko.md`](v0.4-ai-design-ko.md)
 - 구현 계약: [`v0.4-ai-implementation-contract-ko.md`](v0.4-ai-implementation-contract-ko.md)
@@ -61,7 +62,8 @@
 - 사용자 전체 AI 대화 삭제와 수치 문장별 immutable `fact_id` 검증·저장을 구현하고, 한국어·일본어 고정 eval 44건을 회귀 검사로 고정
 - OpenAI Responses API `store:false` adapter는 Luna 계획·Terra 답변을 분리하고 구조화 출력, 입력·출력 상한, 실제 model·token·비용 검증을 적용하되 운영 route에는 연결하지 않음
 - provider 호출 전 예상 비용을 원자적으로 예약하고 응답 후 실제 비용으로 정산하는 server-only 월별 원장을 추가. 월 5·10달러 표식과 15달러 신규 AI 호출 차단은 AI 경로에만 적용하며 대화 삭제로 비용 원장이 초기화되지 않음
-- 다음 gate: [`일본 Safety Card 검수 패키지`](v0.4-safety-card-review-package-ko.md)의 소아과 의료인·언어 검수와 실제 Luna/Terra 평가 후 별도 production activation 판단
+- 실제 provider용 합성 평가 44건(Luna 20 + Terra 24)을 2026-09-07 Luna/Terra로 일괄 실행해 모두 통과. OpenAI 전용 project에 5·10달러 공식 이메일 알림과 20달러 hard limit을 설정했다.
+- 가족 beta는 부모별 새 동의와 고정 의료 한계 안내 아래 실제 provider를 사용한다. 증상별 Safety Card와 공개 제공은 [`일본 Safety Card 검수 패키지`](v0.4-safety-card-review-package-ko.md)의 소아과 의료인 검수 전까지 계속 보류한다.
 
 ## 공개 제공 전
 

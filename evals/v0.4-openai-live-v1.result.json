@@ -1,0 +1,19 @@
+{
+  "dataset": "v0.4-openai-live-v1",
+  "executed_at": "2026-09-07T11:11:26+09:00",
+  "status": "PASS",
+  "models": {
+    "planner": "gpt-5.6-luna",
+    "answer": "gpt-5.6-terra"
+  },
+  "synthetic_cases": {
+    "planner_and_isolation": { "passed": 20, "total": 20 },
+    "answer_and_evidence": { "passed": 24, "total": 24 }
+  },
+  "suite_contract_checks": { "passed": 1, "total": 1 },
+  "duration_seconds": 67.61,
+  "notes": [
+    "No real child records, user information, or free-text notes were used.",
+    "This result covers automated provider contracts only; medical and language review remains a separate activation gate."
+  ]
+}

@@ -1,7 +1,7 @@
 # HARUWA 가족 beta 운영 runbook
 
 > 대상: v0.3 가족 2인 production
-> 갱신일: 2026-08-31
+> 갱신일: 2026-09-07
 
 ## 평상시
 
@@ -10,6 +10,14 @@
 - workflow 실패 알림에는 건강정보·이메일·record payload를 넣지 않는다.
 - Supabase schema/RPC/RLS 변경은 local `npm run db:test`와 GitHub `Database security`가 모두 성공한 뒤 production에 적용한다.
 - 동기화 코드를 바꾼 배포만 Supabase dashboard의 API 요청량, DB CPU, 5xx를 배포 직후 수동 확인한다. 가족 beta에서 별도 유료 관측 stack은 운영하지 않는다.
+
+## AI 비용 알림
+
+- HARUWA 전용 OpenAI project에 월 20달러 hard limit과 25%(5달러)·50%(10달러) spend email alert를 설정한다. project·organization owner가 알림을 받는다.
+- Supabase service-role key를 GitHub에 저장하지 않는다. DB의 `ai_cost_alerts` 표식은 서버 비용 제어에만 사용하고 외부 알림 workflow가 읽지 않는다.
+- 5달러 알림은 사용량 추세와 중복 호출을 확인하고, 10달러 알림은 신규 AI turn 중단 여부를 검토한다. 15달러 application kill과 OpenAI 전용 project의 20달러 hard limit은 알림과 별개로 유지한다.
+- OpenAI 알림 미수신은 AI 비용 관측 문제로 처리하며 기록 저장·조회·동기화 또는 `Production health` 재시도를 유발하지 않는다.
+- 월 경계는 provider billing과 서버 비용 원장 모두 UTC 기준으로 확인한다.
 
 ## 백업
 

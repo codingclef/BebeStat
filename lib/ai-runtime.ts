@@ -1,4 +1,4 @@
-export const AI_CONSENT_VERSION = "family-beta-v1";
+export const AI_CONSENT_VERSION = "family-beta-v2";
 
 export const AI_RUNTIME_LIMITS = {
   requestBodyBytes: 8_192,
@@ -44,17 +44,18 @@ export class AiRuntimeError extends Error {
 }
 
 export function getAiRuntimeFlags() {
+  const provider = process.env.HARUWA_AI_PROVIDER;
   return {
     featureEnabled: process.env.HARUWA_AI_FEATURE_ENABLED === "true",
     newTurnsEnabled: process.env.HARUWA_AI_NEW_TURNS_ENABLED === "true",
-    provider: process.env.HARUWA_AI_PROVIDER === "mock" ? "mock" as const : null,
+    provider: provider === "mock" || provider === "openai" ? provider : null,
   };
 }
 
 export function assertAiFeatureEnabled() {
   const flags = getAiRuntimeFlags();
   if (!flags.featureEnabled) throw new AiRuntimeError("AI_NOT_AVAILABLE", 404);
-  if (flags.provider !== "mock") throw new AiRuntimeError("AI_NOT_AVAILABLE", 404);
+  if (!flags.provider) throw new AiRuntimeError("AI_NOT_AVAILABLE", 404);
   return flags;
 }
 

@@ -7,12 +7,13 @@ import { isAiUiPreviewEnabled } from "@/lib/ai-ui-preview";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "AI 화면 내부 검증 · HARUWA",
+  title: "AI에게 묻기 · HARUWA",
   robots: { index: false, follow: false },
 };
 
 export default function AiPreviewPage() {
   if (!isAiUiPreviewEnabled()) notFound();
   const flags = getAiRuntimeFlags();
-  return <AiChatPreview connectApi={flags.featureEnabled && flags.newTurnsEnabled && flags.provider === "mock"} />;
+  const connectApi = flags.featureEnabled && flags.provider !== null;
+  return <AiChatPreview connectApi={connectApi} liveBeta={flags.provider === "openai"} newTurnsEnabled={flags.newTurnsEnabled} />;
 }
