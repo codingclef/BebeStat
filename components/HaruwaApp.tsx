@@ -185,11 +185,11 @@ function backupTimeLabel(value: string | null, locale: Locale) {
 }
 
 function nextFeedingBasis(estimate: NextFeedingEstimate, locale: Locale) {
-  const source = estimate.source === "BREAST" ? (locale === "ko" ? "모유" : "母乳")
-    : estimate.source === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳")
-    : (locale === "ko" ? "분유" : "ミルク");
   const interval = estimate.intervalMinutes === 150 ? (locale === "ko" ? "2시간 30분" : "2時間30分") : (locale === "ko" ? "3시간" : "3時間");
-  return `${source} · ${interval} ${locale === "ko" ? "기준" : "基準"}`;
+  const source = estimate.source === "FORMULA"
+    ? (locale === "ko" ? "마지막 분유 수유 후" : "最後のミルクから")
+    : (locale === "ko" ? "마지막 모유 수유 후" : "最後の母乳授乳から");
+  return locale === "ko" ? `${source} ${interval}` : `${source}${interval}`;
 }
 
 export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, aiEnabled = false, onCreateInvite, onSignOut }: { scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; aiEnabled?: boolean; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
