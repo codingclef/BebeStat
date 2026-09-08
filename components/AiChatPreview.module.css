@@ -275,6 +275,11 @@
   line-height: 1;
 }
 
+.consentFacts li > span svg {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
 .consentFacts p {
   margin: 0;
   color: var(--ai-secondary);
@@ -641,6 +646,23 @@
   background: var(--ai-sage-deep);
 }
 
+.photoMarker {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.45rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid color-mix(in oklch, currentColor 32%, transparent);
+  font-size: 0.68rem;
+  font-weight: 760;
+  opacity: 0.86;
+}
+
+.photoMarker svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 .aiMonogram {
   display: grid;
   width: 1.9rem;
@@ -770,12 +792,90 @@
 .composer {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   gap: 0.6rem;
   padding: 0.75rem 0 max(0.75rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--ai-line);
   background: var(--ai-surface);
+}
+
+.attachmentPreview,
+.imageStatus {
+  grid-column: 1 / -1;
+}
+
+.attachmentPreview {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) 2.75rem;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem;
+  border: 1px solid var(--ai-line);
+  border-radius: 1rem;
+  background: var(--ai-soft);
+}
+
+.attachmentPreview img {
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.7rem;
+  object-fit: cover;
+}
+
+.attachmentPreview span {
+  display: grid;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.attachmentPreview strong,
+.attachmentPreview small {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.attachmentPreview strong { font-size: 0.76rem; }
+.attachmentPreview small { color: var(--ai-secondary); font-size: 0.65rem; }
+
+.attachmentPreview button,
+.attachButton {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 1px solid var(--ai-line);
+  border-radius: 50%;
+  color: var(--ai-secondary);
+  background: var(--ai-raised);
+}
+
+.attachButton {
+  cursor: pointer;
+}
+
+.attachButton svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.attachButton input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.attachButton:has(input:disabled) {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.imageStatus {
+  margin: 0;
+  color: var(--ai-secondary);
+  font-size: 0.68rem;
+  line-height: 1.4;
 }
 
 .composer label {
@@ -801,7 +901,7 @@
   color: var(--ai-faint);
 }
 
-.composer > button {
+.composer > button[type="submit"] {
   display: grid;
   width: 3.1rem;
   height: 3.1rem;
@@ -814,7 +914,7 @@
   font-weight: 850;
 }
 
-.composer > button:disabled {
+.composer > button[type="submit"]:disabled {
   color: var(--ai-faint);
   background: var(--ai-soft);
 }

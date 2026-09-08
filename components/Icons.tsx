@@ -66,6 +66,10 @@ export function PlusIcon(props: IconProps) {
   return <IconBase {...props}><path d="M12 5v14M5 12h14"/></IconBase>;
 }
 
+export function PhotoIcon(props: IconProps) {
+  return <IconBase {...props}><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9" r="1.5"/><path d="m4 17 5-5 3 3 2-2 6 6"/></IconBase>;
+}
+
 export function SproutIcon(props: IconProps) {
   return <IconBase {...props}><path d="M12 21v-9"/><path d="M12 14c-4.5 0-7-2.5-7-7 4.5 0 7 2.5 7 7Z"/><path d="M12 11c0-4.5 2.5-7 7-7 0 4.5-2.5 7-7 7Z"/></IconBase>;
 }

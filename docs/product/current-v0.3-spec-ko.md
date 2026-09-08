@@ -1,9 +1,9 @@
 # HARUWA 현재 production 사양
 
 > 상태: production 기준 현재 사양
-> 확인일: 2026-09-07
+> 확인일: 2026-09-08
 > 배포: <https://haruwa.vercel.app>
-> 앱 버전: v0.4.0-beta.1
+> 앱 버전: v0.4.1-beta.1
 
 이 문서는 실제 가족용 앱에서 제공하는 동작의 기준이다. v0.2에서 확정한 인증, 가족 권한, 기록, 분석, 병원 모드, 로컬 우선 저장, 제한된 동기화, 암호화 백업과 복구 규칙은 모두 유지한다.
 
@@ -113,10 +113,12 @@
 
 - 초대된 부모 2명만 `더보기 → AI에게 묻기`에서 사용한다. AI 장애·비활성화는 기록·IndexedDB·동기화·백업에 영향을 주지 않는다.
 - `일반 정보로 답변`은 HARUWA 기록을 사용하지 않고, `{아이 이름}에게 맞춰 답변`은 선택한 아이의 서버가 만든 최소 read-only fact snapshot만 사용한다. 다른 아이·다른 부모 대화와 자유 메모를 섞지 않는다.
-- 질문과 필요한 최소 기록은 OpenAI Responses API에 `store:false`로 전송된다. AI 대화와 fact snapshot은 HARUWA DB에 90일 보관하며 사용자별 개별 thread·전체 삭제를 제공한다. provider abuse monitoring log는 최대 30일 남을 수 있다.
-- 두 부모는 `family-beta-v2` 안내에 각각 동의해야 한다. 동의하지 않아도 기존 기록 기능은 그대로 사용한다.
+- 질문과 필요한 최소 기록은 OpenAI Responses API에 `store:false`로 전송된다. 질문당 사진 1장을 선택해 함께 보낼 수 있으며 browser에서 긴 변 2,048px·3MB 이하 JPEG로 재인코딩하고 서버가 다시 검증한다. 사진은 현재 답변에만 사용하고 HARUWA DB·IndexedDB·백업·대화 이력에는 저장하지 않는다.
+- AI 대화와 fact snapshot은 HARUWA DB에 90일 보관하며 사용자별 개별 thread·전체 삭제를 제공한다. provider abuse monitoring log는 최대 30일 남을 수 있다.
+- 두 부모는 사진 전송 경계를 포함한 `family-beta-v3` 안내에 각각 동의해야 한다. 동의하지 않아도 기존 기록 기능은 그대로 사용한다.
 - 모든 AI 화면에 의료인 미검수 가족 beta임을 표시하고 일본의 `119`, `#8000` 연락 경로를 안내한다. AI는 진단·처방·진료 시급성 판정을 하지 않는다.
 - 증상별 Safety Card와 의료 행동 기준은 아직 활성화하지 않는다. 소아과 의료인 검수와 공개 제공 검토는 후속 과제로 유지한다.
 - 질문 1,500자, 사용자 15 turn/현지일, 가족 25 turn/현지일, 사용자 동시 1·가족 동시 2 turn, 전체 40초 timeout을 적용한다. 월 15달러 application kill과 OpenAI project 월 20달러 hard limit은 신규 AI turn만 차단한다.
+- 사진은 Luna planning과 기록 조회 범위 결정에 사용하지 않고 Terra 답변 요청 한 번에만 전달한다. 여러 장 첨부, 사진 보관, OCR 전용 추출과 다음 질문에서의 사진 재사용은 제공하지 않는다.
 
 동기화와 배포 안전 조건은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md), 성장·놀이 저장 결정은 [ADR 0014](../decisions/0014-versioned-bundled-development-guides.md)와 [ADR 0021](../decisions/0021-daily-development-guide-dismissal.md), 인증 재로그인과 최소 권한은 [ADR 0016](../decisions/0016-accepted-member-relogin-and-least-privilege.md)을 따른다.

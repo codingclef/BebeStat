@@ -46,7 +46,10 @@ export async function authenticateAiRequest(request: Request) {
   };
 }
 
-export async function readAiMutationJson(request: Request): Promise<unknown> {
+export async function readAiMutationJson(
+  request: Request,
+  maxBytes: number = AI_RUNTIME_LIMITS.requestBodyBytes,
+): Promise<unknown> {
   const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") throw new AiRuntimeError("AI_REQUEST_REJECTED", 415);
 
@@ -59,12 +62,12 @@ export async function readAiMutationJson(request: Request): Promise<unknown> {
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > AI_RUNTIME_LIMITS.requestBodyBytes) {
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     throw new AiRuntimeError("AI_INVALID_REQUEST", 413);
   }
 
   const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > AI_RUNTIME_LIMITS.requestBodyBytes) {
+  if (new TextEncoder().encode(text).byteLength > maxBytes) {
     throw new AiRuntimeError("AI_INVALID_REQUEST", 413);
   }
   try {

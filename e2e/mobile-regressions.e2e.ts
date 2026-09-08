@@ -187,8 +187,16 @@ test("keeps the internal AI preview isolated from record and AI APIs", async ({ 
   await page.getByRole("button", { name: japanese ? "同意して続ける" : "동의하고 계속", exact: true }).click();
   await expect(page.getByText(japanese ? "赤ちゃん1に合わせて回答中" : "아이 1에게 맞춰 답변 중", { exact: true })).toBeVisible();
 
+  await page.getByLabel(japanese ? "写真を添付" : "사진 첨부").setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+  });
+  await expect(page.getByText(japanese ? "写真1枚を準備しました" : "사진 1장 준비됨", { exact: true })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
   await page.getByPlaceholder(japanese ? "質問を入力してください" : "질문을 입력해주세요").fill(japanese ? "排便がつらそうなとき、どう手伝えばいい？" : "배변을 힘들어 보일 때 어떻게 도울 수 있을까?");
   await page.getByRole("button", { name: japanese ? "送信" : "보내기", exact: true }).click();
+  await expect(page.getByText(japanese ? "写真添付・原本は未保存" : "사진 첨부 · 원본 미보관", { exact: true })).toBeVisible();
   await expect(page.getByText(japanese ? /実際のAIや赤ちゃんの記録には接続していません/ : /실제 AI와 아이 기록에는 연결하지 않았어요/)).toBeVisible();
   const messagesFit = await page.getByTestId("ai-message").evaluateAll((elements) => elements.every((element) => element.scrollWidth <= element.clientWidth));
   expect(messagesFit).toBe(true);

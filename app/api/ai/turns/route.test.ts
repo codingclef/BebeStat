@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Buffer } from "node:buffer";
 
 const mocks = vi.hoisted(() => ({
   getServerConfig: vi.fn(),
@@ -42,6 +43,13 @@ const validBody = {
   text: "최근 기록을 알려줘",
   locale: "ko-KR",
 };
+
+const validImageDataUrl = `data:image/jpeg;base64,${Buffer.from([
+  0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08,
+  0x00, 0x01, 0x00, 0x01,
+  0x03, 0x01, 0x11, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00,
+  0xff, 0xd9,
+]).toString("base64")}`;
 
 describe("POST /api/ai/turns", () => {
   beforeEach(() => {
@@ -111,6 +119,38 @@ describe("POST /api/ai/turns", () => {
       expect.objectContaining({ providerKey: "openai" }),
       expect.objectContaining({ userId: "user-1" }),
     );
+  });
+
+  it("accepts one validated image without exposing client metadata to the turn runner", async () => {
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
+
+    const response = await POST(request({ ...validBody, image: { dataUrl: validImageDataUrl } }));
+
+    expect(response.status).toBe(201);
+    expect(mocks.runAiTurn).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({
+        image: expect.objectContaining({ width: 1, height: 1, byteLength: 23 }),
+      }),
+    );
+  });
+
+  it("rejects image metadata and non-JPEG bytes before auth", async () => {
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
+
+    const response = await POST(request({
+      ...validBody,
+      image: { dataUrl: "data:image/png;base64,aGVsbG8=", filename: "private.jpg" },
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mocks.adminClient.auth.getUser).not.toHaveBeenCalled();
+    expect(mocks.runAiTurn).not.toHaveBeenCalled();
   });
 
   it("fails closed before a provider call when the OpenAI key is missing", async () => {

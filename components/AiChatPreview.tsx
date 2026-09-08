@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import type { Locale } from "@/lib/domain";
+import { AI_RUNTIME_LIMITS } from "@/lib/ai-runtime";
 import {
   LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
@@ -12,13 +14,14 @@ import {
   type ThemePreference,
 } from "@/lib/device-preferences";
 import { getSupabaseClient } from "@/lib/supabase-client";
-import { ArrowLeftIcon, ChevronIcon, PlusIcon } from "./Icons";
+import { ArrowLeftIcon, ChevronIcon, PhotoIcon, PlusIcon } from "./Icons";
 import styles from "./AiChatPreview.module.css";
 
 type Scope = "GENERAL" | "CHILD";
 type Screen = "scope" | "consent" | "chat" | "threads";
 type EvidenceClaim = { quote: string; factIds: string[] };
-type Message = { id: string; role: "USER" | "ASSISTANT"; text: string; evidence?: EvidenceClaim[] };
+type Message = { id: string; role: "USER" | "ASSISTANT"; text: string; evidence?: EvidenceClaim[]; imageAttached?: boolean };
+type ImageAttachment = { dataUrl: string };
 type RuntimeBaby = { babyId: string; displayName: string };
 type RuntimeThread = {
   threadId: string;
@@ -30,6 +33,43 @@ type RuntimeThread = {
   archivedAt: string | null;
 };
 type RuntimeContext = { accessToken: string; familyId: string; babies: RuntimeBaby[] };
+
+async function imageAttachment(file: File): Promise<ImageAttachment> {
+  if ((file.type && !file.type.startsWith("image/")) || file.size > AI_RUNTIME_LIMITS.imageSourceBytes) {
+    throw new Error("AI_IMAGE_INVALID");
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = document.createElement("img");
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("AI_IMAGE_INVALID"));
+      image.src = objectUrl;
+    });
+    const scale = Math.min(1, AI_RUNTIME_LIMITS.imageLongEdge / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("AI_IMAGE_INVALID");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const encode = (quality: number) => new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    let blob = await encode(0.82);
+    if (blob && blob.size > AI_RUNTIME_LIMITS.imageBytes) blob = await encode(0.62);
+    if (!blob || blob.size > AI_RUNTIME_LIMITS.imageBytes) throw new Error("AI_IMAGE_INVALID");
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("AI_IMAGE_INVALID"));
+      reader.onerror = () => reject(new Error("AI_IMAGE_INVALID"));
+      reader.readAsDataURL(blob);
+    });
+    return { dataUrl };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 async function aiRequest<T>(path: string, accessToken: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -56,7 +96,7 @@ const copy = {
     generalDetail: "HARUWA 기록을 불러오지 않아요",
     child: "아이 1에게 맞춰 답변",
     childDetail: "선택한 한 아이의 최신 기록만 참고해요",
-    directInput: "대화에 직접 입력한 내용은 답변에 사용돼요.",
+    directInput: "대화에 직접 입력한 내용과 첨부한 사진은 답변에 사용돼요.",
     onlineOnly: "AI 질문은 인터넷 연결이 필요해요. 기록 기능은 오프라인에서도 계속 사용할 수 있어요.",
     records: "기록으로 돌아가기",
     history: "내 대화",
@@ -66,8 +106,9 @@ const copy = {
     consentTwo: "외부 AI 제공자에 보낸 내용은 안전 점검 목적으로 최대 30일 남을 수 있어요.",
     consentThree: "다른 부모의 동의와 대화는 공유되지 않아요.",
     consentFour: "의료인이 검수한 진료 안내가 아니며 진단·치료 판단에 사용할 수 없어요.",
+    consentPhoto: "첨부 사진은 해당 질문에만 사용하며 HARUWA에 원본을 저장하지 않아요.",
     consentCheck: "위 내용을 확인했고 AI 기능 사용에 동의해요.",
-    liveConsentCheck: "외부 AI 전송과 의료적 한계를 확인했고 사용에 동의해요.",
+    liveConsentCheck: "질문·선택 기록·첨부 사진의 외부 AI 전송과 의료적 한계를 확인했어요.",
     continue: "동의하고 계속",
     back: "뒤로",
     newThread: "새 대화",
@@ -102,7 +143,7 @@ const copy = {
     open: "열기",
     threadNotice: "이 화면의 대화는 새로고침하면 사라지는 내부 fixture예요.",
     runtimeNotice: "이 계정에 저장된 내부 mock 대화예요. 외부 AI에는 전송하지 않아요.",
-    liveRuntimeNotice: "이 계정의 대화예요. 질문과 필요한 최소 기록은 답변을 위해 OpenAI에 전송돼요.",
+    liveRuntimeNotice: "이 계정의 대화예요. 질문, 필요한 최소 기록과 첨부 사진은 답변을 위해 OpenAI에 전송돼요.",
     loading: "AI 환경을 준비하고 있어요.",
     loginRequired: "기록 화면에서 로그인한 뒤 다시 열어주세요.",
     retry: "다시 시도",
@@ -115,6 +156,13 @@ const copy = {
     medicalNotice: "의료인 미검수 가족 베타예요. 진단·치료 판단에 사용하지 마세요. 응급 상황은 119, 밤·휴일 소아상담은 #8000을 이용해주세요.",
     newTurnsOff: "새 AI 질문은 잠시 중지됐어요. 기존 대화와 기록 기능은 계속 사용할 수 있어요.",
     noBaby: "선택할 수 있는 아이가 없어요.",
+    attachPhoto: "사진 첨부",
+    removePhoto: "첨부 사진 삭제",
+    photoReady: "사진 1장 준비됨",
+    photoOneTurn: "원본은 저장하지 않고 이번 질문에만 사용해요.",
+    photoWasAttached: "사진 첨부 · 원본 미보관",
+    photoProcessing: "사진을 준비하고 있어요.",
+    photoInvalid: "사진을 처리하지 못했어요. JPEG, PNG 또는 WEBP 사진을 다시 선택해주세요.",
   },
   ja: {
     preview: "内部画面テスト",
@@ -125,7 +173,7 @@ const copy = {
     generalDetail: "HARUWAの記録は読み込みません",
     child: "赤ちゃん1に合わせて回答",
     childDetail: "選択した一人の最新記録だけを参考にします",
-    directInput: "会話に直接入力した内容は回答に使用されます。",
+    directInput: "会話に直接入力した内容と添付した写真は回答に使用されます。",
     onlineOnly: "AIへの質問にはインターネット接続が必要です。記録機能はオフラインでも引き続き使えます。",
     records: "記録に戻る",
     history: "自分の会話",
@@ -135,8 +183,9 @@ const copy = {
     consentTwo: "外部AI提供者へ送信した内容は安全確認のため最大30日残る場合があります。",
     consentThree: "もう一人の保護者の同意や会話とは共有されません。",
     consentFour: "医療従事者が確認した診療案内ではなく、診断・治療の判断には利用できません。",
+    consentPhoto: "添付写真はその質問だけに使用し、HARUWAには原本を保存しません。",
     consentCheck: "上記を確認し、AI機能の利用に同意します。",
-    liveConsentCheck: "外部AIへの送信と医療上の限界を確認し、利用に同意します。",
+    liveConsentCheck: "質問・選択した記録・添付写真の外部AI送信と医療上の限界を確認しました。",
     continue: "同意して続ける",
     back: "戻る",
     newThread: "新しい会話",
@@ -171,7 +220,7 @@ const copy = {
     open: "開く",
     threadNotice: "この画面の会話は再読み込みすると消える内部fixtureです。",
     runtimeNotice: "このアカウントに保存された内部mock会話です。外部AIには送信しません。",
-    liveRuntimeNotice: "このアカウントの会話です。質問と必要最小限の記録は回答のためOpenAIに送信されます。",
+    liveRuntimeNotice: "このアカウントの会話です。質問、必要最小限の記録、添付写真は回答のためOpenAIに送信されます。",
     loading: "AI環境を準備しています。",
     loginRequired: "記録画面でログインしてから、もう一度開いてください。",
     retry: "再試行",
@@ -184,6 +233,13 @@ const copy = {
     medicalNotice: "医療従事者未確認の家族ベータです。診断・治療の判断には使わないでください。緊急時は119、夜間・休日の小児相談は#8000をご利用ください。",
     newTurnsOff: "新しいAI質問は一時停止中です。既存の会話と記録機能は引き続き利用できます。",
     noBaby: "選択できる赤ちゃんがいません。",
+    attachPhoto: "写真を添付",
+    removePhoto: "添付写真を削除",
+    photoReady: "写真1枚を準備しました",
+    photoOneTurn: "原本は保存せず、今回の質問だけに使用します。",
+    photoWasAttached: "写真添付・原本は未保存",
+    photoProcessing: "写真を準備しています。",
+    photoInvalid: "写真を処理できませんでした。JPEG、PNG、WEBPの写真を選び直してください。",
   },
 } as const;
 
@@ -226,6 +282,9 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
   const [consentChecked, setConsentChecked] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [attachment, setAttachment] = useState<ImageAttachment | null>(null);
+  const [imagePending, setImagePending] = useState(false);
+  const [imageError, setImageError] = useState("");
   const [pending, setPending] = useState(false);
   const [online, setOnline] = useState(true);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -427,6 +486,8 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
     }
     cancelPendingResponse();
     setDraft("");
+    setAttachment(null);
+    setImageError("");
     setMessages([]);
     setCurrentThreadId(null);
     setSelectedBabyId(null);
@@ -544,12 +605,29 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
     }
   }
 
+  async function selectImage(file: File | undefined) {
+    if (!file || pending || imagePending) return;
+    setImagePending(true);
+    setImageError("");
+    try {
+      setAttachment(await imageAttachment(file));
+    } catch {
+      setAttachment(null);
+      setImageError(t.photoInvalid);
+    } finally {
+      setImagePending(false);
+    }
+  }
+
   async function sendMessage(value = draft) {
     const text = value.trim();
-    if (!text || text.length > 1_500 || pending || !online || (connectApi && !newTurnsEnabled)) return;
+    if (!text || text.length > 1_500 || pending || imagePending || !online || (connectApi && !newTurnsEnabled)) return;
+    const image = attachment;
     const messageId = connectApi ? crypto.randomUUID() : String(sequence.current++);
-    setMessages((current) => [...current, { id: messageId, role: "USER", text }]);
+    setMessages((current) => [...current, { id: messageId, role: "USER", text, imageAttached: Boolean(image) }]);
     setDraft("");
+    setAttachment(null);
+    setImageError("");
     setPending(true);
     setRuntimeError("");
     if (connectApi) {
@@ -569,6 +647,7 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
               clientTurnId: crypto.randomUUID(),
               text,
               locale: locale === "ko" ? "ko-KR" : "ja-JP",
+              ...(image ? { image: { dataUrl: image.dataUrl } } : {}),
             }),
           },
         );
@@ -681,6 +760,7 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
               <li><span>90</span><p>{t.consentOne}</p></li>
               <li><span>30</span><p>{t.consentTwo}</p></li>
               <li><span>1</span><p>{t.consentThree}</p></li>
+              <li><span><PhotoIcon /></span><p>{t.consentPhoto}</p></li>
               {liveBeta && <li><span>!</span><p>{t.consentFour}</p></li>}
             </ol>
             <label className={styles.consentCheck}>
@@ -765,7 +845,7 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
               {messages.map((message) => (
                 <div key={message.id} className={message.role === "USER" ? styles.userMessage : styles.assistantMessage}>
                   {message.role === "ASSISTANT" && <span className={styles.aiMonogram}>H</span>}
-                  <p data-testid="ai-message">{message.text}</p>
+                  <p data-testid="ai-message">{message.imageAttached && <span className={styles.photoMarker}><PhotoIcon />{t.photoWasAttached}</span>}{message.text}</p>
                 </div>
               ))}
               {pending && <div className={styles.pendingMessage}><span /><span /><span /><b className="sr-only">{t.generating}</b></div>}
@@ -785,12 +865,22 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
               )}
             </div>
             <form className={styles.composer} onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
+              {attachment && <div className={styles.attachmentPreview}>
+                <Image src={attachment.dataUrl} alt="" width={48} height={48} unoptimized />
+                <span><strong>{t.photoReady}</strong><small>{t.photoOneTurn}</small></span>
+                <button type="button" onClick={() => setAttachment(null)} aria-label={t.removePhoto}>×</button>
+              </div>}
+              {(imagePending || imageError) && <p className={styles.imageStatus} role={imageError ? "alert" : "status"}>{imageError || t.photoProcessing}</p>}
+              <label className={styles.attachButton} aria-label={t.attachPhoto}>
+                <PhotoIcon />
+                <input type="file" accept="image/*" disabled={pending || imagePending || (connectApi && !newTurnsEnabled)} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void selectImage(file); }} />
+              </label>
               <label>
                 <span className="sr-only">{t.placeholder}</span>
                 <textarea rows={1} maxLength={1_500} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={t.placeholder} disabled={pending || (connectApi && !newTurnsEnabled)} />
               </label>
               <span className={styles.characterCount}>{draft.length}/1500</span>
-              <button type="submit" disabled={!draft.trim() || pending || !online || (connectApi && !newTurnsEnabled)} aria-label={t.send}>↑</button>
+              <button type="submit" disabled={!draft.trim() || pending || imagePending || !online || (connectApi && !newTurnsEnabled)} aria-label={t.send}>↑</button>
             </form>
           </section>
         )}

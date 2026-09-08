@@ -32,6 +32,8 @@
 
 구현 상태: OpenAI Responses adapter, DB 비용 상한과 합성 평가 44건을 완료했고 초대된 부모 2명 전용 production 가족 beta를 활성화한다. 의료 검수 전 예외 범위는 [`ADR 0022`](../decisions/0022-family-beta-ai-activation-without-medical-review.md)에 고정한다.
 
+사진 입력은 v0.4.1 개발 중이다. 질문당 1장을 browser에서 제한된 JPEG로 변환해 최종 답변에만 일회성으로 사용하고 원본은 HARUWA에 저장하지 않는다. 세부 경계는 [`ADR 0023`](../decisions/0023-ephemeral-single-image-ai-input.md)을 따른다.
+
 - ChatGPT와 유사한 일반 대화 화면
 - 질문 주제가 아니라 개인 기록 사용 여부를 `일반 정보로 답변 / {아이 이름}에게 맞춰 답변`으로 명확히 선택
 - 사용자별·아이별 대화와 tool 문맥을 분리하고 아이 전환 시 이전 아이의 문맥을 전달하지 않음

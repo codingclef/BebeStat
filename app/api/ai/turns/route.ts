@@ -1,5 +1,6 @@
 import { aiError, aiJson, authenticateAiRequest, readAiMutationJson } from "@/lib/ai-api";
 import { mockAiProvider } from "@/lib/ai-provider";
+import { parseAiImageInput } from "@/lib/ai-image";
 import { createOpenAiProvider } from "@/lib/openai-ai-provider";
 import { SupabaseAiTurnStore } from "@/lib/ai-supabase-turn-store";
 import {
@@ -17,8 +18,8 @@ export const maxDuration = 45;
 export async function POST(request: Request) {
   try {
     const flags = assertAiNewTurnsEnabled();
-    const body = await readAiMutationJson(request);
-    if (!isExactObject(body, ["threadId", "clientTurnId", "text", "locale"])
+    const body = await readAiMutationJson(request, AI_RUNTIME_LIMITS.imageRequestBodyBytes);
+    if (!isExactObject(body, ["threadId", "clientTurnId", "text", "locale", "image"])
       || !isUuid(body.threadId)
       || !isUuid(body.clientTurnId)
       || typeof body.text !== "string"
@@ -27,6 +28,7 @@ export async function POST(request: Request) {
       || !isAiLocale(body.locale)) {
       throw new AiRuntimeError("AI_INVALID_REQUEST", 400);
     }
+    const image = parseAiImageInput(body.image);
 
     const { user, adminClient } = await authenticateAiRequest(request);
     const provider = flags.provider === "openai"
@@ -41,6 +43,7 @@ export async function POST(request: Request) {
         clientTurnId: body.clientTurnId,
         userText: body.text,
         locale: body.locale,
+        image,
       },
     );
 
