@@ -53,6 +53,18 @@ describe("AI API boundary", () => {
     });
   });
 
+  it("keeps the default mutation limit while allowing an explicit bounded route limit", async () => {
+    const body = JSON.stringify({ image: "x".repeat(9_000) });
+    const makeRequest = () => new Request("https://haruwa.example/api/ai/turns", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://haruwa.example" },
+      body,
+    });
+
+    await expect(readAiMutationJson(makeRequest())).rejects.toMatchObject({ status: 413 });
+    await expect(readAiMutationJson(makeRequest(), 10_000)).resolves.toEqual({ image: "x".repeat(9_000) });
+  });
+
   it("never exposes database messages or stack details in API errors", async () => {
     const response = aiError(new AiStoreError("42501"));
 

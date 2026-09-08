@@ -1,7 +1,12 @@
-export const AI_CONSENT_VERSION = "family-beta-v2";
+export const AI_CONSENT_VERSION = "family-beta-v3";
 
 export const AI_RUNTIME_LIMITS = {
   requestBodyBytes: 8_192,
+  imageRequestBodyBytes: 4_100_000,
+  imageBytes: 3_000_000,
+  imageSourceBytes: 20_000_000,
+  imageLongEdge: 2_048,
+  imagePixels: 2_048 * 2_048,
   userTextCharacters: 1_500,
   plannerTimeoutMs: 10_000,
   answerTimeoutMs: 30_000,

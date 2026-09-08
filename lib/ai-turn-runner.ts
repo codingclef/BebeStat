@@ -1,5 +1,6 @@
 import { validateFactRequestPlan } from "@/lib/ai-fact-plan";
 import { validateAiEvidence } from "@/lib/ai-evidence";
+import type { AiImageInput } from "@/lib/ai-image";
 import type { AiProvider, AiProviderAnswer, AiProviderUsage } from "@/lib/ai-provider";
 import {
   AI_RUNTIME_LIMITS,
@@ -45,6 +46,7 @@ export type AiTurnRunInput = {
   clientTurnId: string;
   userText: string;
   locale: AiLocale;
+  image: AiImageInput | null;
 };
 
 export type AiTurnRunResult = {
@@ -126,7 +128,13 @@ export async function runAiTurn(
 ): Promise<AiTurnRunResult> {
   const startedAt = Date.now();
   const context = await store.getThreadContext({ userId: input.userId, threadId: input.threadId });
-  const createdTurn = await store.createTurn(input);
+  const createdTurn = await store.createTurn({
+    userId: input.userId,
+    threadId: input.threadId,
+    clientTurnId: input.clientTurnId,
+    userText: input.userText,
+    locale: input.locale,
+  });
   if (!createdTurn.created) return createdTurn;
 
   const turnId = createdTurn.turnId;
@@ -191,6 +199,7 @@ export async function runAiTurn(
         locale: input.locale,
         userText: input.userText,
         facts,
+        image: input.image,
       }),
       Math.min(AI_RUNTIME_LIMITS.answerTimeoutMs, remainingMs),
     );

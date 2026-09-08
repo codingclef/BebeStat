@@ -1,5 +1,6 @@
 import type { FactRequestPlan } from "@/lib/ai-fact-plan";
 import type { AiEvidenceClaim } from "@/lib/ai-evidence";
+import type { AiImageInput } from "@/lib/ai-image";
 import type { AiLocale, AiThreadScope } from "@/lib/ai-runtime";
 
 export type AiProviderAnswer = {
@@ -34,6 +35,7 @@ export type AiProvider = {
     locale: AiLocale;
     userText: string;
     facts: unknown | null;
+    image?: AiImageInput | null;
   }): Promise<AiProviderAnswer>;
 };
 

@@ -57,6 +57,7 @@ const input = {
   clientTurnId: "client-turn-1",
   userText: "기저귀 기록을 알려줘",
   locale: "ko-KR" as const,
+  image: null,
 };
 
 describe("AI turn runner", () => {
@@ -98,6 +99,25 @@ describe("AI turn runner", () => {
       scope: "GENERAL",
       facts: null,
     }));
+  });
+
+  it("keeps image content out of planning and passes it once to the answer", async () => {
+    const store = makeStore("CHILD");
+    const provider = makeProvider();
+    const image = { dataUrl: "data:image/jpeg;base64,test", byteLength: 3, width: 1, height: 1 };
+
+    await runAiTurn(store, provider, { ...input, image });
+
+    expect(store.createTurn).toHaveBeenCalledWith({
+      userId: input.userId,
+      threadId: input.threadId,
+      clientTurnId: input.clientTurnId,
+      userText: input.userText,
+      locale: input.locale,
+    });
+    expect(provider.plan).toHaveBeenCalledWith({ locale: input.locale, userText: input.userText });
+    expect(provider.answer).toHaveBeenCalledOnce();
+    expect(provider.answer).toHaveBeenCalledWith(expect.objectContaining({ image }));
   });
 
   it("returns an idempotent existing turn without another provider request", async () => {

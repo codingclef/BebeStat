@@ -224,6 +224,7 @@ revision history 필수 회귀 테스트:
 - provider SDK는 공통 server adapter 한 곳에서만 호출한다. browser bundle에 provider secret을 넣거나 component에서 직접 호출하지 않는다.
 - prompt·응답 원문·건강 기록 fact bundle·email·token은 production log, analytics와 error tracker에 남기지 않는다.
 - AI provider 실패·timeout·rate limit은 AI turn 안에서 종료한다. IndexedDB mutation, sync queue, snapshot pull, Supabase sync retry를 유발하면 회귀다.
+- AI 사진은 browser에서 메타데이터를 제거한 JPEG 1장으로 제한하고 server에서 실제 byte·용량·해상도를 다시 검증한다. 사진을 Supabase·IndexedDB·Cache Storage·backup·log에 저장하거나 Luna fact planner에 보내지 않으며 실패 시 자동 retry하지 않는다.
 - server-side feature flag와 kill switch는 AI 신규 turn만 차단해야 하며 홈·기록·동기화·backup은 계속 동작해야 한다.
 - API는 feature flag와 허용 provider(`mock | openai`)를 모두 명시해야만 열리는 fail-closed 상태여야 한다. 신규 turn은 별도 new-turn flag가 켜져야 하며 환경 변수가 없거나 provider 값이 다르면 인증·DB 접근 전에 종료한다. `openai`는 server-only API key가 없으면 provider 호출 없이 종료한다.
 - 같은 `client_turn_id`를 다시 받아 `created=false`인 경우 planner, fact builder와 provider를 다시 호출하지 않는다. provider·plan·DB 실패를 자동 재시도하거나 다른 scope 답변으로 fallback하지 않는다.
