@@ -113,6 +113,16 @@ test("rotates away from a guide dismissed for today and restores it after expiry
   await expect(guideTitle).toHaveText(firstTitle);
 });
 
+test("groups expressed breast milk under the breast milk estimate", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page, "ko", localDateInputValue());
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await page.getByRole("button", { name: "유축 모유", exact: true }).click();
+  await page.locator(".amount-chips button").first().click();
+  await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
+  await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 모유 수유 후 2시간 30분");
+});
+
 test("shows the fixed next feeding estimate and hides it during active breastfeeding", async ({ page }) => {
   await configureDevice(page);
   await onboard(page, "ko", localDateInputValue());
@@ -126,7 +136,7 @@ test("shows the fixed next feeding estimate and hides it during active breastfee
   const recordedUntil = Date.now();
   const estimate = page.locator(".next-feeding-estimate");
   await expect(estimate).toBeVisible();
-  await expect(estimate).toContainText("분유 · 3시간 기준");
+  await expect(estimate).toContainText("마지막 분유 수유 후 3시간");
   expect([recordedFrom, recordedUntil].map((value) => tokyoClock(value + 180 * 60_000))).toContain(await estimate.locator("strong").innerText());
 
   const fourHoursAgo = Date.now() - 4 * 60 * 60_000;
