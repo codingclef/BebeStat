@@ -443,6 +443,48 @@ button.sync-status {
   font-size: 0.67rem;
 }
 
+.next-feeding-estimate {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  border-radius: 1rem;
+  background: var(--sage-soft);
+}
+
+.next-feeding-estimate > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.next-feeding-estimate p,
+.next-feeding-estimate span,
+.next-feeding-estimate small {
+  margin: 0;
+}
+
+.next-feeding-estimate p,
+.next-feeding-estimate span {
+  color: var(--sage-deep);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.next-feeding-estimate strong {
+  font-family: var(--font-soft);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.next-feeding-estimate small {
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
 .quick-section,
 .recent-section {
   padding-top: var(--space-xl);

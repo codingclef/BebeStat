@@ -11,6 +11,7 @@ import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import type { DevelopmentGuide } from "@/lib/development-guides";
+import { nextFeedingEstimate, type NextFeedingEstimate } from "@/lib/next-feeding";
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
@@ -183,6 +184,14 @@ function backupTimeLabel(value: string | null, locale: Locale) {
   return locale === "ko" ? `마지막 파일 저장 요청: ${formatted}` : `最終ファイル保存: ${formatted}`;
 }
 
+function nextFeedingBasis(estimate: NextFeedingEstimate, locale: Locale) {
+  const source = estimate.source === "BREAST" ? (locale === "ko" ? "모유" : "母乳")
+    : estimate.source === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳")
+    : (locale === "ko" ? "분유" : "ミルク");
+  const interval = estimate.intervalMinutes === 150 ? (locale === "ko" ? "2시간 30분" : "2時間30分") : (locale === "ko" ? "3시간" : "3時間");
+  return `${source} · ${interval} ${locale === "ko" ? "기준" : "基準"}`;
+}
+
 export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, aiEnabled = false, onCreateInvite, onSignOut }: { scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; aiEnabled?: boolean; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
@@ -246,6 +255,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
   const remoteEnabled = scopeId !== LOCAL_SCOPE_ID;
   const validationNow = Math.floor(tick / 60_000) * 60_000;
+  const nextFeeding = useMemo(() => activeBaby ? nextFeedingEstimate(data.snapshot, activeBaby.id, tick) : null, [activeBaby, data.snapshot, tick]);
   const validationIssues = useMemo(() => getCareValidationIssues(data.snapshot, validationNow), [data.snapshot, validationNow]);
   const attentionCount = validationIssues.length;
   const syncLabel = attentionCount > 0 ? (locale === "ko" ? `확인 필요 ${attentionCount}건` : `要確認 ${attentionCount}件`)
@@ -600,6 +610,12 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
               <div><strong>{metrics.stool}</strong><span>{t.stool}</span></div>
             </div>
           </section>
+
+          {nextFeeding && <section className="next-feeding-estimate" aria-labelledby="next-feeding-title">
+            <div><p id="next-feeding-title">{locale === "ko" ? "다음 수유 예상" : "次の授乳予想"}</p><strong>{formatClock(new Date(nextFeeding.expectedAt).toISOString(), locale)}</strong></div>
+            <span>{nextFeedingBasis(nextFeeding, locale)}{tick > nextFeeding.expectedAt ? (locale === "ko" ? " · 예상 시간이 지났어요" : "・予想時刻を過ぎています") : ""}</span>
+            <small>{locale === "ko" ? "마지막 수유 시작 시각을 기준으로 단순 계산한 시간이에요." : "前回の授乳開始時刻から単純計算した時刻です。"}</small>
+          </section>}
 
           <section className="quick-section" aria-labelledby="quick-title">
             <p className="eyebrow" id="quick-title">{t.quick} · {activeBaby.displayName}</p>
