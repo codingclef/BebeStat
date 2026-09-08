@@ -23,6 +23,14 @@ function localDateInputValue(date = new Date()) {
   return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
 }
 
+function tokyoDateTimeInputValue(timestamp: number) {
+  return new Date(timestamp + 9 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+function tokyoClock(timestamp: number) {
+  return new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Tokyo" }).format(new Date(timestamp));
+}
+
 async function assertNoHorizontalOverflow(page: Page) {
   const dimensions = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
@@ -103,6 +111,38 @@ test("rotates away from a guide dismissed for today and restores it after expiry
   await page.reload();
 
   await expect(guideTitle).toHaveText(firstTitle);
+});
+
+test("shows the fixed next feeding estimate and hides it during active breastfeeding", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page, "ko", localDateInputValue());
+  await expect(page.locator(".next-feeding-estimate")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await page.getByRole("button", { name: "분유", exact: true }).click();
+  await page.locator(".amount-chips button").first().click();
+  const recordedFrom = Date.now();
+  await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
+  const recordedUntil = Date.now();
+  const estimate = page.locator(".next-feeding-estimate");
+  await expect(estimate).toBeVisible();
+  await expect(estimate).toContainText("분유 · 3시간 기준");
+  expect([recordedFrom, recordedUntil].map((value) => tokyoClock(value + 180 * 60_000))).toContain(await estimate.locator("strong").innerText());
+
+  const fourHoursAgo = Date.now() - 4 * 60 * 60_000;
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".record-summary").first().click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+  await page.getByLabel("발생 시각", { exact: true }).fill(tokyoDateTimeInputValue(fourHoursAgo));
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await expect(estimate).toContainText("예상 시간이 지났어요");
+
+  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
+  await page.getByRole("button", { name: "뒤로", exact: true }).click();
+  await expect(page.locator(".next-feeding-estimate")).toHaveCount(0);
+  await assertNoHorizontalOverflow(page);
 });
 
 test("scrolls long screens inside the desktop app frame", async ({ page }) => {
