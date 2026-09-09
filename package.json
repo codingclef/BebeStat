@@ -22,7 +22,7 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.112.4",
     "dexie": "^4.4.5",
-    "next": "^16.3.3",
+    "next": "^16.3.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "web-push": "^3.6.7"
