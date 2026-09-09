@@ -18,7 +18,12 @@ async function accessToken() {
 
 async function registration() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return null;
-  return navigator.serviceWorker.getRegistration("/");
+  const current = await navigator.serviceWorker.getRegistration("/");
+  if (current?.active) return current;
+  return Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 3_000)),
+  ]);
 }
 
 async function supportsFeedingPush(worker: ServiceWorker) {
