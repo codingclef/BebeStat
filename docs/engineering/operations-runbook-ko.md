@@ -1,7 +1,7 @@
 # HARUWA 가족 beta 운영 runbook
 
 > 대상: v0.3 가족 2인 production
-> 갱신일: 2026-09-07
+> 갱신일: 2026-09-09
 
 ## 평상시
 
@@ -33,6 +33,14 @@
 3. GitHub quality workflow와 Vercel production 배포 성공을 확인한다.
 4. production의 CSP 등 보안 header, OTP, 기록 한 건, 동기화 상태를 확인한다.
 5. 동기화 변경이면 Supabase 요청량·CPU를 확인하고 두 기기 종료/수정 수렴을 확인한다.
+
+### 수유 알림 최초 설정
+
+1. `web-push generate-vapid-keys`로 한 쌍을 만들고 Vercel에 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT=https://haruwa.vercel.app`, 무작위 `HARUWA_NOTIFICATION_CRON_SECRET`을 설정한다.
+2. Supabase Vault에 production URL을 `haruwa_app_url`, 같은 cron secret을 `haruwa_notification_cron_secret` 이름으로 저장한다.
+3. migration 적용 뒤 service role로 `select public.configure_feeding_notification_jobs();`를 한 번 실행한다. `cron.job`에서 1분 발송 job과 매일 03:17 UTC cleanup job이 각각 하나인지 확인한다.
+4. 발송 실패를 조사할 때 `feeding_notification_deliveries`의 식별자·상태·HTTP code만 확인한다. endpoint나 key를 출력하거나 알림 문구·아이 이름을 별도 log에 남기지 않는다.
+5. 장애 시 두 cron job을 먼저 중지한다. 기록 원자료와 활성 구독은 삭제하지 않으며, 전달 이력·비활성 구독 cleanup은 14일·회당 500건 상한을 유지한다.
 
 ## 장애
 

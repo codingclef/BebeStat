@@ -23,4 +23,11 @@ describe("service worker safety policy", () => {
     expect(worker).toContain("Promise.allSettled");
     expect(worker).toContain("cache.put(request, response.clone())");
   });
+
+  it("shows feeding push notifications and returns to the selected baby", () => {
+    expect(worker).toContain('addEventListener("push"');
+    expect(worker).toContain('addEventListener("notificationclick"');
+    expect(worker).toContain("FEEDING_PUSH_V1");
+    expect(worker).toContain("open=feeding-alert");
+  });
 });

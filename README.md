@@ -68,7 +68,7 @@ GitHub PR은 `Code quality`와 `Mobile regressions` 검사를 모두 통과한 �
 
 Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬 `npm run db:test`를 모두 통과해야 한다. `Production health`는 6시간마다 앱 shell을 확인하고, `HARUWA_SUPABASE_URL`과 `HARUWA_SUPABASE_PUBLISHABLE_KEY` repository secret이 있으면 Auth/Data API도 확인한다. 운영 확인 절차는 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따른다.
 
-Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL과 publishable key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`는 최초 Auth user 준비, 가족 초대와 기본 비활성 AI server Route Handler에서만 사용하고 `HARUWA_INVITE_SECRET`은 초대 경로에서만 사용하며, 둘 다 브라우저 bundle에는 포함하지 않습니다.
+Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `HARUWA_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `HARUWA_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
 
 v0.4 AI는 모든 flag가 기본 비활성인 fail-closed 기능이다. 내부 검증은 `HARUWA_AI_PROVIDER=mock`, 초대된 부모 2명 production beta는 [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)에 따라 `HARUWA_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `HARUWA_AI_UI_PREVIEW_ENABLED=true`일 때만 열리며 실제 provider를 켜면 두 부모가 `family-beta-v2` 동의에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
 

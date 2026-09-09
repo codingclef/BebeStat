@@ -1,0 +1,51 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  sendNotification: vi.fn(),
+  setVapidDetails: vi.fn(),
+  rpc: vi.fn(),
+  from: vi.fn(),
+}));
+
+vi.mock("web-push", () => ({ default: { sendNotification: mocks.sendNotification, setVapidDetails: mocks.setVapidDetails } }));
+vi.mock("@/lib/supabase-server", () => ({
+  getServerConfig: () => ({ supabaseUrl: "https://example.supabase.co", publishableKey: "public", serviceRoleKey: "service" }),
+  createAdminClient: () => ({ rpc: mocks.rpc, from: mocks.from }),
+}));
+
+import { POST } from "./route";
+
+describe("feeding notification sender", () => {
+  beforeEach(() => {
+    vi.stubEnv("HARUWA_NOTIFICATION_CRON_SECRET", "cron-secret");
+    vi.stubEnv("NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY", "public-key");
+    vi.stubEnv("WEB_PUSH_PRIVATE_KEY", "private-key");
+    vi.stubEnv("WEB_PUSH_SUBJECT", "https://haruwa.example");
+    mocks.rpc.mockResolvedValue({ data: [{
+      delivery_id: "delivery-1", subscription_id: "subscription-1", care_event_id: "11111111-1111-4111-8111-111111111111",
+      baby_id: "baby-1", baby_name: "하루", endpoint: "https://push.example/1", p256dh: "key", auth: "auth", locale: "ko",
+    }], error: null });
+    const query = { in: vi.fn().mockResolvedValue({ error: null }) };
+    mocks.from.mockReturnValue({ update: vi.fn().mockReturnValue(query) });
+    mocks.sendNotification.mockResolvedValue({ statusCode: 201 });
+  });
+
+  afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
+
+  it("rejects callers without the private cron secret", async () => {
+    const response = await POST(new Request("https://haruwa.example/api/internal/feeding-notifications", { method: "POST" }));
+    expect(response.status).toBe(401);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("sends one localized, one-hour push and records acceptance", async () => {
+    const response = await POST(new Request("https://haruwa.example/api/internal/feeding-notifications", { method: "POST", headers: { Authorization: "Bearer cron-secret" } }));
+    expect(response.status).toBe(200);
+    expect(mocks.sendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: "https://push.example/1" }),
+      expect.stringContaining("하루의 다음 수유 예상 시간이 30분 지났어요."),
+      expect.objectContaining({ TTL: 3600, urgency: "normal" }),
+    );
+    await expect(response.json()).resolves.toEqual({ ok: true, claimed: 1, accepted: 1 });
+  });
+});

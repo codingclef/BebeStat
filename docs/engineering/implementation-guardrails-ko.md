@@ -148,6 +148,9 @@ revision history 필수 회귀 테스트:
 - offline 시작용 identity cache에는 마지막으로 서버에서 확인된 사용자·가족 UUID, 이메일, 역할만 versioned metadata로 저장한다. 기록 payload, token, 초대 code와 비밀정보는 넣지 않고 로그아웃 시 제거한다.
 - 로그인된 online 시작에서 가족 권한 조회가 실패했다고 `navigator.onLine`이 true인 상태로 오래된 identity를 적용하지 않는다. 명시적인 offline 상태에서만 마지막 검증 identity로 local scope를 연다.
 - worker 파일을 변경하면 `node --check public/sw.js`, 안전정책 test, production 등록 여부와 offline 재실행을 확인한다.
+- Web Push 권한은 사용자가 `수유 알림` switch를 누른 직접 동작 안에서만 요청한다. 권한 거절·미지원·구버전 worker는 자동 재요청이나 강제 worker 교체를 만들지 않는다.
+- 수유 알림은 아이별 최신 수유만 대상으로 하고 `(subscription_id, care_event_id)` unique 제약으로 기기별 1회를 보장한다. 한 번 선점한 전달은 자동 재시도하지 않고, 1시간이 지난 대상은 보내지 않는다.
+- 알림 전달 DB에는 endpoint·key·상태·식별자만 두고 알림 본문과 아이 이름을 저장하지 않는다. 전달 이력과 비활성 구독은 14일 뒤 일일 500건 상한으로 지우며 활성 구독은 일괄 만료하지 않는다.
 
 ## 10. 모바일 UI와 데이터 정확성
 
@@ -281,6 +284,14 @@ npm run db:test
 - 종료·pause·side 전환 후 열린 segment가 2개 이상 남지 않음
 - 상대 기기 종료가 다음 foreground sync 뒤 local 화면에서도 종료됨
 - 젖병의 선택 시간 기록이 모유 active timer·segment·wake lock 상태를 생성하거나 변경하지 않음
+
+### 수유 알림 변경 승인 기준
+
+- 모유·유축 모유는 시작 3시간, 분유는 시작 3시간 30분에만 대상이 됨
+- 새 수유, 진행 중 직수, 1시간 초과 지연 대상이 발송되지 않음
+- 같은 기기·수유 기록 조합이 두 번 선점되지 않음
+- 권한 요청은 사용자 switch 동작에서만 발생하고 로그아웃 시 구독 해제를 시도함
+- push endpoint table이 browser role에 노출되지 않고 14일 bounded cleanup이 유지됨
 
 ## 12. production 배포 점검
 

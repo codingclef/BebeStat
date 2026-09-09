@@ -43,6 +43,7 @@ import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { WeightChangeView } from "./AnalysisVisualization";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
+import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
@@ -233,6 +234,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
   const [developmentReturnView, setDevelopmentReturnView] = useState<"home" | "settings">("home");
   const [developmentInitialGuide, setDevelopmentInitialGuide] = useState<DevelopmentGuide | null>(null);
+  const notificationLinkHandledRef = useRef(false);
   const analysisScrollRef = useRef(0);
   const restoreAnalysisScrollRef = useRef<number | null>(null);
   const t = copy[locale];
@@ -254,6 +256,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
   const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
   const remoteEnabled = scopeId !== LOCAL_SCOPE_ID;
+  const feedingNotificationsConfigured = Boolean(process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY);
   const validationNow = Math.floor(tick / 60_000) * 60_000;
   const nextFeeding = useMemo(() => activeBaby ? nextFeedingEstimate(data.snapshot, activeBaby.id, tick) : null, [activeBaby, data.snapshot, tick]);
   const validationIssues = useMemo(() => getCareValidationIssues(data.snapshot, validationNow), [data.snapshot, validationNow]);
@@ -266,6 +269,22 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
     : data.snapshot.syncState?.status === "ERROR" ? (locale === "ko" ? "동기화 확인" : "同期を確認")
     : data.snapshot.pendingCount > 0 ? (locale === "ko" ? `대기 ${data.snapshot.pendingCount}건` : `待機 ${data.snapshot.pendingCount}件`)
     : (locale === "ko" ? "동기화됨" : "同期済み");
+
+  useEffect(() => {
+    if (notificationLinkHandledRef.current || data.snapshot.babies.length === 0) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("open") !== "feeding-alert") return;
+    notificationLinkHandledRef.current = true;
+    const timeout = window.setTimeout(() => {
+      const baby = data.snapshot.babies.find((item) => item.id === params.get("baby"));
+      if (baby) void data.setActiveBaby(baby.id);
+      setView("home");
+      params.delete("open");
+      params.delete("baby");
+      window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
+    }, 0);
+    return () => window.clearTimeout(timeout);
+  }, [data]);
 
   const metrics = useMemo(() => {
     const cutoff = summaryCutoff(summaryRange, tick);
@@ -725,6 +744,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             <div className="setting-copy"><strong>{t.theme}</strong><span>{locale === "ko" ? "새벽에는 어두운 화면을 권장해요" : "夜間はダーク画面がおすすめです"}</span></div>
             <div className="theme-options"><button className={themePreference === "system" ? "active" : ""} aria-pressed={themePreference === "system"} onClick={() => changeTheme("system")}><SystemThemeIcon /><span>{t.system}</span></button><button className={themePreference === "light" ? "active" : ""} aria-pressed={themePreference === "light"} onClick={() => changeTheme("light")}><SunIcon /><span>{t.light}</span></button><button className={themePreference === "dark" ? "active" : ""} aria-pressed={themePreference === "dark"} onClick={() => changeTheme("dark")}><MoonIcon /><span>{t.dark}</span></button></div>
           </section>
+          {remoteEnabled && feedingNotificationsConfigured && <FeedingNotificationSetting familyId={scopeId} locale={locale} />}
           <section className="baby-settings">
             <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>
             {data.snapshot.babies.map((baby) => {
