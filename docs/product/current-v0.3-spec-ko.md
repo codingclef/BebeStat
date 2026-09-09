@@ -1,7 +1,7 @@
 # HARUWA 현재 production 사양
 
 > 상태: production 기준 현재 사양
-> 확인일: 2026-09-07
+> 확인일: 2026-09-09
 > 배포: <https://haruwa.vercel.app>
 > 앱 버전: v0.4.0-beta.1
 
@@ -17,6 +17,7 @@
 - 타임라인 필터는 `전체 / 수유 / 기저귀 / 수면 / 측정 / 특이사항`이며, 측정은 체중·체온을 함께 포함한다.
 - 홈의 빠른 기록 아래에는 현재 아이의 달력 생후 일수에 맞는 성장·놀이 팁 한 건을 표시한다. 현재 시기에서 오늘 그만 보지 않은 콘텐츠를 달력 날짜마다 순환하며 대상 범위 밖이거나 오늘 모든 콘텐츠를 그만 봤으면 카드를 숨긴다.
 - 홈의 오늘 요약과 빠른 기록 사이에는 마지막 수유 시작 시각에서 직접 모유·유축 모유는 2시간 30분, 분유는 3시간을 더한 다음 수유 예상 시각을 표시한다. 계산 근거는 직수와 유축을 구분하지 않고 `마지막 모유 수유 후`, 분유는 `마지막 분유 수유 후`로 안내한다. 진행 중인 모유 수유나 분류 가능한 이전 수유가 없으면 숨기고, 예상 시각이 지났으면 해당 상태를 함께 표시한다. 이는 기록을 바탕으로 한 단순 계산이며 의료적 권고가 아니다.
+- 로그인한 가족은 `더보기 → 수유 알림`에서 기기별 알림을 직접 켤 수 있다. 마지막 수유 시작 시각을 기준으로 모유·유축 모유는 3시간, 분유는 3시간 30분이 되었을 때 아이 이름을 포함한 알림을 기기마다 한 번 보낸다. 새 수유가 기록되거나 직접 모유 수유가 계속 진행 중이면 이전 알림은 보내지 않으며, 예정 시각보다 1시간 넘게 지난 건은 폐기한다. 알림을 누르면 해당 아이의 홈으로 돌아온다.
 - 홈 카드를 누르면 해당 성장·놀이 콘텐츠가 펼쳐진 위치로 이동하고 제목에 초점을 맞춘다. `더보기`의 `성장·놀이`에서 일반 진입하면 모든 콘텐츠를 닫은 상태로 전체 안내 화면을 연다.
 - 홈 카드에서 `오늘은 이 내용 그만 보기`를 누르면 같은 기기에서 해당 콘텐츠를 오늘만 제외하고 즉시 다음 콘텐츠를 표시한다. 다음 도쿄 달력 날짜에는 자동으로 다시 순환 대상에 포함하며 가족 기기와 동기화하지 않는다.
 
@@ -75,6 +76,7 @@
 - 온라인에서 한 번 정상 로그인하고 앱 shell 준비가 끝난 기기는 비행기 모드에서도 앱을 다시 열어 IndexedDB에 기록할 수 있다. 최초 설치·로그인·가족 합류는 인터넷이 필요하다.
 - 마지막으로 서버에서 확인된 사용자·가족 UUID와 역할만 기기에 versioned metadata로 보관해 offline 시작 시 scope를 복원한다. 건강 기록은 계속 IndexedDB에만 저장하고 Cache Storage나 인증 metadata에 넣지 않는다.
 - service worker 설치 시 현재 production HTML이 참조하는 같은 origin의 `/_next/static/` 해시 asset을 명시적으로 준비한다. `/api`, Supabase 응답과 건강 기록 payload는 cache하지 않는다.
+- service worker는 사용자가 동의한 기기의 Web Push 표시와 알림 클릭 복귀만 담당한다. 알림 구독 endpoint·전달 상태는 서버에서 관리하고 본문과 아이 이름은 저장하지 않는다. 전달 이력과 비활성 구독은 14일 뒤 하루 최대 500건씩 삭제하며 활성 구독은 사용자가 끄거나 push provider가 만료를 알릴 때까지 유지한다.
 - offline에서 생성·수정한 기록은 local mutation으로 남고 연결 복구 후 기존 bounded sync에서 전송된다. 이를 위해 별도 polling, retry 또는 원격 요청 상한을 추가하지 않는다.
 - visible 상태의 30초 polling, 앱 시작·복귀·온라인 복귀·로컬 변경 시 bounded push/pull 규칙을 유지한다.
 - 한 pass 25 entity, 요청 timeout, backoff, context lock, terminal conflict 처리 상한을 유지한다.
@@ -108,6 +110,7 @@
 - 공개 서비스용 약관·지원·계정 복구는 후속 범위다.
 - 가족 beta의 browser session은 기기에서 명시적으로 로그아웃할 때까지 유지된다. 공개 제공 전에는 session 목록·원격 철회·지원 절차를 추가한다.
 - 암호화 백업은 현재 사용자가 직접 파일로 저장해야 하며 자동 원격 백업은 제공하지 않는다.
+- 수유 알림은 OS·browser의 best-effort 전달이며, 기기가 offline이거나 기록이 아직 Supabase에 동기화되지 않았으면 늦거나 누락될 수 있다. iPhone에서는 홈 화면에 추가한 PWA와 알림 허용이 필요하다.
 
 ## 9. v0.4 AI 가족 beta
 
@@ -119,4 +122,4 @@
 - 증상별 Safety Card와 의료 행동 기준은 아직 활성화하지 않는다. 소아과 의료인 검수와 공개 제공 검토는 후속 과제로 유지한다.
 - 질문 1,500자, 사용자 15 turn/현지일, 가족 25 turn/현지일, 사용자 동시 1·가족 동시 2 turn, 전체 40초 timeout을 적용한다. 월 15달러 application kill과 OpenAI project 월 20달러 hard limit은 신규 AI turn만 차단한다.
 
-동기화와 배포 안전 조건은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md), 성장·놀이 저장 결정은 [ADR 0014](../decisions/0014-versioned-bundled-development-guides.md)와 [ADR 0021](../decisions/0021-daily-development-guide-dismissal.md), 인증 재로그인과 최소 권한은 [ADR 0016](../decisions/0016-accepted-member-relogin-and-least-privilege.md)을 따른다.
+동기화와 배포 안전 조건은 [`implementation-guardrails-ko.md`](../engineering/implementation-guardrails-ko.md), 성장·놀이 저장 결정은 [ADR 0014](../decisions/0014-versioned-bundled-development-guides.md)와 [ADR 0021](../decisions/0021-daily-development-guide-dismissal.md), 인증 재로그인과 최소 권한은 [ADR 0016](../decisions/0016-accepted-member-relogin-and-least-privilege.md), 수유 알림은 [ADR 0023](../decisions/0023-feeding-overdue-web-push.md)을 따른다.

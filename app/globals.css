@@ -1453,6 +1453,49 @@ button.sync-status {
   line-height: 1.5;
 }
 
+.notification-switch {
+  display: inline-flex;
+  min-height: 2.75rem;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-md) 0 var(--space-xs);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--ink-secondary);
+  background: var(--surface-raised);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.notification-switch > span {
+  width: 2.35rem;
+  height: 1.35rem;
+  padding: 0.15rem;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.notification-switch > span::after {
+  display: block;
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+  content: "";
+  transition: transform 160ms ease;
+}
+
+.notification-switch.active {
+  color: var(--sage-deep);
+  border-color: var(--sage);
+}
+
+.notification-switch.active > span { background: var(--sage); }
+.notification-switch.active > span::after { transform: translateX(1rem); }
+.notification-switch:disabled { cursor: not-allowed; opacity: 0.62; }
+
 .data-review-entry-setting {
   padding: var(--space-md);
   border: 1px solid color-mix(in oklch, var(--sun) 62%, var(--line));

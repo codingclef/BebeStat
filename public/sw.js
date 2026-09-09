@@ -87,3 +87,37 @@ self.addEventListener("fetch", (event) => {
     })),
   );
 });
+
+self.addEventListener("message", (event) => {
+  if (event.data === "HARUWA_PUSH_CAPABILITY") event.ports[0]?.postMessage("FEEDING_PUSH_V1");
+});
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    const payload = event.data?.json();
+    if (!payload || typeof payload.title !== "string" || typeof payload.body !== "string" || typeof payload.babyId !== "string") return;
+    await self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      tag: `feeding-${payload.babyId}`,
+      data: { babyId: payload.babyId },
+    });
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const babyId = event.notification.data?.babyId;
+  const target = `/?open=feeding-alert&baby=${encodeURIComponent(typeof babyId === "string" ? babyId : "")}`;
+  event.waitUntil((async () => {
+    const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    const existing = windows[0];
+    if (existing) {
+      await existing.navigate(target);
+      await existing.focus();
+      return;
+    }
+    await clients.openWindow(target);
+  })());
+});

@@ -9,6 +9,7 @@ import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
 import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyIdentity } from "@/lib/family-identity-cache";
 import { getHaruwaDatabase } from "@/lib/local-db";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
+import { disableFeedingNotifications } from "@/lib/feeding-notifications-client";
 import { HaruwaApp } from "./HaruwaApp";
 
 type FamilyIdentity = { familyId: string; role: FamilyRole; members: FamilyRecorder[] };
@@ -233,6 +234,7 @@ export function HaruwaRoot({ aiEnabled = false }: { aiEnabled?: boolean }) {
 
   async function signOut() {
     if (!client) return;
+    await disableFeedingNotifications(true).catch(() => undefined);
     if (family) await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
     clearCachedFamilyIdentity(window.localStorage);
     if (session) await client.auth.signOut();
