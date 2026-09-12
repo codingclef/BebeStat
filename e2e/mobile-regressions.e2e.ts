@@ -155,6 +155,31 @@ test("shows the fixed next feeding estimate and hides it during active breastfee
   await assertNoHorizontalOverflow(page);
 });
 
+test("returns to an active breast timer after reopening unless the parent chose home", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
+  await expect(page.locator(".timer-screen")).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator(".timer-screen")).toBeVisible();
+  await page.getByRole("button", { name: "뒤로", exact: true }).click();
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await expect(page.locator(".active-timer-banner")).toBeVisible();
+
+  await page.locator(".active-timer-banner").click();
+  await page.reload();
+  await expect(page.locator(".timer-screen")).toBeVisible();
+  await page.getByRole("button", { name: "수유 끝내기", exact: true }).click();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await expect(page.locator(".active-timer-banner")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await expect(page.locator(".active-timer-banner")).toHaveCount(0);
+});
+
 test("scrolls long screens inside the desktop app frame", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await configureDevice(page);
