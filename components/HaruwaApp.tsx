@@ -52,6 +52,8 @@ type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
 type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
+const TIMER_HOME_STORAGE_KEY = "haruwa-timer-home-v1";
+
 const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> = {
   feeding: "FEEDING",
   diaper: "DIAPER",
@@ -207,6 +209,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [themePreference, setThemePreference] = useState<ThemePreference>("system");
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [view, setView] = useState<View>("home");
+  const timerViewRestoredRef = useRef(false);
+  const previousActiveTimerIdRef = useRef<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [timelineWindow, setTimelineWindow] = useState({ key: "", days: 7 });
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
@@ -248,6 +252,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const timelineSnapshot = useTimelineData(scopeId, tick ? activeBaby?.id ?? null : null, timelineCutoff, filter === "all" ? null : filterEventTypes[filter]);
   const timelineMaps = useMemo(() => eventMaps(timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments, timelineSnapshot.diaperDetails), [timelineSnapshot.diaperDetails, timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments]);
   const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
+  const activeTimerId = activeTimer?.eventId ?? null;
   const activeSleep = data.snapshot.events.find((event) => event.babyId === activeBaby?.id && event.eventType === "SLEEP" && !event.endedAt) ?? null;
   const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
   const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
@@ -285,6 +290,19 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
     }, 0);
     return () => window.clearTimeout(timeout);
   }, [data]);
+
+  useEffect(() => {
+    if (!data.ready) return;
+    const previousId = previousActiveTimerIdRef.current;
+    previousActiveTimerIdRef.current = activeTimerId;
+    if (!activeTimerId) {
+      window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
+      if (previousId) setView((current) => current === "timer" ? "home" : current);
+    } else if (!timerViewRestoredRef.current && window.sessionStorage.getItem(TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
+      setView("timer");
+    }
+    timerViewRestoredRef.current = true;
+  }, [activeTimerId, data.ready]);
 
   const metrics = useMemo(() => {
     const cutoff = summaryCutoff(summaryRange, tick);
@@ -481,7 +499,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   async function startTimer(side: "LEFT" | "RIGHT") {
     if (!activeBaby) return;
     setEntrySheet(null);
-    setView("timer");
+    openTimer();
     await data.startBreastFeeding(activeBaby.id, side);
     void requestWakeLock();
   }
@@ -506,7 +524,13 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
     showSaved(locale === "ko" ? `${activeBaby.displayName} · 수면을 시작했어요` : `${activeBaby.displayName}・睡眠を開始しました`);
   }
 
+  function openTimer() {
+    window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
+    setView("timer");
+  }
+
   function navigate(next: Exclude<View, "timer">) {
+    if (next === "home" && activeTimerId) window.sessionStorage.setItem(TIMER_HOME_STORAGE_KEY, activeTimerId);
     restoreAnalysisScrollRef.current = null;
     setView(next);
     setExpandedRecord(null);
@@ -605,7 +629,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
           <p className="baby-age">{babyAgeLabel(activeBaby, locale)}</p>
 
           {activeTimer && (
-            <button className="active-timer-banner" onClick={() => setView("timer")}>
+            <button className="active-timer-banner" onClick={openTimer}>
               <span><ClockIcon />{t.feedingNow}</span><strong>{formatDuration(totalSeconds)} · {t.breastContinue}</strong>
             </button>
           )}
@@ -639,7 +663,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
           <section className="quick-section" aria-labelledby="quick-title">
             <p className="eyebrow" id="quick-title">{t.quick} · {activeBaby.displayName}</p>
             <div className="quick-grid">
-              <button className="quick-action quick-primary" onClick={() => activeTimer ? setView("timer") : setEntrySheet("breast")}><ClockIcon /><span>{activeTimer ? t.breastContinue : t.breastStart}</span></button>
+              <button className="quick-action quick-primary" onClick={() => activeTimer ? openTimer() : setEntrySheet("breast")}><ClockIcon /><span>{activeTimer ? t.breastContinue : t.breastStart}</span></button>
               <button className="quick-action" onClick={openBottleEntry}><BottleIcon /><span>{t.bottle}</span></button>
               <button className="quick-action" onClick={() => void quickDiaper("urine")}><DropIcon /><span>{t.urine}</span></button>
               <button className="quick-action" onClick={() => void quickDiaper("stool")}><DiaperIcon /><span>{t.stool}</span></button>
@@ -661,7 +685,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
       {view === "timer" && activeTimer && (
         <div className="screen timer-screen">
           <header className="timer-header">
-            <button className="icon-button" aria-label={locale === "ko" ? "뒤로" : "戻る"} onClick={() => setView("home")}><ArrowLeftIcon /></button>
+            <button className="icon-button" aria-label={locale === "ko" ? "뒤로" : "戻る"} onClick={() => navigate("home")}><ArrowLeftIcon /></button>
             <span>{activeBaby.displayName}</span>
             <span className="wake-status"><i />{wakeStatus === "unavailable" ? t.wakeUnavailable : wakeStatus === "active" ? t.screenOn : t.wakePending}</span>
           </header>
