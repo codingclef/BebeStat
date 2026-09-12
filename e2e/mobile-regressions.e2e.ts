@@ -458,6 +458,25 @@ test("records and edits optional bottle feeding duration without mobile overflow
   await expect(page.locator(".record-bottle").first()).toContainText("10분");
 });
 
+test("keeps record edit inputs large enough to avoid iPhone focus zoom", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
+  await page.getByRole("button", { name: "수유 끝내기", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".record-breast .record-summary").first().click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+
+  const smallFields = await page.locator(".edit-sheet input, .edit-sheet select, .edit-sheet textarea").evaluateAll((fields) =>
+    fields.filter((field) => parseFloat(getComputedStyle(field).fontSize) < 16).map((field) => field.outerHTML.slice(0, 120)),
+  );
+  expect(smallFields).toEqual([]);
+  await page.getByLabel("1번째 구간 분").fill("6");
+  await assertNoHorizontalOverflow(page);
+});
+
 test("loads older timeline records seven days at a time", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);
