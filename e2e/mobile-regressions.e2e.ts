@@ -462,6 +462,7 @@ test("records and edits optional bottle feeding duration without mobile overflow
   await onboard(page);
 
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await expect(page.locator(".amount-chips button")).toHaveText(["40ml", "80ml", "100ml", "120ml"]);
   await page.getByRole("button", { name: "분유", exact: true }).click();
   await page.locator(".amount-chips button").first().click();
   await page.getByLabel("젖병 수유 시간 분").fill("12");
