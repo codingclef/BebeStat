@@ -22,6 +22,7 @@
 - 지원 범위를 벗어난 기록이 차트·요약을 오염시키지 않고 `확인 필요`에 아이·종류·시각·현재값·이유와 함께 표시되며, 수정 후 사라지고 같은 queue의 정상 기록은 계속 동기화되는지
 - 한국어·일본어 선택에 따라 document 언어가 바뀌고 pinch zoom을 막는 viewport 설정이 없는지
 - 수유 구간 분·초와 공통 발생 시각 등 기록 수정 입력란의 글자 크기가 16 CSS px 이상인지
+- 기록 수정의 발생·시작·종료 시각을 눌렀을 때 native 날짜·시간 선택기 호출 경로가 실행되는지
 - sheet가 열리면 뒤 화면이 접근성 tree와 Tab 순서에서 빠지고 닫을 때 이전 button으로 focus가 돌아가는지
 - production 응답에 CSP, frame/MIME/referrer/device API 제한 header가 있는지
 - online에서 한 번 연 PWA가 비행기 모드 재실행 후에도 기존 아이를 표시하고 새 기록을 IndexedDB에 저장하는지
@@ -54,6 +55,7 @@
 - [ ] 펼친 portrait에서 iPhone과 같은 핵심 기능이 동작한다.
 - [ ] flex mode 또는 약 344×620 CSS px 높이에서 타이머와 주 동작이 hinge 위쪽의 편한 위치에 있다.
 - [ ] Samsung/Chrome native 날짜·시간 입력이 잘리지 않고 값이 왼쪽부터 정상 정렬된다.
+- [ ] 기록 수정에서 발생·시작·종료 시각을 누르면 native 날짜·시간 선택기가 바로 열린다.
 - [ ] 접기·펼치기 뒤에 viewport, scroll, 진행 중 타이머가 올바르게 복원된다.
 
 ## 3. 변경 종류별 최소 조합
