@@ -320,6 +320,24 @@ test("groups records by the actual local calendar date", async ({ page }) => {
   await expect(page.locator(".timeline-date-group .date-label")).toHaveText(["오늘", "어제"]);
 });
 
+test("opens the native date-time picker from a record edit", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".record-diaper .record-summary").first().click();
+  await page.getByRole("button", { name: "기록 수정", exact: true }).click();
+
+  const field = page.getByLabel("발생 시각", { exact: true });
+  await field.evaluate((input: HTMLInputElement) => {
+    input.showPicker = () => { input.dataset.pickerOpened = "true"; };
+  });
+  await field.click();
+
+  await expect(field).toHaveAttribute("data-picker-opened", "true");
+});
+
 test("keeps record sheets isolated and saves a past measurement minute", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);

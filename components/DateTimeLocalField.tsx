@@ -24,6 +24,13 @@ export function DateTimeLocalField({ label, value, onChange }: DateTimeLocalFiel
           type="datetime-local"
           value={value}
           aria-label={label}
+          onClick={(event) => {
+            try {
+              event.currentTarget.showPicker?.();
+            } catch {
+              // Keep the browser's native click behavior as the fallback.
+            }
+          }}
           onChange={(event) => onChange(event.target.value)}
         />
       </span>
