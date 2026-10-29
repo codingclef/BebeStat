@@ -17,7 +17,7 @@ import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDurati
 import { useCareData } from "@/lib/use-care-data";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
+import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
 import styles from "./HaruwaApp.module.css";
 import {
   ArrowLeftIcon,
@@ -68,7 +68,7 @@ const copy = {
     quick: "빠른 기록", breastStart: "모유 시작", breastContinue: "수유 계속", bottle: "젖병 수유", recent: "최근 기록",
     seeAll: "전체 보기", home: "홈", records: "타임라인", settings: "설정", feedingNow: "모유 수유 중", screenOn: "화면 켜짐",
     wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
-    pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중 반대쪽을 누르면 바로 전환되고, 일시정지 중 반대쪽을 누르면 그쪽으로 바로 다시 시작해요. 30분이 지나면 확인만 안내하고 자동으로 종료하지 않아요.",
+    pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중 반대쪽을 누르면 바로 전환되고, 일시정지 중 반대쪽을 누르면 그쪽으로 바로 다시 시작해요. 일시정지를 제외한 좌우 수유 시간이 합계 30분이 되면 자동으로 종료하고 기록해요.",
     timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", sleepFilter: "수면", measurementFilter: "측정", observationFilter: "특이사항", today: "오늘", occurredAt: "발생 시각",
     recordedBy: "기록한 사람", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
     system: "시스템", light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
@@ -83,7 +83,7 @@ const copy = {
     quick: "クイック記録", breastStart: "母乳を開始", breastContinue: "授乳を続ける", bottle: "哺乳びん", recent: "最近の記録",
     seeAll: "すべて見る", home: "ホーム", records: "履歴", settings: "設定", feedingNow: "授乳中", screenOn: "画面オン",
     wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
-    pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すとすぐ切り替わり、一時停止中に反対側を押すとその側でそのまま再開します。30分後に確認を表示しますが、自動では終了しません。",
+    pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すとすぐ切り替わり、一時停止中に反対側を押すとその側でそのまま再開します。一時停止を除いた左右の授乳時間が合計30分になると、自動で終了して記録します。",
     timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", sleepFilter: "睡眠", measurementFilter: "測定", observationFilter: "特記事項", today: "今日", occurredAt: "発生時刻",
     recordedBy: "記録者", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
     system: "システム", light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
@@ -226,7 +226,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [birthDate, setBirthDate] = useState("");
   const [birthTime, setBirthTime] = useState("");
   const [tick, setTick] = useState(() => Date.now());
-  const [notifiedTimerId, setNotifiedTimerId] = useState<string | null>(null);
+  const autoFinishedTimerIdsRef = useRef(new Set<string>());
   const [logoutConfirm, setLogoutConfirm] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteBusy, setInviteBusy] = useState(false);
@@ -257,7 +257,9 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
   const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
   const timerSegments = activeTimer ? maps.segments.get(activeTimer.eventId) ?? [] : [];
-  const timerTotals = sideTotals(timerSegments, tick);
+  const clockOffset = data.snapshot.syncState?.serverClockOffsetMs;
+  const timerNow = tick + (Number.isFinite(clockOffset) ? clockOffset ?? 0 : 0);
+  const timerTotals = sideTotals(timerSegments, timerNow);
   const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
   const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
   const remoteEnabled = scopeId !== LOCAL_SCOPE_ID;
@@ -404,13 +406,19 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   }, [editingId, entrySheet]);
 
   useEffect(() => {
-    if (!activeTimer || activeTimer.paused || totalSeconds < 1800 || notifiedTimerId === activeTimer.eventId) return;
-    const timeout = window.setTimeout(() => {
-      setNotifiedTimerId(activeTimer.eventId);
-      setSnackbar({ message: locale === "ko" ? "30분째 수유 중이에요. 계속 진행 중인지 확인해주세요." : "授乳開始から30分です。続けているか確認してください。" });
-    }, 0);
-    return () => window.clearTimeout(timeout);
-  }, [activeTimer, locale, notifiedTimerId, totalSeconds]);
+    const attempted = autoFinishedTimerIdsRef.current;
+    for (const eventId of attempted) {
+      if (!data.snapshot.activeTimers.some((timer) => timer.eventId === eventId)) attempted.delete(eventId);
+    }
+    for (const timer of data.snapshot.activeTimers) {
+      if (attempted.has(timer.eventId) || !breastFeedingLimitReachedAt(maps.segments.get(timer.eventId) ?? [], timerNow)) continue;
+      // Attempt once per timer; storage errors stay visible for manual completion.
+      attempted.add(timer.eventId);
+      void data.finishBreastFeeding(timer.eventId).then(() => {
+        setSnackbar({ message: locale === "ko" ? "수유 시간이 30분이 되어 자동으로 종료하고 기록했어요." : "授乳時間が30分になったため、自動で終了して記録しました。" });
+      }).catch(() => undefined);
+    }
+  }, [data, locale, maps.segments, timerNow]);
 
   function showSaved(message: string, action?: string, onAction?: () => void) {
     setSnackbar({ message, action, onAction });
@@ -506,7 +514,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
 
   async function finishTimer() {
     if (!activeTimer) return;
-    const minutes = Math.max(1, Math.floor(totalSeconds / 60));
+    const minutes = Math.max(1, Math.floor(Math.min(totalSeconds, 1800) / 60));
     await data.finishBreastFeeding(activeTimer.eventId);
     await releaseWakeLock();
     setView("home");

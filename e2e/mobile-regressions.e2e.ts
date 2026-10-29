@@ -180,6 +180,60 @@ test("returns to an active breast timer after reopening unless the parent chose 
   await expect(page.locator(".active-timer-banner")).toHaveCount(0);
 });
 
+test("automatically finishes at 30 minutes across both sides while excluding pauses", async ({ page }) => {
+  const startedAt = Date.parse("2026-10-28T01:00:00.000Z");
+  await page.clock.setFixedTime(startedAt);
+  await configureDevice(page);
+  await onboard(page);
+  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
+  await expect(page.locator(".timer-note")).toContainText("합계 30분이 되면 자동으로 종료");
+
+  await page.clock.setFixedTime(startedAt + 10 * 60_000);
+  await page.locator(".side-switch button").nth(1).click();
+  await expect(page.locator(".side-switch button").nth(1)).toHaveClass("active");
+  await page.clock.setFixedTime(startedAt + 20 * 60_000);
+  await page.getByRole("button", { name: "일시정지", exact: true }).click();
+  await expect(page.locator(".timer-state")).toContainText("잠시 멈춤");
+  await page.clock.setFixedTime(startedAt + 80 * 60_000);
+  await expect(page.locator(".timer-clock small")).toHaveText("전체 20:00");
+  await page.getByRole("button", { name: "계속하기", exact: true }).click();
+  await expect(page.locator(".timer-state")).toContainText("오른쪽 수유");
+  await page.clock.setFixedTime(startedAt + 90 * 60_000 - 1000);
+  await expect(page.locator(".timer-clock small")).toHaveText("전체 29:59");
+  await page.getByRole("button", { name: "뒤로", exact: true }).click();
+  await expect(page.locator(".active-timer-banner")).toBeVisible();
+
+  await page.clock.setFixedTime(startedAt + 90 * 60_000);
+  await expect(page.locator(".active-timer-banner")).toHaveCount(0);
+  await expect(page.getByText("수유 시간이 30분이 되어 자동으로 종료하고 기록했어요.", { exact: true })).toBeVisible();
+  await expect(page.locator(".record-breast")).toContainText("왼쪽 10분 · 오른쪽 20분");
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await expect(page.locator(".active-timer-banner")).toHaveCount(0);
+  await expect(page.locator(".record-breast")).toContainText("왼쪽 10분 · 오른쪽 20분");
+});
+
+test("caps an overdue breast timer at 30 minutes when the app reopens", async ({ page }) => {
+  const startedAt = Date.parse("2026-10-28T01:00:00.000Z");
+  await page.clock.setFixedTime(startedAt);
+  await configureDevice(page, "ja", "dark");
+  await onboard(page, "ja");
+  await page.getByRole("button", { name: "母乳を開始", exact: true }).click();
+  await page.getByRole("button", { name: "左 左から", exact: true }).click();
+  await expect(page.locator(".timer-note")).toContainText("合計30分になると、自動で終了");
+  await page.goto("about:blank");
+  await page.clock.setFixedTime(startedAt + 45 * 60_000);
+  await page.goto("/");
+
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await expect(page.locator(".active-timer-banner")).toHaveCount(0);
+  await expect(page.locator(".record-breast")).toContainText("左 30分 · 右 0分");
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await expect(page.locator(".record-breast")).toContainText("左 30分 · 右 0分");
+});
+
 test("scrolls long screens inside the desktop app frame", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await configureDevice(page);

@@ -180,6 +180,57 @@ describe("CareRepository", () => {
     ]);
   });
 
+  it("caps a delayed finish at 30 minutes across both sides, excluding pauses", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    await repository.switchBreastSide(eventId, "RIGHT", "2026-08-25T00:10:00.000Z");
+    await repository.pauseBreastFeeding(eventId, "2026-08-25T00:20:00.000Z");
+    await repository.resumeBreastFeeding(eventId, "2026-08-25T00:50:00.000Z");
+    await repository.finishBreastFeeding(eventId, "2026-08-25T01:10:00.000Z");
+
+    expect((await repository.snapshot()).activeTimers).toHaveLength(0);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ endedAt: "2026-08-25T01:00:00.000Z", updatedAt: "2026-08-25T01:10:00.000Z" });
+    expect((await db.feedingSegments.where("eventId").equals(eventId).sortBy("sequence")).map((segment) => [segment.side, segment.startedAt, segment.endedAt])).toEqual([
+      ["LEFT", "2026-08-25T00:00:00.000Z", "2026-08-25T00:10:00.000Z"],
+      ["RIGHT", "2026-08-25T00:10:00.000Z", "2026-08-25T00:20:00.000Z"],
+      ["RIGHT", "2026-08-25T00:50:00.000Z", "2026-08-25T01:00:00.000Z"],
+    ]);
+  });
+
+  it("handles queued side and pause commands after the limit without retaining excess segments", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    const actions = [
+      repository.switchBreastSide(eventId, "RIGHT", "2026-08-25T00:10:00.000Z"),
+      repository.pauseBreastFeeding(eventId, "2026-08-25T00:35:00.000Z"),
+      repository.switchBreastSide(eventId, "LEFT", "2026-08-25T00:40:00.000Z"),
+      repository.finishBreastFeeding(eventId, "2026-08-25T00:45:00.000Z"),
+      repository.resumeBreastFeeding(eventId, "2026-08-25T00:46:00.000Z"),
+    ];
+    await Promise.all(actions);
+
+    expect((await repository.snapshot()).activeTimers).toHaveLength(0);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ endedAt: "2026-08-25T00:30:00.000Z" });
+    expect((await db.feedingSegments.where("eventId").equals(eventId).sortBy("sequence")).map((segment) => [segment.side, segment.endedAt])).toEqual([
+      ["LEFT", "2026-08-25T00:10:00.000Z"],
+      ["RIGHT", "2026-08-25T00:30:00.000Z"],
+    ]);
+  });
+
+  it("finishes only once when multiple contexts complete the same timer", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startBreastFeeding(baby.id, "LEFT", "2026-08-25T00:00:00.000Z");
+    const otherRepository = new CareRepository(db);
+    await Promise.all([
+      repository.finishBreastFeeding(eventId, "2026-08-25T00:30:00.000Z"),
+      otherRepository.finishBreastFeeding(eventId, "2026-08-25T00:35:00.000Z"),
+    ]);
+    await repository.finishBreastFeeding(eventId, "2026-08-25T00:40:00.000Z");
+
+    expect(await db.careEvents.get(eventId)).toMatchObject({ endedAt: "2026-08-25T00:30:00.000Z", version: 2 });
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(2);
+  });
+
   it("serializes rapid timer actions and resumes immediately on the opposite side", async () => {
     const baby = await createBaby();
     const eventId = await repository.startBreastFeeding(baby.id, "RIGHT", "2026-08-25T00:00:00.000Z");

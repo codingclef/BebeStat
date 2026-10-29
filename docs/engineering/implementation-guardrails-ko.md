@@ -105,6 +105,7 @@ revision history 필수 회귀 테스트:
 4. pause 중 반대쪽 선택은 side 변경, 새 segment, `paused: false`를 한 transaction으로 저장한다.
 5. pause 중 같은 쪽 선택은 아무 동작도 하지 않는다.
 6. 다른 기기의 완료를 pull하면 열린 local segment와 active timer를 원격 완료 상태로 맞춘다.
+7. 모유 타이머의 자동 종료는 좌우 segment의 실제 시간 합계 30분을 기준으로 하고 일시정지는 제외한다. background·재실행으로 늦게 처리해도 30분 도달 시각으로 segment와 event를 닫고, `updatedAt`은 실제 처리 시각으로 유지한다. 완료된 타이머의 중복 종료는 mutation을 만들지 않으며, 저장 실패 시 자동 반복하지 않고 오류와 수동 종료 경로를 유지한다.
 
 필수 회귀 테스트:
 
@@ -112,6 +113,8 @@ revision history 필수 회귀 테스트:
 - pause 중 반대쪽 선택만으로 새 방향이 실행되는지
 - pause 중 같은 쪽 선택은 정지 상태를 유지하는지
 - 상대 기기에서 종료한 event를 pull하면 local timer가 제거되는지
+- 30분 직전에는 진행하고 정확히 도달하면 종료하며, 좌우 전환·일시정지·재실행에도 합계 30분으로 저장되는지
+- 한도 이후 빠른 입력으로 생성된 segment는 자동 종료 시 한도 안으로 정리하고, 여러 context의 중복 종료가 추가 mutation을 만들지 않는지
 
 ## 7. 백업·복구와 migration
 

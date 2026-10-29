@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { formatClock, formatDateTimeLocalLabel, fromDateTimeLocal, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
+import type { FeedingSegment } from "./domain";
+import { breastFeedingLimitReachedAt, formatClock, formatDateTimeLocalLabel, fromDateTimeLocal, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
+
+describe("breastFeedingLimitReachedAt", () => {
+  const segments: FeedingSegment[] = [
+    { id: "left", eventId: "feeding", sequence: 1, side: "LEFT", startedAt: "2026-08-25T00:00:00.250Z", endedAt: "2026-08-25T00:10:00.500Z" },
+    { id: "right", eventId: "feeding", sequence: 2, side: "RIGHT", startedAt: "2026-08-25T00:20:00.000Z", endedAt: null },
+  ];
+
+  it("sums both sides without counting pauses or rounding away milliseconds", () => {
+    expect(breastFeedingLimitReachedAt(segments, Date.parse("2026-08-25T00:39:59.749Z"))).toBeNull();
+    expect(breastFeedingLimitReachedAt(segments, Date.parse("2026-08-25T00:39:59.750Z"))).toBe("2026-08-25T00:39:59.750Z");
+    expect(breastFeedingLimitReachedAt([...segments].reverse(), Date.parse("2026-08-25T01:00:00.000Z"))).toBe("2026-08-25T00:39:59.750Z");
+  });
+
+  it("does not expire empty or paused timers below 30 minutes", () => {
+    expect(breastFeedingLimitReachedAt([], Date.parse("2026-08-25T01:00:00.000Z"))).toBeNull();
+    expect(breastFeedingLimitReachedAt(segments.slice(0, 1), Date.parse("2026-08-25T01:00:00.000Z"))).toBeNull();
+  });
+});
 
 describe("summaryCutoff", () => {
   it("uses the exact rolling 24-hour boundary", () => {
