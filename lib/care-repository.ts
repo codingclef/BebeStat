@@ -22,6 +22,7 @@ import { HaruwaDatabase } from "./local-db";
 import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
 import { MAX_FUTURE_EVENT_MS } from "./care-validation";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
+import { breastFeedingLimitReachedAt } from "./time";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
 
@@ -564,16 +565,24 @@ export class CareRepository {
   async finishBreastFeeding(eventId: string, requestedEndedAt?: string) {
     if (requestedEndedAt) assertEventTimestamp(requestedEndedAt);
     return this.enqueueFeedingTimerOperation(eventId, async () => {
-      const endedAt = requestedEndedAt ?? await this.editTimestamp();
+      const at = requestedEndedAt ?? await this.editTimestamp();
       await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
         const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
         if (!event) throw new Error("Feeding timer not found");
+        if (event.endedAt || !state.activeTimers.some((timer) => timer.eventId === eventId)) return;
         const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
-        const open = segments.find((segment) => !segment.endedAt);
-        if (open) await this.db.feedingSegments.put({ ...open, endedAt });
-        const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: endedAt, updatedBy: this.editedBy(event) };
+        const limitAt = breastFeedingLimitReachedAt(segments, Date.parse(at));
+        const endedAt = limitAt ?? at;
+        for (const segment of segments) {
+          if (limitAt && Date.parse(segment.startedAt) >= Date.parse(limitAt)) {
+            await this.db.feedingSegments.delete(segment.id);
+          } else if (!segment.endedAt || Date.parse(segment.endedAt) > Date.parse(endedAt)) {
+            await this.db.feedingSegments.put({ ...segment, endedAt });
+          }
+        }
+        const updatedEvent = { ...event, endedAt, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
         await this.db.careEvents.put(updatedEvent);
-        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((item) => item.eventId !== eventId), updatedAt: endedAt });
+        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.filter((item) => item.eventId !== eventId), updatedAt: at });
         await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
       });
     });

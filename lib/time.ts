@@ -83,6 +83,18 @@ export function sideTotals(segments: FeedingSegment[], now = Date.now()) {
   }, { LEFT: 0, RIGHT: 0 });
 }
 
+export function breastFeedingLimitReachedAt(segments: FeedingSegment[], now = Date.now()) {
+  let remainingMs = 30 * 60 * 1000;
+  for (const segment of [...segments].sort((left, right) => left.sequence - right.sequence)) {
+    const start = Date.parse(segment.startedAt);
+    const end = segment.endedAt ? Date.parse(segment.endedAt) : now;
+    const durationMs = Math.max(0, end - start);
+    if (durationMs >= remainingMs) return new Date(start + remainingMs).toISOString();
+    remainingMs -= durationMs;
+  }
+  return null;
+}
+
 export function babyAgeLabel(baby: Baby, locale: "ko" | "ja", now = new Date()) {
   const birth = new Date(`${baby.birthDate}T${baby.birthTime ?? "00:00"}:00+09:00`);
   const elapsedMs = Math.max(0, now.getTime() - birth.getTime());
