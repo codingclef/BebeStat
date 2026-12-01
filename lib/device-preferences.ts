@@ -53,7 +53,8 @@ export function readFeedingIntervals(storage: StorageReader): FeedingIntervals {
       const raw = storage.getItem(FEEDING_INTERVAL_STORAGE_KEYS[field]);
       if (raw !== null && /^[1-9][0-9]{1,2}$/.test(raw)) {
         const minutes = Number(raw);
-        if (isFeedingIntervalMinutes(minutes)) return minutes;
+        const wasSelectable = minutes >= 30 && minutes <= 480 && minutes % 15 === 0;
+        if (wasSelectable || isFeedingIntervalMinutes(minutes)) return minutes;
       }
     } catch {
       return DEFAULT_FEEDING_INTERVALS[field];

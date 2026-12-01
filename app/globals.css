@@ -1459,35 +1459,56 @@ button.sync-status {
   min-width: 0;
 }
 
-.feeding-interval-field label {
+.feeding-interval-label {
   font-size: 0.85rem;
   font-weight: 700;
+}
+
+.feeding-interval-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
 }
 
 .feeding-interval-select {
   position: relative;
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 .feeding-interval-select select {
   width: 100%;
-  min-height: 44px;
-  padding: 0 2.75rem 0 var(--space-md);
+  min-height: 46px;
+  padding: 0 2.25rem 0 var(--space-md);
   appearance: none;
   border: 1px solid var(--line-strong);
   border-radius: 0.75rem;
   background: var(--surface-raised);
   color: var(--ink);
   font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.feeding-interval-select select:disabled {
+  opacity: 1;
+  background: var(--surface-soft);
+  color: var(--ink-secondary);
 }
 
 .feeding-interval-select svg {
   position: absolute;
-  right: var(--space-md);
+  right: var(--space-sm);
   width: 1.25rem;
   height: 1.25rem;
   pointer-events: none;
+}
+
+.feeding-interval-hint {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  line-height: 1.5;
 }
 
 .notification-switch {
