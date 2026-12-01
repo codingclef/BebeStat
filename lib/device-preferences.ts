@@ -1,4 +1,5 @@
 import type { Locale } from "./domain";
+import { DEFAULT_FEEDING_INTERVALS, isFeedingIntervalMinutes, type FeedingIntervals } from "./next-feeding";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = "system" | Theme;
@@ -6,6 +7,10 @@ export type ThemePreference = "system" | Theme;
 export const LOCALE_STORAGE_KEY = "haruwa-locale";
 export const THEME_STORAGE_KEY = "haruwa-theme";
 export const DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY = "haruwa-dismissed-development-guides-daily-v1";
+export const FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
+  breastMilkMinutes: "haruwa-next-feeding-breast-minutes",
+  formulaMinutes: "haruwa-next-feeding-formula-minutes",
+};
 
 type StorageReader = Pick<Storage, "getItem">;
 type StorageWriter = Pick<Storage, "setItem">;
@@ -40,6 +45,27 @@ export function saveLocale(storage: StorageWriter, locale: Locale) {
 
 export function saveThemePreference(storage: StorageWriter, theme: ThemePreference) {
   storage.setItem(THEME_STORAGE_KEY, theme);
+}
+
+export function readFeedingIntervals(storage: StorageReader): FeedingIntervals {
+  function read(field: keyof FeedingIntervals) {
+    try {
+      const raw = storage.getItem(FEEDING_INTERVAL_STORAGE_KEYS[field]);
+      if (raw !== null && /^[1-9][0-9]{1,2}$/.test(raw)) {
+        const minutes = Number(raw);
+        if (isFeedingIntervalMinutes(minutes)) return minutes;
+      }
+    } catch {
+      return DEFAULT_FEEDING_INTERVALS[field];
+    }
+    return DEFAULT_FEEDING_INTERVALS[field];
+  }
+  return { breastMilkMinutes: read("breastMilkMinutes"), formulaMinutes: read("formulaMinutes") };
+}
+
+export function saveFeedingInterval(storage: StorageWriter, field: keyof FeedingIntervals, minutes: number) {
+  if (!isFeedingIntervalMinutes(minutes)) throw new RangeError("Invalid feeding interval");
+  storage.setItem(FEEDING_INTERVAL_STORAGE_KEYS[field], String(minutes));
 }
 
 export function readDismissedDevelopmentGuides(storage: StorageReader, dateKey: string) {

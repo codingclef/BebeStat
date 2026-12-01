@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
   DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY,
+  FEEDING_INTERVAL_STORAGE_KEYS,
   LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   parseLocale,
   parseThemePreference,
   readDismissedDevelopmentGuides,
   readDevicePreferences,
+  readFeedingIntervals,
   resolveInitialLocale,
   resolveTheme,
   saveLocale,
   saveDismissedDevelopmentGuides,
+  saveFeedingInterval,
   saveThemePreference,
 } from "./device-preferences";
 
@@ -42,6 +45,37 @@ describe("device preferences", () => {
     expect(resolveTheme("system", false)).toBe("light");
     expect(resolveTheme("light", true)).toBe("light");
     expect(resolveTheme("dark", false)).toBe("dark");
+  });
+
+  it("stores interval bounds independently and rejects an invalid step", () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, value); },
+    };
+    expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 150, formulaMinutes: 180 });
+    saveFeedingInterval(storage, "breastMilkMinutes", 30);
+    saveFeedingInterval(storage, "formulaMinutes", 480);
+    expect(() => saveFeedingInterval(storage, "breastMilkMinutes", 31)).toThrow(RangeError);
+    expect(values.get(FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes)).toBe("30");
+    expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 30, formulaMinutes: 480 });
+  });
+
+  it.each([null, "30.0", "0x1e", "15", "495", "31", "corrupt"])("defaults only the invalid interval %s", (raw) => {
+    expect(readFeedingIntervals({
+      getItem: (key) => key === FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes ? raw : "165",
+    })).toEqual({ breastMilkMinutes: 150, formulaMinutes: 165 });
+  });
+
+  it("defaults an unreadable interval and reports a write failure to the caller", () => {
+    const failure = new Error("Storage unavailable");
+    expect(readFeedingIntervals({
+      getItem: (key) => {
+        if (key === FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes) throw failure;
+        return "45";
+      },
+    })).toEqual({ breastMilkMinutes: 45, formulaMinutes: 180 });
+    expect(() => saveFeedingInterval({ setItem: () => { throw failure; } }, "formulaMinutes", 165)).toThrow(failure);
   });
 
   it("uses a saved locale first and otherwise follows a Japanese device", () => {
