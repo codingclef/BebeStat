@@ -18,13 +18,12 @@ async function onboard(page: Page, locale: "ko" | "ja" = "ko", birthDate = "2020
   await expect(page.locator(".screen-home")).toBeVisible();
 }
 
-function localDateInputValue(date = new Date()) {
-  const part = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
-}
-
 function tokyoDateTimeInputValue(timestamp: number) {
   return new Date(timestamp + 9 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+function tokyoDateInputValue(timestamp = Date.now()) {
+  return tokyoDateTimeInputValue(timestamp).slice(0, 10);
 }
 
 function tokyoEstimateTime(timestamp: number, today: number) {
@@ -94,7 +93,7 @@ test("serves restrictive browser security headers", async ({ page }) => {
 
 test("rotates away from a guide dismissed for today and restores it after expiry", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   const guideTitle = page.locator(".home-guide-card > strong");
   const firstTitle = await guideTitle.innerText();
 
@@ -116,7 +115,7 @@ test("rotates away from a guide dismissed for today and restores it after expiry
 
 test("groups expressed breast milk under the breast milk estimate", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
   await page.getByRole("button", { name: "유축 모유", exact: true }).click();
   await page.locator(".amount-chips button").first().click();
@@ -130,7 +129,7 @@ test("groups expressed breast milk under the breast milk estimate", async ({ pag
 
 test("shows the default next feeding estimate and hides it during active breastfeeding", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   await expect(page.locator(".next-feeding-estimate")).toHaveCount(0);
 
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
@@ -494,7 +493,7 @@ test("caps an overdue breast timer at 30 minutes when the app reopens", async ({
 test("scrolls long screens inside the desktop app frame", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   const screen = page.locator(".screen-home");
   const before = await screen.evaluate((element) => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop }));
 
@@ -1054,8 +1053,10 @@ for (const appearance of [
   { locale: "ja" as const, theme: "dark" as const },
 ]) {
   test(`shows reviewed age-based play guides without mobile overflow in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
+    const now = new Date("2026-12-02T08:00:00+09:00");
+    await page.clock.setFixedTime(now);
     await configureDevice(page, appearance.locale, appearance.theme);
-    await onboard(page, appearance.locale, localDateInputValue());
+    await onboard(page, appearance.locale, tokyoDateInputValue(now.getTime()));
 
     const cardTitle = appearance.locale === "ko" ? "가까이서 얼굴을 보며 말 걸기" : "近くで顔を見せて話しかける";
     const pageTitle = appearance.locale === "ko" ? "성장·놀이" : "成長・あそび";
@@ -1082,7 +1083,7 @@ for (const appearance of [
 
 test("opens play guides collapsed from settings", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
 
   await page.getByRole("button", { name: "더보기", exact: true }).click();
   await page.getByRole("button", { name: "성장·놀이 보기", exact: true }).click();
