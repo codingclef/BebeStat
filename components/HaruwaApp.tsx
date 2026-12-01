@@ -818,18 +818,21 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             {feedingIntervalFields.map(({ key, [locale]: label }) => (
               <div className="feeding-interval-field" key={key}>
                 <label htmlFor={`feeding-interval-${key}`}>{label}</label>
-                <select
-                  id={`feeding-interval-${key}`}
-                  value={feedingIntervals[key]}
-                  onChange={(event) => changeFeedingInterval(key, Number(event.target.value))}
-                  aria-describedby={feedingIntervalErrors[key] ? `feeding-interval-error-${key}` : undefined}
-                >
-                  {FEEDING_INTERVAL_OPTIONS.map((minutes) => (
-                    <option key={minutes} value={minutes}>
-                      {formatFeedingInterval(minutes, locale)}{minutes === DEFAULT_FEEDING_INTERVALS[key] && (locale === "ko" ? " (기본값)" : "（初期値）")}
-                    </option>
-                  ))}
-                </select>
+                <div className="feeding-interval-select">
+                  <select
+                    id={`feeding-interval-${key}`}
+                    value={feedingIntervals[key]}
+                    onChange={(event) => changeFeedingInterval(key, Number(event.target.value))}
+                    aria-describedby={feedingIntervalErrors[key] ? `feeding-interval-error-${key}` : undefined}
+                  >
+                    {FEEDING_INTERVAL_OPTIONS.map((minutes) => (
+                      <option key={minutes} value={minutes}>
+                        {formatFeedingInterval(minutes, locale)}{minutes === DEFAULT_FEEDING_INTERVALS[key] && (locale === "ko" ? " (기본값)" : "（初期値）")}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronIcon aria-hidden="true" />
+                </div>
                 {feedingIntervalErrors[key] && <p id={`feeding-interval-error-${key}`} role="alert">
                   {locale === "ko" ? "간격을 저장하지 못했어요. 다시 선택해 주세요." : "間隔を保存できませんでした。もう一度選択してください。"}
                 </p>}
