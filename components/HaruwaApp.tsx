@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
-import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, readDevicePreferences, readFeedingIntervals, resolveTheme, saveFeedingInterval, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
+import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS, readDevicePreferences, readFeedingIntervals, resolveTheme, saveLocale, saveThemePreference, updateFeedingInterval, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
 import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
@@ -206,16 +206,29 @@ function nextFeedingBasis(estimate: NextFeedingEstimate, locale: Locale) {
   return locale === "ko" ? `${source} ${interval}` : `${source}${interval}`;
 }
 
-function FeedingIntervalField({ field, label, locale, savedMinutes, saveFailed, onSave }: {
+function nextFeedingTime(expectedAt: number, now: number, locale: Locale) {
+  const iso = new Date(expectedAt).toISOString();
+  const clock = formatClock(iso, locale);
+  const day = localDateKey(expectedAt);
+  if (day === localDateKey(now)) return clock;
+  const date = day === localDateKey(now + TOKYO_DAY_MS)
+    ? (locale === "ko" ? "내일" : "明日")
+    : timelineDateLabel(iso, now, locale);
+  return `${date} ${clock}`;
+}
+
+function FeedingIntervalField({ field, label, locale, savedMinutes, revision, saveFailed, onSave }: {
   field: keyof FeedingIntervals;
   label: string;
   locale: Locale;
   savedMinutes: number;
+  revision: number;
   saveFailed?: boolean;
-  onSave: (minutes: number) => void;
+  onSave: (change: (current: number) => number) => void;
 }) {
-  const [draft, setDraft] = useState<{ from: number; minutes: number } | null>(null);
-  const displayedMinutes = draft?.from === savedMinutes ? draft.minutes : savedMinutes;
+  const [draft, setDraft] = useState<{ revision: number; from: number; minutes: number } | null>(null);
+  const currentDraft = draft?.revision === revision && draft.from === savedMinutes ? draft : null;
+  const displayedMinutes = currentDraft?.minutes ?? savedMinutes;
   const hours = Math.floor(displayedMinutes / 60);
   const minutes = displayedMinutes % 60;
   const atMaximum = hours === MAX_FEEDING_INTERVAL_HOURS;
@@ -223,19 +236,24 @@ function FeedingIntervalField({ field, label, locale, savedMinutes, saveFailed, 
   const showSaved = !isFeedingIntervalMinutes(savedMinutes);
   const describedBy = [atMaximum && `${id}-limit`, showSaved && `${id}-saved`, saveFailed && `${id}-error`].filter(Boolean).join(" ") || undefined;
 
-  function change(nextHours: number, nextMinutes: number) {
-    const value = nextHours * 60 + (nextHours === MAX_FEEDING_INTERVAL_HOURS ? 0 : nextMinutes);
+  function change(part: "hours" | "minutes", selection: number) {
+    const apply = (current: number) => {
+      const nextHours = part === "hours" ? selection : Math.floor(current / 60);
+      const nextMinutes = part === "minutes" ? selection : current % 60;
+      return nextHours * 60 + (nextHours === MAX_FEEDING_INTERVAL_HOURS ? 0 : nextMinutes);
+    };
+    const value = apply(displayedMinutes);
     if (!isFeedingIntervalMinutes(value)) {
-      setDraft({ from: savedMinutes, minutes: value });
+      setDraft({ revision, from: savedMinutes, minutes: value });
       return;
     }
     setDraft(null);
-    onSave(value);
+    onSave((latest) => apply(currentDraft?.from === latest ? currentDraft.minutes : latest));
   }
 
   const controls = [
-    { unit: locale === "ko" ? "시간" : "時間", choices: FEEDING_INTERVAL_HOURS, value: hours, onChange: (value: number) => change(value, minutes) },
-    { unit: locale === "ko" ? "분" : "分", choices: FEEDING_INTERVAL_MINUTES, value: minutes, onChange: (value: number) => change(hours, value), disabled: atMaximum },
+    { unit: locale === "ko" ? "시간" : "時間", choices: FEEDING_INTERVAL_HOURS, value: hours, onChange: (value: number) => change("hours", value) },
+    { unit: locale === "ko" ? "분" : "分", choices: FEEDING_INTERVAL_MINUTES, value: minutes, onChange: (value: number) => change("minutes", value), disabled: atMaximum },
   ];
 
   return <div className="feeding-interval-field" role="group" aria-labelledby={`${id}-label`}>
@@ -282,6 +300,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [locale, setLocale] = useState<Locale>("ko");
   const [themePreference, setThemePreference] = useState<ThemePreference>("system");
   const [feedingIntervals, setFeedingIntervals] = useState<FeedingIntervals | null>(null);
+  const [feedingIntervalRevisions, setFeedingIntervalRevisions] = useState<Partial<Record<keyof FeedingIntervals, number>>>({});
   const [feedingIntervalErrors, setFeedingIntervalErrors] = useState<Partial<Record<keyof FeedingIntervals, boolean>>>({});
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [view, setView] = useState<View>("home");
@@ -405,9 +424,16 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const applySystemTheme = (event: MediaQueryListEvent | MediaQueryList) => setSystemPrefersDark(event.matches);
     function updateIntervals(event: StorageEvent) {
-      if (event.storageArea === storage && (event.key === null || Object.values(FEEDING_INTERVAL_STORAGE_KEYS).includes(event.key))) {
-        setFeedingIntervals(readFeedingIntervals(storage));
-      }
+      if (event.storageArea !== storage) return;
+      const fields = feedingIntervalFields.filter(({ key }) => event.key === null
+        || event.key === FEEDING_INTERVAL_STORAGE_KEYS[key] || event.key === LEGACY_FEEDING_INTERVAL_STORAGE_KEYS[key]);
+      if (!fields.length) return;
+      setFeedingIntervals(readFeedingIntervals(storage));
+      setFeedingIntervalRevisions((revisions) => {
+        const next = { ...revisions };
+        for (const { key } of fields) next[key] = (next[key] ?? 0) + 1;
+        return next;
+      });
     }
     const timeout = window.setTimeout(() => {
       setLocale(preferences.locale);
@@ -520,14 +546,15 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
     saveThemePreference(window.localStorage, nextTheme);
   }
 
-  function changeFeedingInterval(field: keyof FeedingIntervals, minutes: number) {
+  async function changeFeedingInterval(field: keyof FeedingIntervals, change: (current: number) => number) {
     try {
-      saveFeedingInterval(window.localStorage, field, minutes);
+      const storage = window.localStorage;
+      await updateFeedingInterval(storage, field, change);
+      setFeedingIntervals(readFeedingIntervals(storage));
     } catch {
       setFeedingIntervalErrors((errors) => ({ ...errors, [field]: true }));
       return;
     }
-    setFeedingIntervals((current) => current && { ...current, [field]: minutes });
     setFeedingIntervalErrors((errors) => ({ ...errors, [field]: false }));
   }
 
@@ -759,7 +786,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
           </section>
 
           {nextFeeding && <section className="next-feeding-estimate" aria-labelledby="next-feeding-title">
-            <div><p id="next-feeding-title">{locale === "ko" ? "다음 수유 예상" : "次の授乳予想"}</p><strong>{formatClock(new Date(nextFeeding.expectedAt).toISOString(), locale)}</strong></div>
+            <div><p id="next-feeding-title">{locale === "ko" ? "다음 수유 예상" : "次の授乳予想"}</p><strong>{nextFeedingTime(nextFeeding.expectedAt, tick, locale)}</strong></div>
             <span>{nextFeedingBasis(nextFeeding, locale)}{tick > nextFeeding.expectedAt ? (locale === "ko" ? " · 예상 시간이 지났어요" : "・予想時刻を過ぎています") : ""}</span>
             <small>{locale === "ko" ? "마지막 수유 시작 시각을 기준으로 단순 계산한 시간이에요." : "前回の授乳開始時刻から単純計算した時刻です。"}</small>
           </section>}
@@ -880,7 +907,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             </div>
             {feedingIntervalFields.map(({ key, [locale]: label }) => (
               <FeedingIntervalField key={key} field={key} label={label} locale={locale} savedMinutes={feedingIntervals[key]}
-                saveFailed={feedingIntervalErrors[key]} onSave={(minutes) => changeFeedingInterval(key, minutes)} />
+                revision={feedingIntervalRevisions[key] ?? 0} saveFailed={feedingIntervalErrors[key]}
+                onSave={(change) => { void changeFeedingInterval(key, change); }} />
             ))}
           </section>}
           {remoteEnabled && feedingNotificationsConfigured && <FeedingNotificationSetting familyId={scopeId} locale={locale} />}

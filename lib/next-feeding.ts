@@ -30,7 +30,8 @@ export function nextFeedingEstimate(
   const latest = snapshot.events.reduce<{ eventId: string; startedAt: number } | null>((result, event) => {
     if (event.babyId !== babyId || event.eventType !== "FEEDING") return result;
     const startedAt = new Date(event.occurredAt).getTime();
-    if (!Number.isFinite(startedAt) || startedAt > now || (result && result.startedAt >= startedAt)) return result;
+    if (!Number.isFinite(startedAt) || startedAt > now) return result;
+    if (result && (startedAt < result.startedAt || (startedAt === result.startedAt && event.id <= result.eventId))) return result;
     return { eventId: event.id, startedAt };
   }, null);
   if (!latest) return null;

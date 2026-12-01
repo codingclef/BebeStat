@@ -42,4 +42,15 @@ describe("nextFeedingEstimate", () => {
     nextBottle.occurredAt = "2026-09-08T06:00:00.000Z";
     expect(nextFeedingEstimate(care, "baby", now, intervals)?.source).toBe("BREAST");
   });
+
+  it("breaks equal start times by the same event id order as the push scheduler", () => {
+    const breast = { eventId: "feeding", method: "BREAST", milkType: null, offeredMl: null, consumedMl: null, amountKnown: false, durationSeconds: null } satisfies FeedingDetail;
+    const care = snapshot(breast);
+    const formulaEvent = { ...care.events[0], id: "feeding-formula" };
+    care.events.push(formulaEvent);
+    care.feedingDetails.push({ ...breast, eventId: formulaEvent.id, method: "BOTTLE", milkType: "FORMULA" });
+    expect(nextFeedingEstimate(care, "baby", now)?.source).toBe("FORMULA");
+    care.events.reverse();
+    expect(nextFeedingEstimate(care, "baby", now)?.source).toBe("FORMULA");
+  });
 });
