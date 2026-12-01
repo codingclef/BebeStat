@@ -21,10 +21,6 @@ describe("feeding notification sender", () => {
     vi.stubEnv("NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY", "public-key");
     vi.stubEnv("WEB_PUSH_PRIVATE_KEY", "private-key");
     vi.stubEnv("WEB_PUSH_SUBJECT", "https://haruwa.example");
-    mocks.rpc.mockResolvedValue({ data: [{
-      delivery_id: "delivery-1", subscription_id: "subscription-1", care_event_id: "11111111-1111-4111-8111-111111111111",
-      baby_id: "baby-1", baby_name: "하루", endpoint: "https://push.example/1", p256dh: "key", auth: "auth", locale: "ko",
-    }], error: null });
     const query = { in: vi.fn().mockResolvedValue({ error: null }) };
     mocks.from.mockReturnValue({ update: vi.fn().mockReturnValue(query) });
     mocks.sendNotification.mockResolvedValue({ statusCode: 201 });
@@ -38,12 +34,19 @@ describe("feeding notification sender", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
-  it("sends one localized, one-hour push and records acceptance", async () => {
+  it.each([
+    ["ko", "하루의 수유 기록을 확인해 보세요."],
+    ["ja", "하루の授乳記録を確認してみてください。"],
+  ])("sends a %s one-hour push and records acceptance", async (locale, body) => {
+    mocks.rpc.mockResolvedValue({ data: [{
+      delivery_id: "delivery-1", subscription_id: "subscription-1", care_event_id: "11111111-1111-4111-8111-111111111111",
+      baby_id: "baby-1", baby_name: "하루", endpoint: "https://push.example/1", p256dh: "key", auth: "auth", locale,
+    }], error: null });
     const response = await POST(new Request("https://haruwa.example/api/internal/feeding-notifications", { method: "POST", headers: { Authorization: "Bearer cron-secret" } }));
     expect(response.status).toBe(200);
     expect(mocks.sendNotification).toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: "https://push.example/1" }),
-      expect.stringContaining("하루의 다음 수유 예상 시간이 30분 지났어요."),
+      JSON.stringify({ title: locale === "ko" ? "하루와 수유 알림" : "HARUWA 授乳のお知らせ", body, babyId: "baby-1" }),
       expect.objectContaining({ TTL: 3600, urgency: "normal" }),
     );
     await expect(response.json()).resolves.toEqual({ ok: true, claimed: 1, accepted: 1 });

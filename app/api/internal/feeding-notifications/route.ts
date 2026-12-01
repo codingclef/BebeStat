@@ -45,8 +45,8 @@ export async function POST(request: Request) {
     results.push(...await Promise.all(batch.map(async (claim) => {
       const title = claim.locale === "ja" ? "HARUWA 授乳のお知らせ" : "하루와 수유 알림";
       const body = claim.locale === "ja"
-        ? `${claim.baby_name}の次の授乳予想時刻から30分経ちました。`
-        : `${claim.baby_name}의 다음 수유 예상 시간이 30분 지났어요.`;
+        ? `${claim.baby_name}の授乳記録を確認してみてください。`
+        : `${claim.baby_name}의 수유 기록을 확인해 보세요.`;
       try {
         const response = await webpush.sendNotification({
           endpoint: claim.endpoint,

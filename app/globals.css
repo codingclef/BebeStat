@@ -1453,6 +1453,28 @@ button.sync-status {
   line-height: 1.5;
 }
 
+.feeding-interval-field {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.feeding-interval-field label {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.feeding-interval-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--line-strong);
+  border-radius: 0.75rem;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 1rem;
+}
+
 .notification-switch {
   display: inline-flex;
   min-height: 2.75rem;
@@ -1617,7 +1639,8 @@ button.sync-status {
   opacity: 0.5;
 }
 
-.invite-error {
+.invite-error,
+.feeding-interval-field [role="alert"] {
   margin: 0;
   color: var(--danger);
   font-size: 0.7rem;
