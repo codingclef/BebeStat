@@ -11,7 +11,7 @@ import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { CheckIcon, MoonIcon } from "./Icons";
-import { AnalysisRangeTabs, buildVisualization, FlowTimeline, SevenDayCharts, WeightEntryRow } from "./AnalysisVisualization";
+import { AnalysisRangeTabs, buildVisualization, FlowTimeline, SevenDayCharts, WeeklyCarePattern, WeightEntryRow } from "./AnalysisVisualization";
 
 const observationLabels: Record<ObservationCode, { ko: string; ja: string }> = {
   ALERTNESS: { ko: "깨우기 어려움", ja: "起こしにくい" },
@@ -194,7 +194,10 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
       <div><span>{locale === "ko" ? "기록된 수면" : "記録された睡眠"}</span><strong>{formatRecordedSleep(m.sleepSeconds)}</strong><small>{locale === "ko" ? "누락된 수면은 포함되지 않아요" : "記録漏れの睡眠は含みません"}</small></div>
     </section>
     <WeightEntryRow locale={locale} latest={latestWeight} onOpen={onOpenWeight} />
-    {range === "SEVEN_DAYS" ? <SevenDayCharts locale={locale} days={visualization.days} /> : <FlowTimeline locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
+    {visualization.weeklyAverages ? <>
+      <WeeklyCarePattern key={baby.id} locale={locale} days={visualization.days} averages={visualization.weeklyAverages} onEditEvent={onEditEvent} />
+      <SevenDayCharts locale={locale} days={visualization.days} />
+    </> : <FlowTimeline locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
     {range !== "SEVEN_DAYS" && <section className="baseline-section">
       <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "우리 아이의 최근 기록과 비교" : "最近の記録との比較"}</p>{baselineSampleLabel && <span>{baselineSampleLabel}</span>}</div>
       {!presentation.comparisonReady ? <p className="analysis-empty">{comparisonEmptyLabel}</p> : <div className="comparison-list">{result.comparisons.map((item) => <div key={item.key}><strong>{metricLabel(item.key, locale)}</strong><span>{formatMetric(item.key, item.baseline, locale)} → {formatMetric(item.key, item.current, locale)} {item.changePct === null ? "" : `(${item.changePct > 0 ? "+" : ""}${Math.round(item.changePct)}%)`}</span>{item.notable && <small>{locale === "ko" ? "최근 기록 범위를 크게 벗어났어요. 입력·누락 여부를 확인해주세요." : "最近の記録範囲から大きく外れています。入力・記録漏れをご確認ください。"}</small>}</div>)}</div>}

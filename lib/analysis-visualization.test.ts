@@ -82,6 +82,78 @@ describe("analysis visualization", () => {
     expect(result.days.at(-1)).toMatchObject({ isToday: true, isPreApp: false, isAppStartDay: false });
     expect(result.days.at(-1)?.usableForComparison).toBe(false);
   });
+
+  const weekNow = Date.parse("2026-08-29T12:00:00+09:00");
+
+  it("counts overlapping and touching sleep once and retains actual sleep-gap endpoints", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      event("prior", "SLEEP", "2026-08-22T23:00:00+09:00", "2026-08-23T00:00:00+09:00"),
+      event("first", "SLEEP", "2026-08-23T03:00:00+09:00", "2026-08-23T05:00:00+09:00"),
+      event("overlap", "SLEEP", "2026-08-23T04:00:00+09:00", "2026-08-23T06:00:00+09:00"),
+      event("touching", "SLEEP", "2026-08-23T06:00:00+09:00", "2026-08-23T06:30:00+09:00"),
+      event("before-midnight", "SLEEP", "2026-08-23T21:00:00+09:00", "2026-08-23T22:00:00+09:00"),
+      event("overnight", "SLEEP", "2026-08-24T01:00:00+09:00", "2026-08-25T06:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days.slice(0, 3).map((day) => day.metrics.sleepSeconds)).toEqual([16_200, 82_800, 21_600]);
+    expect(result.days[0].sleepBands.map((band) => band.eventId)).toEqual(["first", "overlap", "touching", "before-midnight"]);
+    expect(result.days[1].sleepBands[0].eventId).toBe(result.days[2].sleepBands[0].eventId);
+    expect(result.metrics.sleepSeconds).toBe(120_600);
+    expect(result.weeklyAverages).toMatchObject({ sleep: { count: 3, seconds: 40_200 }, awake: { count: 3, seconds: 24_600 } });
+  });
+
+  it("uses the start of an ongoing sleep and does not invent an end or a gap over an empty date", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      event("before-empty", "SLEEP", "2026-08-24T23:00:00+09:00", "2026-08-25T00:00:00+09:00"),
+      event("after-empty", "SLEEP", "2026-08-26T01:00:00+09:00", "2026-08-26T10:00:00+09:00"),
+      event("ongoing", "SLEEP", "2026-08-26T12:00:00+09:00"),
+      event("during", "SLEEP", "2026-08-26T13:00:00+09:00", "2026-08-26T14:00:00+09:00"),
+      event("also-during", "SLEEP", "2026-08-26T16:00:00+09:00", "2026-08-26T17:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.weeklyAverages).toMatchObject({ sleep: { count: 1, seconds: 3600 }, awake: { count: 1, seconds: 7200 } });
+    expect(result.days.at(-1)?.sleepBands).toMatchObject([{ eventId: "ongoing", end: weekNow, ongoing: true }]);
+  });
+
+  it("keeps recorded feeding starts and filters weekly samples at missing, empty and calendar boundaries", () => {
+    const result = createAnalysisVisualization({ ...empty,
+      events: [
+        event("prior", "FEEDING", "2026-08-22T23:40:00+09:00"),
+        event("first", "FEEDING", "2026-08-23T02:10:00+09:00"),
+        event("bottle", "FEEDING", "2026-08-23T05:10:00+09:00"),
+        event("tie", "FEEDING", "2026-08-23T05:10:00+09:00"),
+        event("valid-midnight", "FEEDING", "2026-08-24T01:10:00+09:00"),
+        event("missing", "OBSERVATION", "2026-08-24T08:00:00+09:00", "2026-08-25T08:00:00+09:00"),
+        event("during-missing", "FEEDING", "2026-08-25T07:00:00+09:00"),
+        event("after-missing", "FEEDING", "2026-08-25T09:00:00+09:00"),
+        event("after-empty", "FEEDING", "2026-08-27T07:00:00+09:00"),
+        { ...event("other", "FEEDING", "2026-08-28T08:00:00+09:00"), babyId: "other" },
+        { ...event("deleted", "FEEDING", "2026-08-28T23:00:00+09:00"), deletedAt: new Date(weekNow).toISOString() },
+        event("active", "FEEDING", "2026-08-29T02:10:00+09:00"),
+      ],
+      feedingDetails: [{ eventId: "active", method: "BREAST", milkType: null, consumedMl: null, offeredMl: null, amountKnown: false, durationSeconds: null }],
+      healthObservationItems: [{ id: "marker", eventId: "missing", code: "RECORDING_INCOMPLETE", value: "PRESENT" }],
+    }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days[0].feedings.map(({ eventId, gap }) => [eventId, gap?.seconds])).toEqual([["first", 9000], ["bottle", 10800], ["tie", 0]]);
+    expect(result.days[1].incompleteRanges[0].start).toBe(Date.parse("2026-08-24T08:00:00+09:00"));
+    expect(result.days[2].incompleteRanges[0].end).toBe(Date.parse("2026-08-25T08:00:00+09:00"));
+    expect(result.days[2].feedings[1].gap?.issue).toBe("incomplete");
+    expect(result.days[4].feedings[0].gap?.issue).toBe("empty-day");
+    expect(result.days.at(-1)?.feedings).toMatchObject([{ eventId: "active", ongoing: true }]);
+    expect(result.weeklyAverages).toEqual({ sleep: null, awake: null, feeding: { count: 1, seconds: 10_800 } });
+  });
+
+  it("weights each usable feeding gap once and excludes today's closed interval", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      event("first", "FEEDING", "2026-08-27T19:00:00+09:00"),
+      event("second", "FEEDING", "2026-08-27T23:00:00+09:00"),
+      event("third", "FEEDING", "2026-08-28T02:00:00+09:00"),
+      event("fourth", "FEEDING", "2026-08-28T04:00:00+09:00"),
+      event("today", "FEEDING", "2026-08-29T02:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+    expect(result.weeklyAverages?.feeding).toEqual({ count: 3, seconds: 10_800 });
+  });
 });
 
 describe("weight visualization", () => {
