@@ -542,7 +542,7 @@ test("updates document language, permits zoom, and contains modal focus", async 
   await expect(dialog).toBeVisible();
   await expect(page.locator(".app-frame > .screen")).toHaveAttribute("inert", "");
   await expect(page.locator(".app-frame > .screen")).toHaveAttribute("aria-hidden", "true");
-  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.entry-sheet[role="dialog"]')))).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.entry-sheet[role="dialog"]')))).toBe(true);
   await page.keyboard.press("Shift+Tab");
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.entry-sheet[role="dialog"]')))).toBe(true);
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
@@ -877,12 +877,99 @@ test("keeps Japanese dark analysis charts readable without mobile overflow", asy
   await page.getByRole("button", { name: "分析", exact: true }).click();
   await page.getByRole("button", { name: "7日", exact: true }).click();
 
+  await expect(page.getByRole("heading", { name: "週間生活パターン" })).toBeVisible();
+  await expect(page.locator(".pattern-averages")).toContainText("起きている時間");
   await expect(page.getByRole("heading", { name: "7日間の変化", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "授乳回数", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "おむつ", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "記録された睡眠", exact: true })).toBeVisible();
   await expect(page.locator(".prototype-root")).toHaveAttribute("data-theme", "dark");
   await assertNoHorizontalOverflow(page);
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  const dateLabelsFit = await page.locator(".pattern-day").evaluateAll((labels) => labels.every((label) =>
+    Array.from(label.children).every((child) => child.getBoundingClientRect().width <= label.getBoundingClientRect().width + 0.5)));
+  expect(dateLabelsFit).toBe(true);
+  expect(await page.locator(".pattern-averages dl").evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(" ").length)).toBe(1);
+});
+
+test("compares seven days on one timeline and opens the selected day's sleep record", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.clock.setFixedTime(new Date("2026-08-20T12:00:00+09:00"));
+  await configureDevice(page);
+  await onboard(page);
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("haruwa-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(["babies", "careEvents", "feedingDetails", "healthObservationItems"], "readwrite");
+      const babies = tx.objectStore("babies").getAll();
+      babies.onsuccess = () => {
+        const [baby] = babies.result;
+        const add = (eventType: string, start: string, end?: string) => {
+          const id = crypto.randomUUID();
+          const occurredAt = new Date(`2026-08-${start}:00+09:00`).toISOString();
+          const endedAt = end ? new Date(`2026-08-${end}:00+09:00`).toISOString() : null;
+          tx.objectStore("careEvents").add({ id, scopeId: baby.scopeId, babyId: baby.id, eventType, occurredAt, endedAt,
+            note: null, version: 1, createdAt: occurredAt, updatedAt: endedAt ?? occurredAt, deletedAt: null });
+          return id;
+        };
+        add("SLEEP", "25T23:00", "26T05:00");
+        add("SLEEP", "26T08:00", "26T10:00");
+        add("SLEEP", "28T21:00", "29T06:00");
+        for (const at of ["26T06:00", "26T09:00", "28T23:40", "29T02:10"]) {
+          const eventId = add("FEEDING", at);
+          tx.objectStore("feedingDetails").add({ eventId, method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: 60,
+            amountKnown: true, durationSeconds: null });
+        }
+        const marker = add("OBSERVATION", "27T18:00", "28T18:00");
+        tx.objectStore("healthObservationItems").add({ id: crypto.randomUUID(), eventId: marker, code: "RECORDING_INCOMPLETE", value: "PRESENT" });
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }));
+  await page.clock.setFixedTime(new Date("2026-08-29T12:00:00+09:00"));
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+
+  const apiRequests: string[] = [];
+  page.on("request", (request) => {
+    if (/\/(api|rest\/v1|auth\/v1)\//.test(new URL(request.url()).pathname)) apiRequests.push(request.url());
+  });
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const weekly = page.getByRole("region", { name: "주간 생활 패턴" });
+  const metrics = weekly.locator(".pattern-averages dl > div");
+  await expect(metrics.nth(0)).toContainText("4시간 0분");
+  await expect(metrics.nth(1)).toContainText("3시간 0분");
+  await expect(metrics.nth(1)).toContainText("깨어 있던 구간 1건");
+  await expect(metrics.nth(2)).toContainText("3시간 0분");
+  await expect(weekly.locator(".pattern-column")).toHaveCount(7);
+  await expect(weekly.locator(".pattern-track .pattern-incomplete")).toHaveCount(2);
+  const todayTrack = weekly.locator('.pattern-column[data-date="2026-08-29"] .pattern-track');
+  await expect(todayTrack.locator(".pattern-sleep")).toHaveCount(1);
+  await expect(todayTrack.locator(".pattern-feeding")).toHaveCount(1);
+  const date = weekly.getByRole("combobox", { name: "상세 날짜" });
+  await expect(date).toHaveValue("2026-08-29");
+  await expect(weekly.locator("#pattern-detail")).toContainText("전날 23:40 → 02:10");
+  await expect(weekly.locator("#pattern-detail")).toContainText("2시간 30분");
+  await date.selectOption("2026-08-27");
+  await expect(weekly.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-27");
+  await expect(weekly.locator("#pattern-detail")).toContainText("수면 기록 없음");
+  await expect(page.getByRole("button", { name: /8\. 27\..*수면 기록 없음/ })).toBeVisible();
+  await date.selectOption("2026-08-28");
+  await expect(weekly.locator("#pattern-detail")).toContainText("사이에 기록 누락 표시가 있어요.");
+  await expect(weekly.locator("#pattern-detail")).toContainText("62시간 40분");
+  await date.selectOption("2026-08-26");
+  await expect(metrics.nth(1)).toContainText("3시간 0분");
+  await expect(weekly.locator('.pattern-column[data-date="2026-08-26"] .pattern-track .pattern-feeding')).toHaveCount(2);
+  expect((await date.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await assertNoHorizontalOverflow(page);
+  expect(apiRequests).toEqual([]);
+  await weekly.getByRole("button", { name: /08:00–10:00/ }).click();
+  await expect(page.getByRole("heading", { name: "수면 기록 수정" })).toBeVisible();
 });
 
 test("uses concise Japanese urine and stool labels only in hospital mode", async ({ page }) => {

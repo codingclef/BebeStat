@@ -1,0 +1,69 @@
+import { expect, test } from "@playwright/test";
+
+test("keeps weekly pattern interactions read-only with family sync enabled", async ({ page }) => {
+  const familyId = "00000000-0000-4000-8000-000000000001";
+  const userId = "00000000-0000-4000-8000-000000000002";
+  const babyId = "00000000-0000-4000-8000-000000000003";
+  const now = new Date("2026-08-29T03:00:00Z");
+  const created = "2026-08-20T03:00:00.000Z";
+  const user = { id: userId, email: "weekly@example.invalid", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: created };
+  const tokenPayload = Buffer.from(JSON.stringify({ sub: userId, exp: now.getTime() / 1000 + 3600 })).toString("base64url");
+  await page.clock.install({ time: now });
+  await page.addInitScript(({ fixtureUser, token, expiresAt }) => {
+    localStorage.setItem("haruwa-locale", "ko");
+    localStorage.setItem("haruwa-auth", JSON.stringify({ access_token: token, refresh_token: "fixture", expires_at: expiresAt, user: fixtureUser }));
+  }, { fixtureUser: user, token: `e30.${tokenPayload}.fixture`, expiresAt: now.getTime() / 1000 + 3600 });
+
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin === "http://127.0.0.1:3000" && url.pathname.startsWith("/api/")) requests.push(url.pathname);
+  });
+  await page.route("https://weekly-sync.invalid/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": request.headers()["access-control-request-headers"] ?? "authorization, apikey, content-type, x-client-info" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    requests.push(path);
+    const fixtures: Record<string, unknown> = {
+      "/auth/v1/user": user,
+      "/rest/v1/family_members": [{ family_id: familyId, user_id: userId, role: "owner" }],
+      "/rest/v1/rpc/haruwa_server_time": now.toISOString(),
+      "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
+        birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
+      "/rest/v1/care_events": [],
+    };
+    return route.fulfill(path in fixtures ? { headers, json: fixtures[path] } : { status: 404, headers });
+  });
+
+  const readSyncState = () => page.evaluate((scope) => new Promise<{ lastAttemptedAt: string; lastSuccessfulSyncAt: string }>((resolve, reject) => {
+    const open = indexedDB.open("haruwa-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const read = db.transaction("syncStates").objectStore("syncStates").get(scope);
+      read.onsuccess = () => { db.close(); resolve(read.result); };
+      read.onerror = () => { db.close(); reject(read.error); };
+    };
+  }), familyId);
+
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "지금 동기화" })).toHaveText("동기화됨");
+  await expect.poll(async () => (await readSyncState())?.lastSuccessfulSyncAt).toBeTruthy();
+  expect(requests).toContain("/rest/v1/care_events");
+  const baseline = await readSyncState();
+  const requestCount = requests.length;
+
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  await page.getByRole("combobox", { name: "상세 날짜" }).selectOption("2026-08-28");
+  await expect(page.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-28");
+  const futureOverlay = page.locator(".pattern-track .pattern-future");
+  const initialCutoff = await futureOverlay.getAttribute("style");
+  await page.clock.runFor(1500);
+  await expect.poll(() => futureOverlay.getAttribute("style")).not.toBe(initialCutoff);
+  await page.getByRole("button", { name: "오늘", exact: true }).click();
+  expect(requests).toHaveLength(requestCount);
+  expect(await readSyncState()).toEqual(baseline);
+});
