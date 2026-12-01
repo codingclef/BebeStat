@@ -11,7 +11,7 @@ import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/
 import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import type { DevelopmentGuide } from "@/lib/development-guides";
-import { DEFAULT_FEEDING_INTERVALS, FEEDING_INTERVAL_OPTIONS, nextFeedingEstimate, type FeedingIntervals, type NextFeedingEstimate } from "@/lib/next-feeding";
+import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinutes, MAX_FEEDING_INTERVAL_HOURS, nextFeedingEstimate, type FeedingIntervals, type NextFeedingEstimate } from "@/lib/next-feeding";
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
@@ -204,6 +204,69 @@ function nextFeedingBasis(estimate: NextFeedingEstimate, locale: Locale) {
     ? (locale === "ko" ? "마지막 분유 수유 후" : "最後のミルクから")
     : (locale === "ko" ? "마지막 모유 수유 후" : "最後の母乳授乳から");
   return locale === "ko" ? `${source} ${interval}` : `${source}${interval}`;
+}
+
+function FeedingIntervalField({ field, label, locale, savedMinutes, saveFailed, onSave }: {
+  field: keyof FeedingIntervals;
+  label: string;
+  locale: Locale;
+  savedMinutes: number;
+  saveFailed?: boolean;
+  onSave: (minutes: number) => void;
+}) {
+  const [draft, setDraft] = useState<{ from: number; minutes: number } | null>(null);
+  const displayedMinutes = draft?.from === savedMinutes ? draft.minutes : savedMinutes;
+  const hours = Math.floor(displayedMinutes / 60);
+  const minutes = displayedMinutes % 60;
+  const atMaximum = hours === MAX_FEEDING_INTERVAL_HOURS;
+  const id = `feeding-interval-${field}`;
+  const showSaved = !isFeedingIntervalMinutes(savedMinutes);
+  const describedBy = [atMaximum && `${id}-limit`, showSaved && `${id}-saved`, saveFailed && `${id}-error`].filter(Boolean).join(" ") || undefined;
+
+  function change(nextHours: number, nextMinutes: number) {
+    const value = nextHours * 60 + (nextHours === MAX_FEEDING_INTERVAL_HOURS ? 0 : nextMinutes);
+    if (!isFeedingIntervalMinutes(value)) {
+      setDraft({ from: savedMinutes, minutes: value });
+      return;
+    }
+    setDraft(null);
+    onSave(value);
+  }
+
+  const controls = [
+    { unit: locale === "ko" ? "시간" : "時間", choices: FEEDING_INTERVAL_HOURS, value: hours, onChange: (value: number) => change(value, minutes) },
+    { unit: locale === "ko" ? "분" : "分", choices: FEEDING_INTERVAL_MINUTES, value: minutes, onChange: (value: number) => change(hours, value), disabled: atMaximum },
+  ];
+
+  return <div className="feeding-interval-field" role="group" aria-labelledby={`${id}-label`}>
+    <span className="feeding-interval-label" id={`${id}-label`}>{label}</span>
+    <div className="feeding-interval-parts">
+      {controls.map(({ unit, choices, value, onChange, disabled }, index) => (
+        <div className="feeding-interval-select" key={index}>
+          <select
+            aria-label={locale === "ko" ? `${label} ${unit}` : `${label}の${unit}`}
+            aria-describedby={describedBy}
+            disabled={disabled}
+            value={value}
+            onChange={(event) => onChange(Number(event.target.value))}
+          >
+            {!choices.includes(value) && <option value={value} disabled>{value}{unit}</option>}
+            {choices.map((choice) => <option key={choice} value={choice}>{index === 1 ? String(choice).padStart(2, "0") : choice}{unit}</option>)}
+          </select>
+          {!disabled && <ChevronIcon aria-hidden="true" />}
+        </div>
+      ))}
+    </div>
+    {atMaximum && <p id={`${id}-limit`} className="feeding-interval-hint">
+      {locale === "ko" ? "최대 8시간까지 설정할 수 있어요." : "最大8時間まで設定できます。"}
+    </p>}
+    {showSaved && <p id={`${id}-saved`} className="feeding-interval-hint">
+      {locale === "ko" ? `현재 적용 중인 간격은 ${formatFeedingInterval(savedMinutes, locale)}이에요.` : `現在適用中の間隔は${formatFeedingInterval(savedMinutes, locale)}です。`}
+    </p>}
+    {saveFailed && <p id={`${id}-error`} role="alert">
+      {locale === "ko" ? "간격을 저장하지 못했어요. 다시 선택해 주세요." : "間隔を保存できませんでした。もう一度選択してください。"}
+    </p>}
+  </div>;
 }
 
 export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, aiEnabled = false, onCreateInvite, onSignOut }: { scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; aiEnabled?: boolean; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
@@ -816,27 +879,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
               {remoteEnabled && feedingNotificationsConfigured && <span>{feedingNotificationTiming(locale)}</span>}
             </div>
             {feedingIntervalFields.map(({ key, [locale]: label }) => (
-              <div className="feeding-interval-field" key={key}>
-                <label htmlFor={`feeding-interval-${key}`}>{label}</label>
-                <div className="feeding-interval-select">
-                  <select
-                    id={`feeding-interval-${key}`}
-                    value={feedingIntervals[key]}
-                    onChange={(event) => changeFeedingInterval(key, Number(event.target.value))}
-                    aria-describedby={feedingIntervalErrors[key] ? `feeding-interval-error-${key}` : undefined}
-                  >
-                    {FEEDING_INTERVAL_OPTIONS.map((minutes) => (
-                      <option key={minutes} value={minutes}>
-                        {formatFeedingInterval(minutes, locale)}{minutes === DEFAULT_FEEDING_INTERVALS[key] && (locale === "ko" ? " (기본값)" : "（初期値）")}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronIcon aria-hidden="true" />
-                </div>
-                {feedingIntervalErrors[key] && <p id={`feeding-interval-error-${key}`} role="alert">
-                  {locale === "ko" ? "간격을 저장하지 못했어요. 다시 선택해 주세요." : "間隔を保存できませんでした。もう一度選択してください。"}
-                </p>}
-              </div>
+              <FeedingIntervalField key={key} field={key} label={label} locale={locale} savedMinutes={feedingIntervals[key]}
+                saveFailed={feedingIntervalErrors[key]} onSave={(minutes) => changeFeedingInterval(key, minutes)} />
             ))}
           </section>}
           {remoteEnabled && feedingNotificationsConfigured && <FeedingNotificationSetting familyId={scopeId} locale={locale} />}

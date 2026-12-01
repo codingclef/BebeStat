@@ -1,19 +1,16 @@
 import type { CareSnapshot } from "./domain";
 
-const MIN_INTERVAL_MINUTES = 30;
-const MAX_INTERVAL_MINUTES = 480;
-const INTERVAL_STEP_MINUTES = 15;
+const INTERVAL_STEP_MINUTES = 10;
+export const MAX_FEEDING_INTERVAL_HOURS = 8;
 
 export type FeedingIntervals = { breastMilkMinutes: number; formulaMinutes: number };
 
 export const DEFAULT_FEEDING_INTERVALS: Readonly<FeedingIntervals> = { breastMilkMinutes: 150, formulaMinutes: 180 };
-export const FEEDING_INTERVAL_OPTIONS = Array.from(
-  { length: (MAX_INTERVAL_MINUTES - MIN_INTERVAL_MINUTES) / INTERVAL_STEP_MINUTES + 1 },
-  (_, index) => MIN_INTERVAL_MINUTES + index * INTERVAL_STEP_MINUTES,
-);
+export const FEEDING_INTERVAL_HOURS = Array.from({ length: MAX_FEEDING_INTERVAL_HOURS }, (_, index) => index + 1);
+export const FEEDING_INTERVAL_MINUTES = Array.from({ length: 60 / INTERVAL_STEP_MINUTES }, (_, index) => index * INTERVAL_STEP_MINUTES);
 
 export function isFeedingIntervalMinutes(minutes: number) {
-  return minutes >= MIN_INTERVAL_MINUTES && minutes <= MAX_INTERVAL_MINUTES && minutes % INTERVAL_STEP_MINUTES === 0;
+  return minutes >= 60 && minutes <= MAX_FEEDING_INTERVAL_HOURS * 60 && minutes % INTERVAL_STEP_MINUTES === 0;
 }
 
 export type NextFeedingEstimate = {

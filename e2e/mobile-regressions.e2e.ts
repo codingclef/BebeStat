@@ -122,9 +122,9 @@ test("groups expressed breast milk under the breast milk estimate", async ({ pag
   await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
   await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 모유 수유 후 2시간 30분");
   await page.getByRole("button", { name: "더보기", exact: true }).click();
-  await page.getByRole("combobox", { name: "모유·유축 모유" }).selectOption("45");
+  await page.getByRole("combobox", { name: "모유·유축 모유 분", exact: true }).selectOption("40");
   await page.getByRole("button", { name: "홈", exact: true }).click();
-  await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 모유 수유 후 45분");
+  await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 모유 수유 후 2시간 40분");
 });
 
 test("shows the default next feeding estimate and hides it during active breastfeeding", async ({ page }) => {
@@ -172,34 +172,114 @@ test("changes the formula estimate for an existing feeding and keeps the interva
   await expect(estimate).toContainText("마지막 분유 수유 후 3시간");
 
   const more = page.getByRole("button", { name: "더보기", exact: true });
-  const formula = page.getByRole("combobox", { name: "분유", exact: true });
+  const formula = page.getByRole("combobox", { name: "분유 분", exact: true });
   await more.click();
-  await expect(formula).toHaveValue("180");
-  await formula.selectOption("165");
-  await expect(page.getByRole("combobox", { name: "모유·유축 모유" })).toHaveValue("150");
+  await expect(formula).toHaveValue("0");
+  await formula.selectOption("20");
+  await expect(page.getByRole("combobox", { name: "모유·유축 모유 시간", exact: true })).toHaveValue("2");
+  await expect(page.getByRole("combobox", { name: "모유·유축 모유 분", exact: true })).toHaveValue("30");
   expect((await formula.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await assertNoHorizontalOverflow(page);
 
   await page.getByRole("button", { name: "홈", exact: true }).click();
-  await expect(estimate.locator("strong")).toHaveText(tokyoClock(recordedAt.getTime() + 165 * 60_000));
-  await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
+  await expect(estimate.locator("strong")).toHaveText(tokyoClock(recordedAt.getTime() + 200 * 60_000));
+  await expect(estimate).toContainText("마지막 분유 수유 후 3시간 20분");
   await page.reload();
-  await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
+  await expect(estimate).toContainText("마지막 분유 수유 후 3시간 20분");
 
   await more.click();
   await page.getByRole("button", { name: "어둡게", exact: true }).click();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
-  const japaneseFormula = page.getByRole("combobox", { name: "ミルク", exact: true });
-  await expect(japaneseFormula).toHaveValue("165");
-  await expect(japaneseFormula.locator("option:checked")).toHaveText("2時間45分");
+  const japaneseFormula = page.getByRole("combobox", { name: "ミルクの分", exact: true });
+  await expect(japaneseFormula).toHaveValue("20");
+  await expect(japaneseFormula.locator("option:checked")).toHaveText("20分");
   await assertNoHorizontalOverflow(page);
   const japaneseHome = page.getByRole("button", { name: "ホーム", exact: true });
   await japaneseHome.click();
-  await expect(estimate).toContainText("最後のミルクから2時間45分");
+  await expect(estimate).toContainText("最後のミルクから3時間20分");
   await page.getByRole("navigation", { name: "メインメニュー" }).getByRole("button", { name: "その他", exact: true }).click();
-  await japaneseFormula.selectOption({ label: "3時間（初期値）" });
+  await japaneseFormula.selectOption({ label: "00分" });
   await japaneseHome.click();
   await expect(estimate).toContainText("最後のミルクから3時間");
+});
+
+test("limits eight-hour intervals to zero minutes and makes minutes editable below the limit", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+  const more = page.getByRole("button", { name: "더보기", exact: true });
+  await more.click();
+  const group = page.getByRole("group", { name: "분유", exact: true });
+  const hours = group.getByRole("combobox", { name: "분유 시간", exact: true });
+  const minutes = group.getByRole("combobox", { name: "분유 분", exact: true });
+  await expect(hours.locator("option")).toHaveText(["1시간", "2시간", "3시간", "4시간", "5시간", "6시간", "7시간", "8시간"]);
+  await expect(minutes.locator("option")).toHaveText(["00분", "10분", "20분", "30분", "40분", "50분"]);
+  await hours.selectOption("7");
+  await minutes.selectOption("40");
+  await hours.selectOption("8");
+  await expect(minutes).toBeDisabled();
+  await expect(minutes.locator("option:checked")).toHaveText("00분");
+  await expect(group).toContainText("최대 8시간까지 설정할 수 있어요.");
+  await expect(page.getByRole("combobox", { name: "모유·유축 모유 분", exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes"))).toBe("480");
+
+  await page.reload();
+  await more.click();
+  await expect(hours).toHaveValue("8");
+  await expect(minutes).toBeDisabled();
+  await hours.selectOption("7");
+  await expect(minutes).toBeEnabled();
+  await expect(minutes).toHaveValue("0");
+  await expect(group.getByText("최대 8시간까지 설정할 수 있어요.")).toHaveCount(0);
+  expect(await page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes"))).toBe("420");
+});
+
+test("preserves old feeding intervals across reloads until a complete new choice is saved", async ({ page }) => {
+  await configureDevice(page);
+  await onboard(page);
+  await page.evaluate(() => {
+    window.localStorage.setItem("haruwa-next-feeding-breast-minutes", "45");
+    window.localStorage.setItem("haruwa-next-feeding-formula-minutes", "165");
+  });
+  const readSaved = () => page.evaluate(() => [
+    window.localStorage.getItem("haruwa-next-feeding-breast-minutes"),
+    window.localStorage.getItem("haruwa-next-feeding-formula-minutes"),
+  ]);
+  await page.reload();
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await page.getByRole("button", { name: "분유", exact: true }).click();
+  await page.locator(".amount-chips button").first().click();
+  await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
+  const estimate = page.locator(".next-feeding-estimate");
+  await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
+  const more = page.getByRole("button", { name: "더보기", exact: true });
+  await more.click();
+  const breast = page.getByRole("group", { name: "모유·유축 모유", exact: true });
+  const breastHours = breast.getByRole("combobox", { name: "모유·유축 모유 시간", exact: true });
+  const breastMinutes = breast.getByRole("combobox", { name: "모유·유축 모유 분", exact: true });
+  const formulaMinutes = page.getByRole("combobox", { name: "분유 분", exact: true });
+  await expect(breast).toContainText("현재 적용 중인 간격은 45분이에요.");
+  await expect(breastHours.locator("option:checked")).toHaveText("0시간");
+  await expect(breastMinutes.locator("option:checked")).toBeDisabled();
+  await expect(formulaMinutes.locator("option:checked")).toHaveText("45분");
+  expect(await readSaved()).toEqual(["45", "165"]);
+
+  await breastHours.selectOption("1");
+  await expect(breastHours).toHaveValue("1");
+  await expect(breast).toContainText("현재 적용 중인 간격은 45분이에요.");
+  expect(await readSaved()).toEqual(["45", "165"]);
+  await page.reload();
+  await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
+  await more.click();
+  await expect(breastHours).toHaveValue("0");
+
+  await breastMinutes.selectOption("40");
+  expect(await readSaved()).toEqual(["45", "165"]);
+  await breastHours.selectOption("1");
+  expect(await readSaved()).toEqual(["100", "165"]);
+  await expect(breast.getByText("현재 적용 중인 간격은 45분이에요.")).toHaveCount(0);
+  await formulaMinutes.selectOption("50");
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await expect(estimate).toContainText("마지막 분유 수유 후 2시간 50분");
 });
 
 test("keeps the last saved feeding interval if writing one setting fails", async ({ page }) => {
@@ -220,14 +300,14 @@ test("keeps the last saved feeding interval if writing one setting fails", async
   await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
 
   const more = page.getByRole("button", { name: "더보기", exact: true });
-  const formula = page.getByRole("combobox", { name: "분유", exact: true });
+  const formula = page.getByRole("combobox", { name: "분유 분", exact: true });
   const alert = page.getByRole("region", { name: "다음 수유 예상 간격" }).getByRole("alert");
   await more.click();
   await page.evaluate(() => window.sessionStorage.setItem("fail-formula-write", "yes"));
-  await formula.selectOption("165");
-  await expect(formula).toHaveValue("180");
+  await formula.selectOption("20");
+  await expect(formula).toHaveValue("0");
   await expect(alert).toContainText("간격을 저장하지 못했어요");
-  await page.getByRole("combobox", { name: "모유·유축 모유" }).selectOption("45");
+  await page.getByRole("combobox", { name: "모유·유축 모유 분", exact: true }).selectOption("40");
   await expect(alert).toBeVisible();
 
   await page.getByRole("button", { name: "홈", exact: true }).click();
@@ -235,10 +315,10 @@ test("keeps the last saved feeding interval if writing one setting fails", async
   await expect(estimate).toContainText("마지막 분유 수유 후 3시간");
   await more.click();
   await page.evaluate(() => window.sessionStorage.removeItem("fail-formula-write"));
-  await formula.selectOption("165");
+  await formula.selectOption("20");
   await expect(alert).toHaveCount(0);
   await page.getByRole("button", { name: "홈", exact: true }).click();
-  await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
+  await expect(estimate).toContainText("마지막 분유 수유 후 3시간 20분");
 });
 
 test("shares independently saved feeding intervals within the same browser storage", async ({ page, context, browser }) => {
@@ -247,12 +327,12 @@ test("shares independently saved feeding intervals within the same browser stora
   const other = await context.newPage();
   await other.goto("/");
   for (const tab of [page, other]) await tab.getByRole("button", { name: "더보기", exact: true }).click();
-  const breast = (tab: Page) => tab.getByRole("combobox", { name: "모유·유축 모유" });
-  const formula = (tab: Page) => tab.getByRole("combobox", { name: "분유", exact: true });
-  await Promise.all([breast(page).selectOption("45"), formula(other).selectOption("165")]);
+  const breast = (tab: Page) => tab.getByRole("combobox", { name: "모유·유축 모유 분", exact: true });
+  const formula = (tab: Page) => tab.getByRole("combobox", { name: "분유 분", exact: true });
+  await Promise.all([breast(page).selectOption("40"), formula(other).selectOption("20")]);
   for (const tab of [page, other]) {
-    await expect(breast(tab)).toHaveValue("45");
-    await expect(formula(tab)).toHaveValue("165");
+    await expect(breast(tab)).toHaveValue("40");
+    await expect(formula(tab)).toHaveValue("20");
   }
 
   const isolated = await browser.newPage();
@@ -260,14 +340,14 @@ test("shares independently saved feeding intervals within the same browser stora
     await configureDevice(isolated);
     await onboard(isolated);
     await isolated.getByRole("button", { name: "더보기", exact: true }).click();
-    await expect(breast(isolated)).toHaveValue("150");
-    await expect(formula(isolated)).toHaveValue("180");
+    await expect(breast(isolated)).toHaveValue("30");
+    await expect(formula(isolated)).toHaveValue("0");
   } finally {
     await isolated.close();
   }
   await other.evaluate(() => window.localStorage.clear());
-  await expect(breast(page)).toHaveValue("150");
-  await expect(formula(page)).toHaveValue("180");
+  await expect(breast(page)).toHaveValue("30");
+  await expect(formula(page)).toHaveValue("0");
 });
 
 test("returns to an active breast timer after reopening unless the parent chose home", async ({ page }) => {
@@ -440,10 +520,10 @@ test("prepares the installed app shell and records locally while offline", async
   await page.getByRole("button", { name: "소변", exact: true }).click();
   await expect(page.getByText("기기에 저장됨", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "더보기", exact: true }).click();
-  await page.getByRole("combobox", { name: "분유", exact: true }).selectOption("165");
+  await page.getByRole("combobox", { name: "분유 분", exact: true }).selectOption("20");
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "더보기", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "분유", exact: true })).toHaveValue("165");
+  await expect(page.getByRole("combobox", { name: "분유 분", exact: true })).toHaveValue("20");
   await context.setOffline(false);
 });
 

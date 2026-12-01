@@ -47,21 +47,33 @@ describe("device preferences", () => {
     expect(resolveTheme("dark", false)).toBe("dark");
   });
 
-  it("stores interval bounds independently and rejects an invalid step", () => {
+  it("writes the new interval choices independently", () => {
     const values = new Map<string, string>();
     const storage = {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => { values.set(key, value); },
     };
     expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 150, formulaMinutes: 180 });
-    saveFeedingInterval(storage, "breastMilkMinutes", 30);
+    saveFeedingInterval(storage, "breastMilkMinutes", 60);
     saveFeedingInterval(storage, "formulaMinutes", 480);
-    expect(() => saveFeedingInterval(storage, "breastMilkMinutes", 31)).toThrow(RangeError);
-    expect(values.get(FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes)).toBe("30");
-    expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 30, formulaMinutes: 480 });
+    for (const invalid of [30, 50, 75, 165, 475, 490, 530]) {
+      expect(() => saveFeedingInterval(storage, "breastMilkMinutes", invalid)).toThrow(RangeError);
+    }
+    expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 60, formulaMinutes: 480 });
+    saveFeedingInterval(storage, "breastMilkMinutes", 470);
+    expect(values.get(FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes)).toBe("470");
+    expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 470, formulaMinutes: 480 });
   });
 
-  it.each([null, "30.0", "0x1e", "15", "495", "31", "corrupt"])("defaults only the invalid interval %s", (raw) => {
+  it("reads every previously selectable interval without rewriting it", () => {
+    const write = () => { throw new Error("Reading must not rewrite settings"); };
+    for (let oldValue = 30; oldValue <= 480; oldValue += 15) {
+      const storage = { getItem: () => String(oldValue), setItem: write };
+      expect(readFeedingIntervals(storage)).toEqual({ breastMilkMinutes: oldValue, formulaMinutes: oldValue });
+    }
+  });
+
+  it.each([null, "30.0", "0x1e", "15", "50", "490", "495", "31", "corrupt"])("defaults only the invalid interval %s", (raw) => {
     expect(readFeedingIntervals({
       getItem: (key) => key === FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes ? raw : "165",
     })).toEqual({ breastMilkMinutes: 150, formulaMinutes: 165 });
@@ -75,7 +87,7 @@ describe("device preferences", () => {
         return "45";
       },
     })).toEqual({ breastMilkMinutes: 45, formulaMinutes: 180 });
-    expect(() => saveFeedingInterval({ setItem: () => { throw failure; } }, "formulaMinutes", 165)).toThrow(failure);
+    expect(() => saveFeedingInterval({ setItem: () => { throw failure; } }, "formulaMinutes", 200)).toThrow(failure);
   });
 
   it("uses a saved locale first and otherwise follows a Japanese device", () => {
