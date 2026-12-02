@@ -8,6 +8,10 @@ export const LOCALE_STORAGE_KEY = "haruwa-locale";
 export const THEME_STORAGE_KEY = "haruwa-theme";
 export const DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY = "haruwa-dismissed-development-guides-daily-v1";
 export const FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
+  breastMilkMinutes: "haruwa-next-feeding-breast-minutes-v2",
+  formulaMinutes: "haruwa-next-feeding-formula-minutes-v2",
+};
+export const LEGACY_FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
   breastMilkMinutes: "haruwa-next-feeding-breast-minutes",
   formulaMinutes: "haruwa-next-feeding-formula-minutes",
 };
@@ -47,26 +51,46 @@ export function saveThemePreference(storage: StorageWriter, theme: ThemePreferen
   storage.setItem(THEME_STORAGE_KEY, theme);
 }
 
+function readStoredMinutes(storage: StorageReader, key: string) {
+  const raw = storage.getItem(key);
+  return raw !== null && /^[1-9][0-9]{1,2}$/.test(raw) ? Number(raw) : null;
+}
+
+function readFeedingInterval(storage: StorageReader, field: keyof FeedingIntervals) {
+  const saved = readStoredMinutes(storage, FEEDING_INTERVAL_STORAGE_KEYS[field]);
+  if (saved !== null && isFeedingIntervalMinutes(saved)) return saved;
+  const previous = readStoredMinutes(storage, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS[field]);
+  if (previous !== null) {
+    const wasSelectable = previous >= 30 && previous <= 480 && previous % 15 === 0;
+    if (wasSelectable || isFeedingIntervalMinutes(previous)) return previous;
+  }
+  return DEFAULT_FEEDING_INTERVALS[field];
+}
+
 export function readFeedingIntervals(storage: StorageReader): FeedingIntervals {
   function read(field: keyof FeedingIntervals) {
     try {
-      const raw = storage.getItem(FEEDING_INTERVAL_STORAGE_KEYS[field]);
-      if (raw !== null && /^[1-9][0-9]{1,2}$/.test(raw)) {
-        const minutes = Number(raw);
-        const wasSelectable = minutes >= 30 && minutes <= 480 && minutes % 15 === 0;
-        if (wasSelectable || isFeedingIntervalMinutes(minutes)) return minutes;
-      }
+      return readFeedingInterval(storage, field);
     } catch {
       return DEFAULT_FEEDING_INTERVALS[field];
     }
-    return DEFAULT_FEEDING_INTERVALS[field];
   }
   return { breastMilkMinutes: read("breastMilkMinutes"), formulaMinutes: read("formulaMinutes") };
 }
 
-export function saveFeedingInterval(storage: StorageWriter, field: keyof FeedingIntervals, minutes: number) {
-  if (!isFeedingIntervalMinutes(minutes)) throw new RangeError("Invalid feeding interval");
-  storage.setItem(FEEDING_INTERVAL_STORAGE_KEYS[field], String(minutes));
+export async function updateFeedingInterval(storage: StorageReader & StorageWriter, field: keyof FeedingIntervals, change: (current: number) => number) {
+  const key = FEEDING_INTERVAL_STORAGE_KEYS[field];
+  const update = () => {
+    const current = readFeedingInterval(storage, field);
+    const next = change(current);
+    if (next !== current && isFeedingIntervalMinutes(next)) storage.setItem(key, String(next));
+  };
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    await navigator.locks.request(key, { signal: AbortSignal.timeout(3_000) }, update);
+  } else {
+    // shortcut: browsers without Web Locks use last-write-wins, add an IndexedDB fallback if these become supported targets.
+    update();
+  }
 }
 
 export function readDismissedDevelopmentGuides(storage: StorageReader, dateKey: string) {

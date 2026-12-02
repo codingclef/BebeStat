@@ -18,17 +18,17 @@ async function onboard(page: Page, locale: "ko" | "ja" = "ko", birthDate = "2020
   await expect(page.locator(".screen-home")).toBeVisible();
 }
 
-function localDateInputValue(date = new Date()) {
-  const part = (value: number) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
-}
-
 function tokyoDateTimeInputValue(timestamp: number) {
   return new Date(timestamp + 9 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
-function tokyoClock(timestamp: number) {
-  return new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Tokyo" }).format(new Date(timestamp));
+function tokyoDateInputValue(timestamp = Date.now()) {
+  return tokyoDateTimeInputValue(timestamp).slice(0, 10);
+}
+
+function tokyoEstimateTime(timestamp: number, today: number) {
+  const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Tokyo" }).format(new Date(timestamp));
+  return tokyoDateTimeInputValue(timestamp).slice(0, 10) === tokyoDateTimeInputValue(today).slice(0, 10) ? clock : `내일 ${clock}`;
 }
 
 async function assertNoHorizontalOverflow(page: Page) {
@@ -93,7 +93,7 @@ test("serves restrictive browser security headers", async ({ page }) => {
 
 test("rotates away from a guide dismissed for today and restores it after expiry", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   const guideTitle = page.locator(".home-guide-card > strong");
   const firstTitle = await guideTitle.innerText();
 
@@ -115,7 +115,7 @@ test("rotates away from a guide dismissed for today and restores it after expiry
 
 test("groups expressed breast milk under the breast milk estimate", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
   await page.getByRole("button", { name: "유축 모유", exact: true }).click();
   await page.locator(".amount-chips button").first().click();
@@ -129,7 +129,7 @@ test("groups expressed breast milk under the breast milk estimate", async ({ pag
 
 test("shows the default next feeding estimate and hides it during active breastfeeding", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   await expect(page.locator(".next-feeding-estimate")).toHaveCount(0);
 
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
@@ -141,7 +141,7 @@ test("shows the default next feeding estimate and hides it during active breastf
   const estimate = page.locator(".next-feeding-estimate");
   await expect(estimate).toBeVisible();
   await expect(estimate).toContainText("마지막 분유 수유 후 3시간");
-  expect([recordedFrom, recordedUntil].map((value) => tokyoClock(value + 180 * 60_000))).toContain(await estimate.locator("strong").innerText());
+  expect([recordedFrom, recordedUntil].map((value) => tokyoEstimateTime(value + 180 * 60_000, recordedUntil))).toContain(await estimate.locator("strong").innerText());
 
   const fourHoursAgo = Date.now() - 4 * 60 * 60_000;
   await page.getByRole("button", { name: "타임라인", exact: true }).click();
@@ -182,7 +182,7 @@ test("changes the formula estimate for an existing feeding and keeps the interva
   await assertNoHorizontalOverflow(page);
 
   await page.getByRole("button", { name: "홈", exact: true }).click();
-  await expect(estimate.locator("strong")).toHaveText(tokyoClock(recordedAt.getTime() + 200 * 60_000));
+  await expect(estimate.locator("strong")).toHaveText(tokyoEstimateTime(recordedAt.getTime() + 200 * 60_000, recordedAt.getTime()));
   await expect(estimate).toContainText("마지막 분유 수유 후 3시간 20분");
   await page.reload();
   await expect(estimate).toContainText("마지막 분유 수유 후 3시간 20분");
@@ -204,8 +204,13 @@ test("changes the formula estimate for an existing feeding and keeps the interva
 });
 
 test("limits eight-hour intervals to zero minutes and makes minutes editable below the limit", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T18:10:00+09:00"));
   await configureDevice(page);
   await onboard(page);
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await page.getByRole("button", { name: "분유", exact: true }).click();
+  await page.locator(".amount-chips button").first().click();
+  await page.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
   const more = page.getByRole("button", { name: "더보기", exact: true });
   await more.click();
   const group = page.getByRole("group", { name: "분유", exact: true });
@@ -220,7 +225,14 @@ test("limits eight-hour intervals to zero minutes and makes minutes editable bel
   await expect(minutes.locator("option:checked")).toHaveText("00분");
   await expect(group).toContainText("최대 8시간까지 설정할 수 있어요.");
   await expect(page.getByRole("combobox", { name: "모유·유축 모유 분", exact: true })).toBeEnabled();
-  expect(await page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes"))).toBe("480");
+  expect(await page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes-v2"))).toBe("480");
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await expect(page.locator(".next-feeding-estimate strong")).toHaveText("내일 02:10");
+  await assertNoHorizontalOverflow(page);
+  await more.click();
+  await page.getByRole("button", { name: "日本語", exact: true }).click();
+  await page.getByRole("button", { name: "ホーム", exact: true }).click();
+  await expect(page.locator(".next-feeding-estimate strong")).toHaveText("明日 02:10");
 
   await page.reload();
   await more.click();
@@ -230,7 +242,7 @@ test("limits eight-hour intervals to zero minutes and makes minutes editable bel
   await expect(minutes).toBeEnabled();
   await expect(minutes).toHaveValue("0");
   await expect(group.getByText("최대 8시간까지 설정할 수 있어요.")).toHaveCount(0);
-  expect(await page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes"))).toBe("420");
+  expect(await page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes-v2"))).toBe("420");
 });
 
 test("preserves old feeding intervals across reloads until a complete new choice is saved", async ({ page }) => {
@@ -243,6 +255,8 @@ test("preserves old feeding intervals across reloads until a complete new choice
   const readSaved = () => page.evaluate(() => [
     window.localStorage.getItem("haruwa-next-feeding-breast-minutes"),
     window.localStorage.getItem("haruwa-next-feeding-formula-minutes"),
+    window.localStorage.getItem("haruwa-next-feeding-breast-minutes-v2"),
+    window.localStorage.getItem("haruwa-next-feeding-formula-minutes-v2"),
   ]);
   await page.reload();
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
@@ -261,32 +275,33 @@ test("preserves old feeding intervals across reloads until a complete new choice
   await expect(breastHours.locator("option:checked")).toHaveText("0시간");
   await expect(breastMinutes.locator("option:checked")).toBeDisabled();
   await expect(formulaMinutes.locator("option:checked")).toHaveText("45분");
-  expect(await readSaved()).toEqual(["45", "165"]);
+  expect(await readSaved()).toEqual(["45", "165", null, null]);
 
   await breastHours.selectOption("1");
   await expect(breastHours).toHaveValue("1");
   await expect(breast).toContainText("현재 적용 중인 간격은 45분이에요.");
-  expect(await readSaved()).toEqual(["45", "165"]);
+  expect(await readSaved()).toEqual(["45", "165", null, null]);
   await page.reload();
   await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
   await more.click();
   await expect(breastHours).toHaveValue("0");
 
   await breastMinutes.selectOption("40");
-  expect(await readSaved()).toEqual(["45", "165"]);
+  expect(await readSaved()).toEqual(["45", "165", null, null]);
   await breastHours.selectOption("1");
-  expect(await readSaved()).toEqual(["100", "165"]);
+  await expect.poll(readSaved).toEqual(["45", "165", "100", null]);
   await expect(breast.getByText("현재 적용 중인 간격은 45분이에요.")).toHaveCount(0);
   await formulaMinutes.selectOption("50");
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await expect(estimate).toContainText("마지막 분유 수유 후 2시간 50분");
+  expect(await readSaved()).toEqual(["45", "165", "100", "170"]);
 });
 
 test("keeps the last saved feeding interval if writing one setting fails", async ({ page }) => {
   await page.addInitScript(() => {
     const setItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
-      if (this === window.localStorage && key === "haruwa-next-feeding-formula-minutes" && window.sessionStorage.getItem("fail-formula-write")) {
+      if (this === window.localStorage && key === "haruwa-next-feeding-formula-minutes-v2" && window.sessionStorage.getItem("fail-formula-write")) {
         throw new DOMException("Simulated storage failure", "QuotaExceededError");
       }
       setItem.call(this, key, value);
@@ -348,6 +363,52 @@ test("shares independently saved feeding intervals within the same browser stora
   await other.evaluate(() => window.localStorage.clear());
   await expect(breast(page)).toHaveValue("30");
   await expect(formula(page)).toHaveValue("0");
+});
+
+test("merges simultaneous hour and minute changes to the same feeding interval", async ({ page, context }) => {
+  await context.addInitScript(() => {
+    window.addEventListener("storage", (event) => {
+      if (event.key === "haruwa-next-feeding-formula-minutes-v2") event.stopImmediatePropagation();
+    }, { capture: true });
+  });
+  await configureDevice(page);
+  await onboard(page);
+  const other = await context.newPage();
+  await other.goto("/");
+  for (const tab of [page, other]) await tab.getByRole("button", { name: "더보기", exact: true }).click();
+
+  const hours = page.getByRole("combobox", { name: "분유 시간", exact: true });
+  const minutes = other.getByRole("combobox", { name: "분유 분", exact: true });
+  await expect(hours).toHaveValue("3");
+  await expect(minutes).toHaveValue("0");
+  await Promise.all([hours.selectOption("4"), minutes.selectOption("20")]);
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes-v2"))).toBe("260");
+  await page.reload();
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await expect(hours).toHaveValue("4");
+  await expect(page.getByRole("combobox", { name: "분유 분", exact: true })).toHaveValue("20");
+});
+
+test("drops an incomplete legacy feeding interval draft when another tab changes that interval", async ({ page, context }) => {
+  await configureDevice(page);
+  await onboard(page);
+  const other = await context.newPage();
+  await other.goto("/");
+  const storeLegacy = (minutes: string) => other.evaluate((value) => window.localStorage.setItem("haruwa-next-feeding-formula-minutes", value), minutes);
+  await storeLegacy("165");
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  const hours = page.getByRole("combobox", { name: "분유 시간", exact: true });
+  const minutes = page.getByRole("combobox", { name: "분유 분", exact: true });
+  await expect(minutes).toHaveValue("45");
+  await hours.selectOption("3");
+  await expect(hours).toHaveValue("3");
+  await storeLegacy("150");
+  await expect(minutes).toHaveValue("30");
+  await storeLegacy("165");
+  await expect(minutes).toHaveValue("45");
+  await expect(hours).toHaveValue("2");
+  await minutes.selectOption("30");
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem("haruwa-next-feeding-formula-minutes-v2"))).toBe("150");
 });
 
 test("returns to an active breast timer after reopening unless the parent chose home", async ({ page }) => {
@@ -432,7 +493,7 @@ test("caps an overdue breast timer at 30 minutes when the app reopens", async ({
 test("scrolls long screens inside the desktop app frame", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
   const screen = page.locator(".screen-home");
   const before = await screen.evaluate((element) => ({ clientHeight: element.clientHeight, scrollHeight: element.scrollHeight, scrollTop: element.scrollTop }));
 
@@ -992,8 +1053,10 @@ for (const appearance of [
   { locale: "ja" as const, theme: "dark" as const },
 ]) {
   test(`shows reviewed age-based play guides without mobile overflow in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
+    const now = new Date("2026-12-02T08:00:00+09:00");
+    await page.clock.setFixedTime(now);
     await configureDevice(page, appearance.locale, appearance.theme);
-    await onboard(page, appearance.locale, localDateInputValue());
+    await onboard(page, appearance.locale, tokyoDateInputValue(now.getTime()));
 
     const cardTitle = appearance.locale === "ko" ? "가까이서 얼굴을 보며 말 걸기" : "近くで顔を見せて話しかける";
     const pageTitle = appearance.locale === "ko" ? "성장·놀이" : "成長・あそび";
@@ -1020,7 +1083,7 @@ for (const appearance of [
 
 test("opens play guides collapsed from settings", async ({ page }) => {
   await configureDevice(page);
-  await onboard(page, "ko", localDateInputValue());
+  await onboard(page, "ko", tokyoDateInputValue());
 
   await page.getByRole("button", { name: "더보기", exact: true }).click();
   await page.getByRole("button", { name: "성장·놀이 보기", exact: true }).click();
