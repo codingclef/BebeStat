@@ -70,6 +70,18 @@ export function formatDuration(totalSeconds: number) {
   return `${minutes}:${seconds}`;
 }
 
+export function formatHoursMinutes(seconds: number, locale: "ko" | "ja") {
+  if (!Number.isFinite(seconds)) return "—";
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (locale === "ja") return hours ? `${hours}時間${minutes}分` : `${minutes}分`;
+  return hours ? `${hours}시간 ${minutes}분` : `${minutes}분`;
+}
+
+export function formatSleepDuration(seconds: number, locale: "ko" | "ja") {
+  return seconds < 3600 ? formatDuration(seconds) : formatHoursMinutes(seconds, locale);
+}
+
 export function segmentSeconds(segment: FeedingSegment, now = Date.now()) {
   const start = new Date(segment.startedAt).getTime();
   const end = segment.endedAt ? new Date(segment.endedAt).getTime() : now;

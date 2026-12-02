@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { FeedingSegment } from "./domain";
-import { breastFeedingLimitReachedAt, formatClock, formatDateTimeLocalLabel, fromDateTimeLocal, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
+import { breastFeedingLimitReachedAt, formatClock, formatDateTimeLocalLabel, formatSleepDuration, fromDateTimeLocal, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
+
+describe("formatSleepDuration", () => {
+  it.each([
+    [0, "00:00", "00:00"],
+    [119, "01:59", "01:59"],
+    [3599.9, "59:59", "59:59"],
+    [3600, "1시간 0분", "1時間0分"],
+    [5760, "1시간 36분", "1時間36分"],
+    [25 * 3600 + 60, "25시간 1분", "25時間1分"],
+    [NaN, "—", "—"],
+  ])("formats %s seconds in Korean and Japanese", (seconds, ko, ja) => {
+    expect(formatSleepDuration(seconds, "ko")).toBe(ko);
+    expect(formatSleepDuration(seconds, "ja")).toBe(ja);
+  });
+});
 
 describe("breastFeedingLimitReachedAt", () => {
   const segments: FeedingSegment[] = [
