@@ -38,6 +38,8 @@ const copy = {
     duringSleep: "수면 진행 중", duringFeeding: "수유 진행 중", previousDay: "전날", lessThanMinute: "1분 미만",
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.", awakeSamples: "깨어 있던 구간", feedingSamples: "수유 간격",
+    dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각",
+    previousFeedingStart: "이전 수유 시작", previousFeedingGap: "이전 수유와의 간격", feedingGapHelp: "이전 수유 시작부터 이번 수유 시작까지의 시간이에요.",
     patternDescription: "도쿄 시각 기준 7일 기록. 세로 막대는 수면, 가로선은 수유 시작입니다. 날짜 선택에서 각 기록을 확인할 수 있어요.",
   },
   ja: {
@@ -61,6 +63,8 @@ const copy = {
     duringSleep: "睡眠中", duringFeeding: "授乳中", previousDay: "前日", lessThanMinute: "1分未満",
     gapIncomplete: "この間に記録漏れの印があります。", gapEmptyDay: "この間に授乳記録のない日があります。", sameStart: "開始時刻が同じです。",
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。", awakeSamples: "起きていた区間", feedingSamples: "授乳間隔",
+    dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻",
+    previousFeedingStart: "前回の授乳開始", previousFeedingGap: "前回からの間隔", feedingGapHelp: "前回の授乳を始めてから、今回の授乳を始めるまでの時間です。",
     patternDescription: "東京時間での7日間の記録。縦棒は睡眠、横線は授乳開始です。日付を選ぶと記録の詳細を確認できます。",
   },
 } as const;
@@ -215,6 +219,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
 
   const dateCount = locale === "ko" ? "일" : "日";
   const intervalCount = locale === "ko" ? "건" : "件";
+  const selectedStatus = selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale);
   const summary = [
     { label: t.recordedSleep, value: averages.sleep, sample: t.sleep, unit: dateCount, empty: t.noSleepSample },
     { label: t.awake, value: averages.awake, sample: t.awakeSamples, unit: intervalCount, empty: t.noGapSample },
@@ -261,32 +266,54 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       <span><i className="pattern-incomplete" aria-hidden="true" />{t.incompleteRange}</span>
       <span><i className="pattern-future" aria-hidden="true" />{t.future}</span>
     </div>
-    <section id="pattern-detail" className="pattern-detail" aria-labelledby="pattern-detail-title">
+    <section id="pattern-detail" className="pattern-detail" aria-labelledby="pattern-detail-title" aria-describedby="pattern-detail-date">
       <div className="trend-title">
-        <h3 id="pattern-detail-title">{formatDate(selected.start, locale)} ({weekday(selected, locale)})</h3>
-        <span>{selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale)}</span>
+        <h3 id="pattern-detail-title">{t.dailyRecords}</h3>
+        <span id="pattern-detail-date">
+          {formatDate(selected.start, locale)} ({weekday(selected, locale)})
+          {selectedStatus && ` · ${selectedStatus}`}
+        </span>
       </div>
-      <h4>{t.recordedSleep} <small>{selected.sleepBands.length ? formatHoursMinutes(selected.metrics.sleepSeconds, locale) : "—"}</small></h4>
-      {selected.sleepBands.length ? <ul>{selected.sleepBands.map((band) => <li key={band.eventId}>
+      <div className="pattern-sleep-heading">
+        <h4>{t.sleepRecords}</h4>
+        {selected.sleepBands.length > 0 && <strong>{t.sleepTotal} {formatHoursMinutes(selected.metrics.sleepSeconds, locale)}</strong>}
+      </div>
+      {selected.sleepBands.length ? <ul aria-label={t.sleepRecords}>{selected.sleepBands.map((band) => <li key={band.eventId}>
         <button className="pattern-record" type="button" onClick={() => onEditEvent(band.eventId)}>
-          <span>{formatClock(band.start, locale)}–{band.end === selected.start + TOKYO_DAY_MS ? "24:00" : formatClock(band.end, locale)}{band.ongoing && <small>{t.duringSleep}</small>}</span><b aria-hidden="true">›</b>
+          <span>
+            <span className="pattern-sleep-period">{formatClock(band.start, locale)}–{band.end === selected.start + TOKYO_DAY_MS ? "24:00" : formatClock(band.end, locale)}</span>
+            {band.ongoing && <small>{t.duringSleep}</small>}
+          </span>
+          <b aria-hidden="true">›</b>
         </button>
       </li>)}</ul> : <p>{t.noSleep}</p>}
-      <h4>{t.feeding}</h4>
-      {selected.feedings.length ? <ul>{selected.feedings.map(({ eventId, at, detail, ongoing, gap }) => {
-        const previous = gap && (gap.from >= selected.start ? formatClock(gap.from, locale)
-          : gap.from >= selected.start - TOKYO_DAY_MS ? `${t.previousDay} ${formatClock(gap.from, locale)}` : formatDate(gap.from, locale, true));
-        const type = detail?.method === "BREAST" ? t.breast : detail?.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk
-          : detail?.milkType === "FORMULA" ? t.formula : detail ? t.bottle : t.feeding;
-        const status = gap?.issue === "incomplete" ? t.gapIncomplete : gap?.issue === "empty-day" ? t.gapEmptyDay
-          : gap?.seconds === 0 ? t.sameStart : !gap ? t.noPrevious : null;
-        const editable = detail && !ongoing;
-        const content = <>
-          <span>{previous && `${previous} → `}{formatClock(at, locale)}<small>{type}{ongoing && ` · ${t.duringFeeding}`}{status && ` · ${status}`}</small></span>
-          {gap && <strong>{formatGap(gap.seconds, locale)}</strong>}{editable && <b aria-hidden="true">›</b>}
-        </>;
-        return <li key={eventId}>{editable ? <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>{content}</button> : <div className="pattern-record">{content}</div>}</li>;
-      })}</ul> : <p>{t.noFeeding}</p>}
+      <h4>{t.feedingRecords}</h4>
+      {selected.feedings.length ? <>
+        <p id="pattern-feeding-help">{t.feedingGapHelp}</p>
+        <div className="pattern-feeding-columns" aria-hidden="true"><span>{t.feedingStartTime}</span><span>{t.previousFeedingGap}</span></div>
+        <ul aria-describedby="pattern-feeding-help">{selected.feedings.map(({ eventId, at, detail, ongoing, gap }) => {
+          const previous = gap && (gap.from >= selected.start ? formatClock(gap.from, locale)
+            : gap.from >= selected.start - TOKYO_DAY_MS ? `${t.previousDay} ${formatClock(gap.from, locale)}` : formatDate(gap.from, locale, true));
+          const type = detail?.method === "BREAST" ? t.breast : detail?.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk
+            : detail?.milkType === "FORMULA" ? t.formula : detail ? t.bottle : t.feeding;
+          const status = gap?.issue === "incomplete" ? t.gapIncomplete : gap?.issue === "empty-day" ? t.gapEmptyDay
+            : gap?.seconds === 0 ? t.sameStart : !gap ? t.noPrevious : null;
+          const editable = detail && !ongoing;
+          const content = <>
+            <span>
+              <span className="sr-only">{t.feedingStartTime} </span><strong>{formatClock(at, locale)}</strong>
+              <small>{type}{ongoing && ` · ${t.duringFeeding}`}</small>
+            </span>
+            <span>
+              <span className="sr-only">{t.previousFeedingGap} </span>
+              <strong>{gap ? formatGap(gap.seconds, locale) : "—"}</strong>{editable && <b aria-hidden="true">›</b>}
+              {previous && <small>{t.previousFeedingStart} {previous}</small>}
+              {status && <small>{status}</small>}
+            </span>
+          </>;
+          return <li key={eventId}>{editable ? <button className="pattern-record pattern-feeding-record" type="button" onClick={() => onEditEvent(eventId)}>{content}</button> : <div className="pattern-record pattern-feeding-record">{content}</div>}</li>;
+        })}</ul>
+      </> : <p>{t.noFeeding}</p>}
     </section>
   </section>;
 }

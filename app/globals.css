@@ -3750,8 +3750,11 @@ button.sync-status {
 .pattern-legend .pattern-sleep { width: 0.45rem; }
 .pattern-legend .pattern-feeding { height: 2px; }
 .pattern-detail { display: grid; gap: var(--space-xs); min-width: 0; padding: var(--space-sm); border: 1px solid var(--line); border-radius: 0.85rem; background: var(--surface-raised); }
+.pattern-detail > .trend-title > span { color: var(--ink-secondary); font-size: 0.75rem; }
 .pattern-detail h4 { margin: 0; color: var(--ink); font-size: 0.75rem; }
-.pattern-detail h4 small { margin-inline-start: var(--space-2xs); color: var(--sage-deep); font-size: inherit; }
+.pattern-sleep-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2xs) var(--space-sm); }
+.pattern-sleep-heading strong { color: var(--sage-deep); font-size: 0.75rem; white-space: nowrap; }
+.pattern-sleep-period { display: inline-block; white-space: nowrap; }
 .pattern-detail p { margin: 0; color: var(--ink-secondary); font-size: 0.72rem; }
 .pattern-detail ul { margin: 0; padding: 0; list-style: none; }
 .pattern-record {
@@ -3773,6 +3776,17 @@ button.sync-status {
 .pattern-record > span { flex: 1; min-width: 0; }
 .pattern-record small { display: block; color: var(--ink-secondary); font-size: 0.68rem; }
 .pattern-record > b { color: var(--sage-deep); }
+.pattern-feeding-columns,
+.pattern-feeding-record {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-sm);
+}
+.pattern-feeding-columns { color: var(--ink-secondary); font-size: 0.75rem; font-weight: 650; }
+.pattern-feeding-columns > :last-child,
+.pattern-feeding-record > :last-child { text-align: end; }
+.pattern-feeding-record b { margin-inline-start: var(--space-2xs); color: var(--sage-deep); }
 
 .analysis-week { gap: var(--space-lg); }
 .week-heading { margin-bottom: calc(-1 * var(--space-xs)); }
