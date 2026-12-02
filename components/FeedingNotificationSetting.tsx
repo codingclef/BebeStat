@@ -4,12 +4,6 @@ import { useEffect, useState } from "react";
 import type { Locale } from "@/lib/domain";
 import { disableFeedingNotifications, enableFeedingNotifications, feedingNotificationAvailability, type FeedingNotificationAvailability } from "@/lib/feeding-notifications-client";
 
-export function feedingNotificationTiming(locale: Locale) {
-  return locale === "ko"
-    ? "수유 알림의 발송 기준은 수유 시작 후 모유·유축 모유 3시간, 분유 3시간 30분이에요."
-    : "通知の配信基準は、授乳開始から母乳・搾乳した母乳は3時間、ミルクは3時間30分です。";
-}
-
 export function FeedingNotificationSetting({ familyId, locale }: { familyId: string; locale: Locale }) {
   const [status, setStatus] = useState<FeedingNotificationAvailability | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
@@ -62,8 +56,10 @@ export function FeedingNotificationSetting({ familyId, locale }: { familyId: str
   return <section className="setting-section notification-setting">
     <div className="setting-copy">
       <strong>{locale === "ko" ? "수유 알림" : "授乳のお知らせ"}</strong>
-      <span>{feedingNotificationTiming(locale)}</span>
-      <span>{locale === "ko" ? "홈에서 정한 예상 간격은 홈 화면에 적용돼요. 수신 시각은 연결과 기기 상태에 따라 달라질 수 있어요." : "設定した予想間隔はホーム画面に適用されます。受信時刻は通信や端末の状態によって変わる場合があります。"}</span>
+      <span>{locale === "ko"
+        ? "기기 알림의 발송 기준은 수유 시작 후 모유·유축 모유 3시간, 분유 3시간 30분으로 정해져 있어요."
+        : "端末への通知の配信基準は、授乳開始から母乳・搾乳した母乳で3時間、ミルクで3時間30分に固定されています。"}</span>
+      <span>{locale === "ko" ? "알림이 도착하는 시각은 연결과 기기 상태에 따라 달라질 수 있어요." : "通知が届く時刻は通信や端末の状態によって変わる場合があります。"}</span>
       {detail && <span>{detail}</span>}
     </div>
     <button type="button" role="switch" aria-checked={enabled} aria-label={recheck ? (locale === "ko" ? "수유 알림 상태 다시 확인" : "授乳通知の状態を再確認") : (locale === "ko" ? "수유 알림 받기" : "授乳のお知らせを受け取る")} className={`notification-switch${enabled ? " active" : ""}`} disabled={busy || status === "loading" || status === "unsupported"} onClick={() => void toggle()}>
