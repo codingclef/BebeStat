@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics, type DataQualityReason, type MetricComparison } from "@/lib/analytics";
 import { createAnalysisViewModel } from "@/lib/analysis-view-model";
-import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
+import type { AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "@/lib/domain";
 import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
@@ -11,7 +11,7 @@ import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@
 import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { CheckIcon, MoonIcon } from "./Icons";
-import { AnalysisRangeTabs, buildVisualization, FlowTimeline, SevenDayCharts, WeeklyCarePattern, WeightEntryRow } from "./AnalysisVisualization";
+import { AnalysisRangeTabs, buildVisualization, FlowTimeline, WeeklyCarePattern } from "./AnalysisVisualization";
 
 const observationLabels: Record<ObservationCode, { ko: string; ja: string }> = {
   ALERTNESS: { ko: "깨우기 어려움", ja: "起こしにくい" },
@@ -155,7 +155,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
   </section></div>;
 }
 
-export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onToggleIncomplete, range, onRangeChange, onOpenWeight, onEditEvent }: {
+export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onToggleIncomplete, range, onRangeChange, onEditEvent }: {
   locale: Locale;
   baby: Baby;
   snapshot: CareSnapshot;
@@ -164,20 +164,12 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   onToggleIncomplete: () => Promise<void>;
   range: AnalysisRange;
   onRangeChange: (range: AnalysisRange) => void;
-  onOpenWeight: () => void;
   onEditEvent: (eventId: string) => void;
 }) {
   const analysisNow = now;
   const result = useMemo(() => range === "TODAY" ? analyzeTodaySoFar(snapshot, baby, analysisNow) : analyzeRecent24Hours(snapshot, baby, analysisNow), [analysisNow, baby, range, snapshot]);
   const visualization = useMemo(() => buildVisualization(snapshot, baby, range, analysisNow), [analysisNow, baby, range, snapshot]);
-  const m = visualization.metrics;
   const presentation = useMemo(() => createAnalysisViewModel(result, locale, incompleteRange), [incompleteRange, locale, result]);
-  const latestWeight = useMemo(() => getWeightRecords(snapshot, baby.id, analysisNow).at(-1) ?? null, [analysisNow, baby.id, snapshot]);
-  const scopeLabel = range === "TODAY"
-    ? locale === "ko" ? "오늘 00:00부터 현재까지 · 앱에 기록된 값" : "今日0:00から現在まで・アプリに記録された値"
-    : range === "LAST_24_HOURS"
-      ? presentation.scopeLabel
-      : locale === "ko" ? "오늘과 이전 6일 · 오늘은 진행 중" : "今日と過去6日・今日は進行中";
   const baselineSampleLabel = range === "TODAY" && presentation.comparisonReady
     ? locale === "ko" ? "지난 같은 시간대 기록" : "過去の同じ時間帯の記録"
     : presentation.baselineSampleLabel;
@@ -187,17 +179,9 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   return <div className="screen analysis-screen">
     <header className="title-header"><div><p>{baby.displayName}</p><h1>{locale === "ko" ? "분석" : "分析"}</h1></div><span className={`quality-chip ${range === "SEVEN_DAYS" ? "quality-usable" : presentation.qualityClassName}`}>{range === "SEVEN_DAYS" ? (locale === "ko" ? "7일 요약" : "7日サマリー") : presentation.qualityLabel}</span></header>
     <AnalysisRangeTabs locale={locale} value={range} onChange={onRangeChange} />
-    <p className="analysis-scope">{scopeLabel}</p>
-    <section className="analysis-metrics">
-      <div><span>{locale === "ko" ? "수유" : "授乳"}</span><strong>{m.feedingCount}{locale === "ko" ? "회" : "回"}</strong><small>{locale === "ko" ? `모유 ${m.breastCount} · 젖병 ${m.bottleCount}` : `母乳 ${m.breastCount}・哺乳びん ${m.bottleCount}`}</small></div>
-      <div><span>{locale === "ko" ? "기저귀" : "おむつ"}</span><strong>{m.urineCount} / {m.stoolCount}</strong><small>{locale === "ko" ? "소변 / 대변" : "おしっこ / うんち"}</small></div>
-      <div><span>{locale === "ko" ? "기록된 수면" : "記録された睡眠"}</span><strong>{formatRecordedSleep(m.sleepSeconds)}</strong><small>{locale === "ko" ? "누락된 수면은 포함되지 않아요" : "記録漏れの睡眠は含みません"}</small></div>
-    </section>
-    <WeightEntryRow locale={locale} latest={latestWeight} onOpen={onOpenWeight} />
-    {visualization.weeklyAverages ? <>
-      <WeeklyCarePattern key={baby.id} locale={locale} days={visualization.days} averages={visualization.weeklyAverages} onEditEvent={onEditEvent} />
-      <SevenDayCharts locale={locale} days={visualization.days} />
-    </> : <FlowTimeline locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
+    {visualization.weeklyAverages
+      ? <WeeklyCarePattern key={baby.id} locale={locale} days={visualization.days} averages={visualization.weeklyAverages} onEditEvent={onEditEvent} />
+      : <FlowTimeline locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
     {range !== "SEVEN_DAYS" && <section className="baseline-section">
       <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "우리 아이의 최근 기록과 비교" : "最近の記録との比較"}</p>{baselineSampleLabel && <span>{baselineSampleLabel}</span>}</div>
       {!presentation.comparisonReady ? <p className="analysis-empty">{comparisonEmptyLabel}</p> : <div className="comparison-list">{result.comparisons.map((item) => <div key={item.key}><strong>{metricLabel(item.key, locale)}</strong><span>{formatMetric(item.key, item.baseline, locale)} → {formatMetric(item.key, item.current, locale)} {item.changePct === null ? "" : `(${item.changePct > 0 ? "+" : ""}${Math.round(item.changePct)}%)`}</span>{item.notable && <small>{locale === "ko" ? "최근 기록 범위를 크게 벗어났어요. 입력·누락 여부를 확인해주세요." : "最近の記録範囲から大きく外れています。入力・記録漏れをご確認ください。"}</small>}</div>)}</div>}
@@ -205,12 +189,6 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
     <section className="quality-section"><div className="setting-copy"><strong>{locale === "ko" ? "최근 24시간 데이터 품질" : "直近24時間のデータ品質"}</strong><span>{result.qualityReasons.length ? result.qualityReasons.map((reason) => qualityReasonLabels[reason][locale]).join(" · ") : (locale === "ko" ? "현재 확인된 미동기화·충돌·누락 표시가 없어요." : "未同期・競合・記録漏れの印は現在ありません。")}</span></div><div className={`quality-window${presentation.incompleteActive ? " active" : ""}`}><strong>{presentation.incompleteStateLabel}</strong><span>{presentation.incompleteHelpLabel}</span></div><button className={presentation.incompleteActive ? "quality-cancel" : ""} onClick={() => void onToggleIncomplete()}>{presentation.incompleteActionLabel}</button></section>
     <p className="analysis-disclaimer">{locale === "ko" ? "이 비교는 의료 기준이나 정상·비정상 판정이 아니며, 앱에 기록된 값만 요약합니다." : "この比較は医学的な基準や正常・異常の判定ではなく、アプリに記録された値のみを要約します。"}</p>
   </div>;
-}
-
-function formatRecordedSleep(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
 }
 
 function metricLabel(key: MetricComparison["key"], locale: Locale) {

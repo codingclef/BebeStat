@@ -77,7 +77,7 @@
 | 홈 수유 예상 간격 | iPhone Safari/PWA + Flip Chrome/PWA, 한국어·일본어와 밝게·어둡게, 시·분 선택·8시간 상한·이전 저장값 보존, 오프라인 재실행, 푸시 발송 기준 안내 |
 | local-only 계산 또는 내부 refactor | 자동 검사. 화면 출력이 바뀐 경우에만 관련 실기기 |
 | 성장·놀이 콘텐츠·카드 | iPhone과 Flip의 작은 viewport, 한국어 밝게 + 일본어 어둡게, 외부 출처 link와 펼침 동작 |
-| 분석 그래프·체중 변화 | iPhone WebKit + Flip Chromium, 오늘/최근 24시간/7일, 체중 0·1·2개 이상, 밝게/어둡게 |
+| 분석 흐름·주간 생활 패턴 | iPhone WebKit + Flip Chromium, 오늘/최근 24시간/7일, 날짜별 기록 선택, 밝게/어둡게 |
 | 확인 필요한 기록·복구 | iPhone WebKit + Flip Chromium, 현재값·이유 표시, 수정/삭제, 수정 후 목록 제거와 가로 overflow |
 | 작성자·젖병 수유 종류·시간 | 부모 두 계정의 상호 동기화, 분유/유축 모유와 선택 시간 생성·수정, 한국어/일본어 타임라인·병원 표기 |
 | offline shell·로그인 시작 | online 로그인 후 iPhone/Flip PWA 완전 종료, 비행기 모드 재실행, local 기록 후 online 복귀 동기화 |
