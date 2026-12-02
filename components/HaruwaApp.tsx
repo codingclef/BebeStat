@@ -43,7 +43,7 @@ import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { WeightChangeView } from "./AnalysisVisualization";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
-import { FeedingNotificationSetting, feedingNotificationTiming } from "./FeedingNotificationSetting";
+import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
@@ -902,8 +902,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
           {feedingIntervals && <section className="setting-section" aria-labelledby="feeding-interval-title">
             <div className="setting-copy">
               <strong id="feeding-interval-title">{locale === "ko" ? "다음 수유 예상 간격" : "次の授乳予想までの間隔"}</strong>
-              <span>{locale === "ko" ? "이 브라우저 또는 홈 화면 앱에서 보는 모든 아이의 수유 예상에 적용돼요." : "このブラウザまたはホーム画面アプリで表示する、すべての赤ちゃんの授乳予想に適用されます。"}</span>
-              {remoteEnabled && feedingNotificationsConfigured && <span>{feedingNotificationTiming(locale)}</span>}
+              <span>{locale === "ko" ? "이 브라우저나 홈 화면 앱에서 보는 모든 아이의 홈 예상 시각에 적용돼요." : "このブラウザやホーム画面アプリで表示する、すべての赤ちゃんのホームの授乳予想に適用されます。"}</span>
+              {remoteEnabled && feedingNotificationsConfigured && <span>{locale === "ko"
+                ? "기기 알림의 발송 기준은 아래 ‘수유 알림’에서 확인할 수 있어요."
+                : "端末に届く通知の基準は、下の「授乳のお知らせ」で確認できます。"}</span>}
             </div>
             {feedingIntervalFields.map(({ key, [locale]: label }) => (
               <FeedingIntervalField key={key} field={key} label={label} locale={locale} savedMinutes={feedingIntervals[key]}
