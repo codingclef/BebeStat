@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail } from "./domain";
+import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail, SleepKind } from "./domain";
 import { createUuidV7, nowIso } from "./domain";
 import { findCareValidationIssue } from "./care-validation";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
 import { LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
+import { hasValidSleepKind, isSleepKind } from "./sleep-kind";
 
 type RemoteRow = Record<string, unknown>;
+type SleepKindEdit = { kind: SleepKind | null; editedAt: string; id: string };
 
 export const MAX_MUTATION_GROUPS_PER_SYNC = 25;
 export const MANUAL_SYNC_MIN_INTERVAL_MS = 10_000;
@@ -43,6 +45,8 @@ function remoteBaby(row: RemoteRow): Baby {
 }
 
 function remoteEvent(row: RemoteRow, scopeId: string): CareEvent {
+  const sleepKind = isSleepKind(row.sleep_kind) ? row.sleep_kind : null;
+  const retainSleepKind = row.event_type === "SLEEP" && (sleepKind !== null || typeof row.sleep_kind_edit_id === "string");
   return {
     id: String(row.id),
     scopeId,
@@ -51,6 +55,11 @@ function remoteEvent(row: RemoteRow, scopeId: string): CareEvent {
     occurredAt: String(row.occurred_at),
     endedAt: row.ended_at ? String(row.ended_at) : null,
     note: row.note ? String(row.note) : null,
+    ...(retainSleepKind ? {
+      sleepKind,
+      sleepKindEditedAt: typeof row.sleep_kind_edited_at === "string" ? row.sleep_kind_edited_at : undefined,
+      sleepKindEditId: typeof row.sleep_kind_edit_id === "string" ? row.sleep_kind_edit_id : undefined,
+    } : {}),
     createdBy: row.created_by ? String(row.created_by) : null,
     updatedBy: row.updated_by ? String(row.updated_by) : null,
     version: Number(row.version),
@@ -205,6 +214,7 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
       await db.localMutations.bulkDelete(group.map((item) => item.id));
       continue;
     }
+    let conflictPayload: unknown = localPayload;
     try {
       const editId = group.at(-1)?.id ?? first.id;
       if (first.entityType === "BABY") {
@@ -223,10 +233,41 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
         }
         if (!payload.deviceId) throw new Error("동기화할 기기 ID가 없어요");
         const feeding = payload.feeding;
-        const rpc = feeding?.method === "BOTTLE" && Object.prototype.hasOwnProperty.call(feeding, "durationSeconds")
+        const { sleepKind, sleepKindEditedAt, sleepKindEditId, ...event } = payload.event;
+        let rpc = feeding?.method === "BOTTLE" && Object.prototype.hasOwnProperty.call(feeding, "durationSeconds")
           ? "sync_care_event_v3"
           : "sync_care_event_v2";
-        const { error } = await client.rpc(rpc, { p_payload: { ...payload, editId }, p_expected_version: first.baseVersion });
+        const params = { ...payload, event, editId };
+        if (event.eventType === "SLEEP") {
+          // A newer local write during the read belongs to the next bounded pass.
+          const pendingIds = await db.localMutations.where("entityId").equals(first.entityId)
+            .filter((item) => item.scopeId === scopeId && item.entityType === "CARE_EVENT").primaryKeys();
+          if (pendingIds.length !== group.length || group.some((item) => !pendingIds.includes(item.id))) continue;
+
+          const recordEdits = group.filter((item) => !(item.payload as { sleepKindOnly?: boolean } | null)?.sleepKindOnly);
+          const recordEdit = recordEdits.reduce<LocalMutation | undefined>((latest, item) =>
+            !latest || (item.baseVersion ?? 0) >= (latest.baseVersion ?? 0) ? item : latest, undefined);
+          params.editId = recordEdit?.id ?? editId;
+          const createsRecord = recordEdits.some((item) => item.operation === "CREATE");
+          const editsCategory = group.some((item) => item.id === sleepKindEditId);
+          const savedReplay = (group.find((item) => item.originConflictId)?.payload as { replaySleepKind?: SleepKindEdit } | null)?.replaySleepKind;
+          const replay = savedReplay?.id && savedReplay.editedAt && savedReplay.kind !== undefined && hasValidSleepKind({
+            ...event, sleepKind: savedReplay.kind, sleepKindEditedAt: savedReplay.editedAt, sleepKindEditId: savedReplay.id,
+          }) ? savedReplay : undefined;
+          const sleepEdit = sleepKind !== undefined && (createsRecord || editsCategory) && hasValidSleepKind(payload.event)
+            ? { kind: sleepKind, editedAt: sleepKindEditedAt ?? event.updatedAt, id: sleepKindEditId ?? params.editId }
+            : replay;
+          if (!recordEdit && !sleepEdit) {
+            await markMutationBlocked(db, group, "SLEEP_KIND_INVALID");
+            continue;
+          }
+          if (sleepEdit) {
+            rpc = "sync_care_sleep_event";
+            Object.assign(params, { sleepKindEdit: { ...sleepEdit, only: !recordEdit } });
+            conflictPayload = { ...payload, sleepKindOnly: !recordEdit, replaySleepKind: sleepEdit };
+          }
+        }
+        const { error } = await client.rpc(rpc, { p_payload: params, p_expected_version: first.baseVersion });
         if (error) throw error;
       }
       await db.localMutations.bulkDelete(group.map((item) => item.id));
@@ -241,7 +282,7 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
           await db.localMutations.bulkDelete(group.map((item) => item.id));
           continue;
         }
-        await quarantineConflict(db, scopeId, group, localPayload);
+        await quarantineConflict(db, scopeId, group, conflictPayload);
         continue;
       }
       await markMutationFailure(db, group, message);
@@ -269,8 +310,6 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
 
 export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row: RemoteRow) {
   const event = remoteEvent(row, scopeId);
-  const hasPending = await db.localMutations.where("entityId").equals(event.id).count();
-  if (hasPending > 0) return false;
   const feedingRow = one<RemoteRow>(row.feeding_details);
   const diaperRow = one<RemoteRow>(row.diaper_details);
   const measurementRow = one<RemoteRow>(row.measurement_details);
@@ -310,7 +349,8 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
     code: item.code as HealthObservationItem["code"], value: String(item.value),
   }));
 
-  await db.transaction("rw", [db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState], async () => {
+  return db.transaction("rw", [db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations], async () => {
+    if (await db.localMutations.where("entityId").equals(event.id).count() > 0) return false;
     await db.careEvents.put(event);
     if (feeding) await db.feedingDetails.put(feeding); else await db.feedingDetails.delete(event.id);
     if (diaper) await db.diaperDetails.put(diaper); else await db.diaperDetails.delete(event.id);
@@ -321,7 +361,7 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
     if (oldSegmentIds.length > 0) await db.feedingSegments.bulkDelete(oldSegmentIds);
     if (segments.length > 0) await db.feedingSegments.bulkPut(segments);
     const state = await db.appState.get(scopeId);
-    if (!state) return;
+    if (!state) return true;
     const withoutEvent = state.activeTimers.filter((timer) => timer.eventId !== event.id);
     let activeTimers: ActiveTimer[] = withoutEvent;
     if (!event.deletedAt && event.eventType === "FEEDING" && feeding?.method === "BREAST" && !event.endedAt && segments.length > 0) {
@@ -329,8 +369,8 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
       activeTimers = [...withoutEvent, { eventId: event.id, babyId: event.babyId, activeSide: last.side, paused: Boolean(last.endedAt) }];
     }
     await db.appState.put({ ...state, activeTimers, updatedAt: nowIso() });
+    return true;
   });
-  return true;
 }
 
 async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {

@@ -348,10 +348,13 @@ describe("CareRepository", () => {
 
   it("keeps only one active sleep record per baby", async () => {
     const baby = await createBaby();
-    const first = await repository.startSleep(baby.id, "2026-08-25T00:00:00.000Z");
-    const second = await repository.startSleep(baby.id, "2026-08-25T00:05:00.000Z");
+    const [first, second] = await Promise.all([
+      repository.startSleep(baby.id, "2026-08-25T00:00:00.000Z"),
+      repository.startSleep(baby.id, "2026-08-25T00:05:00.000Z"),
+    ]);
     expect(second).toBe(first);
     expect((await repository.snapshot()).events.filter((event) => event.eventType === "SLEEP")).toHaveLength(1);
+    expect(await db.localMutations.where("entityId").equals(first).count()).toBe(1);
   });
 
   it("recovers a deleted historical revision as one terminal local edit", async () => {

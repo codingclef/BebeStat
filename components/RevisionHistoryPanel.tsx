@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { Baby, Locale, UpdateEventInput } from "@/lib/domain";
+import type { Baby, Locale } from "@/lib/domain";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
+import { sleepKindLabel } from "@/lib/sleep-kind";
 import {
   loadRevisionHistory,
   loadUnresolvedConflicts,
@@ -21,6 +22,9 @@ function dateTime(value: string, locale: Locale) {
 }
 
 function revisionSummary(revision: RecoverableRevision, locale: Locale) {
+  if (revision.kind === "SLEEP" || revision.kind === "SLEEP_KIND") {
+    return revision.input.sleepKind === undefined ? (locale === "ko" ? "수면" : "睡眠") : sleepKindLabel(revision.input.sleepKind, locale);
+  }
   if (revision.kind === "BREAST") {
     const seconds = revision.input.breast?.segments.reduce((sum, segment) => sum + segment.durationSeconds, 0) ?? 0;
     return locale === "ko" ? `모유 · ${Math.floor(seconds / 60)}분 ${seconds % 60}초` : `母乳・${Math.floor(seconds / 60)}分${seconds % 60}秒`;
@@ -43,7 +47,7 @@ export function RevisionHistoryPanel({ scopeId, locale, babies, onRestore }: {
   scopeId: string;
   locale: Locale;
   babies: Baby[];
-  onRestore: (input: UpdateEventInput) => Promise<void>;
+  onRestore: (revision: RecoverableRevision) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -78,7 +82,7 @@ export function RevisionHistoryPanel({ scopeId, locale, babies, onRestore }: {
     setRestoringId(row.id);
     setError("");
     try {
-      await onRestore(revision.input);
+      await onRestore(revision);
       setConfirmingId(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : (locale === "ko" ? "이 기록을 복원하지 못했어요" : "この記録を復元できませんでした"));
@@ -116,7 +120,9 @@ export function RevisionHistoryPanel({ scopeId, locale, babies, onRestore }: {
                 <span>{dateTime(row.editedAt, locale)} · {row.reason === "STALE_IGNORED" ? (locale === "ko" ? "다른 기기에서 밀린 수정" : "別端末から遅れて届いた変更") : (locale === "ko" ? "교체되기 전 내용" : "置き換え前の内容")}</span>
               </div>
               {!confirming ? <button type="button" disabled={!canRestore} title={!canRestore ? (locale === "ko" ? "삭제된 아이이거나 복원할 수 없는 형식이에요" : "削除済みの赤ちゃん、または復元できない形式です") : undefined} onClick={() => setConfirmingId(row.id)}>{locale === "ko" ? "이 상태로 복원" : "この状態に戻す"}</button> : <div className="revision-confirm" role="alertdialog">
-                <span>{locale === "ko" ? "현재 내용을 이 시점의 값으로 바꿀까요?" : "現在の内容をこの時点の値に戻しますか？"}</span>
+                <span>{revision?.kind === "SLEEP_KIND"
+                  ? (locale === "ko" ? "수면 분류를 이 값으로 바꿀까요?" : "睡眠の分類をこの値に戻しますか？")
+                  : (locale === "ko" ? "현재 내용을 이 시점의 값으로 바꿀까요?" : "現在の内容をこの時点の値に戻しますか？")}</span>
                 <button type="button" onClick={() => setConfirmingId(null)}>{locale === "ko" ? "취소" : "キャンセル"}</button>
                 <button className="confirm" type="button" disabled={restoringId === row.id} onClick={() => revision && void restore(row, revision)}>{restoringId === row.id ? (locale === "ko" ? "복원 중" : "復元中") : (locale === "ko" ? "복원하기" : "復元する")}</button>
               </div>}

@@ -9,7 +9,9 @@ import {
   type AnalysisVisualization,
   type WeeklyAverages,
 } from "@/lib/analysis-visualization";
-import { TOKYO_DAY_MS } from "@/lib/time";
+import { TOKYO_DAY_MS, tokyoDayStart } from "@/lib/time";
+import { sleepKindLabel } from "@/lib/sleep-kind";
+import { ChevronIcon } from "./Icons";
 
 const copy = {
   ko: {
@@ -25,6 +27,7 @@ const copy = {
     duringSleep: "수면 진행 중", duringFeeding: "수유 진행 중", previousDay: "전날", lessThanMinute: "1분 미만",
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.", awakeSamples: "깨어 있던 구간", feedingSamples: "수유 간격",
+    sleepByKind: "낮잠·밤잠", sleepByKindHelp: "낮잠과 밤잠은 잠든 날짜에 모아요.", noSleepKinds: "분류된 완료 기록 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", nextDay: "다음 날", startedEarlier: "이전 날짜에 시작", calendarSleepTotal: "날짜 내 합계",
     dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각",
     previousFeedingStart: "이전 수유 시작", previousFeedingGap: "이전 수유와의 간격", feedingGapHelp: "이전 수유 시작부터 이번 수유 시작까지의 시간이에요.",
     patternDescription: "도쿄 시각 기준 7일 기록. 세로 막대는 수면, 가로선은 수유 시작입니다. 날짜 선택에서 각 기록을 확인할 수 있어요.",
@@ -42,6 +45,7 @@ const copy = {
     duringSleep: "睡眠中", duringFeeding: "授乳中", previousDay: "前日", lessThanMinute: "1分未満",
     gapIncomplete: "この間に記録漏れの印があります。", gapEmptyDay: "この間に授乳記録のない日があります。", sameStart: "開始時刻が同じです。",
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。", awakeSamples: "起きていた区間", feedingSamples: "授乳間隔",
+    sleepByKind: "昼寝・夜の睡眠", sleepByKindHelp: "昼寝と夜の睡眠は、寝始めた日に集計します。", noSleepKinds: "分類済みの完了記録なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", nextDay: "翌日", startedEarlier: "前日以前に開始", calendarSleepTotal: "当日内の合計",
     dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻",
     previousFeedingStart: "前回の授乳開始", previousFeedingGap: "前回からの間隔", feedingGapHelp: "前回の授乳を始めてから、今回の授乳を始めるまでの時間です。",
     patternDescription: "東京時間での7日間の記録。縦棒は睡眠、横線は授乳開始です。日付を選ぶと記録の詳細を確認できます。",
@@ -170,6 +174,8 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
   const dateCount = locale === "ko" ? "일" : "日";
   const intervalCount = locale === "ko" ? "건" : "件";
   const selectedStatus = selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale);
+  const classified = selected.classifiedSleep;
+  const hasClassifiedSleep = classified && classified.napSeconds + classified.nightSeconds > 0;
   const summary = [
     { label: t.recordedSleep, value: averages.sleep, sample: t.sleep, unit: dateCount, empty: t.noSleepSample },
     { label: t.awake, value: averages.awake, sample: t.awakeSamples, unit: intervalCount, empty: t.noGapSample },
@@ -183,14 +189,19 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       <dl>{summary.map(({ label, value, sample, unit, empty }) => <div key={label}>
         <dt>{label}</dt><dd><strong>{value ? formatGap(value.seconds, locale) : "—"}</strong><small>{value ? `${sample} ${value.count}${unit}` : empty}</small></dd>
       </div>)}</dl>
+      <div className="pattern-classified-sleep">
+        <strong>{t.sleepByKind}</strong>
+        {averages.classifiedSleep ? <span>{sleepKindLabel("NAP", locale)} {formatGap(averages.classifiedSleep.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(averages.classifiedSleep.nightSeconds, locale)} <small>({averages.classifiedSleep.count}{dateCount})</small></span> : <small>{t.noSleepKinds}</small>}
+      </div>
+      <p>{t.sleepByKindHelp}</p>
       <p>{t.awakeHelp} {t.recordsHelp}</p>
     </section>
-    <label className="pattern-picker">{t.patternDate}<select aria-controls="pattern-detail" value={selected.key} onChange={(event) => setSelectedKey(event.target.value === today.key ? null : event.target.value)}>
+    <label className="pattern-picker">{t.patternDate}<span className="inset-select"><select aria-controls="pattern-detail" value={selected.key} onChange={(event) => setSelectedKey(event.target.value === today.key ? null : event.target.value)}>
       {days.map((day) => {
         const status = dayStatus(day, locale) ?? (!day.sleepBands.length && !day.feedings.length ? t.noRecords : null);
         return <option key={day.key} value={day.key}>{formatDate(day.start, locale)} ({weekday(day, locale)}){status && ` · ${status}`}</option>;
       })}
-    </select></label>
+    </select><ChevronIcon /></span></label>
     <div className="pattern-chart" role="img" aria-label={t.patternDescription}>
       <div className="pattern-hours" aria-hidden="true">{["00", "06", "12", "18", "24"].map((hour, index) => <span key={hour} style={{ top: `${index * 25}%` }}>{hour}</span>)}</div>
       <div className="pattern-columns" aria-hidden="true">{days.map((day) => {
@@ -226,17 +237,28 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       </div>
       <div className="pattern-sleep-heading">
         <h4>{t.sleepRecords}</h4>
-        {selected.sleepBands.length > 0 && <strong>{t.sleepTotal} {formatHoursMinutes(selected.metrics.sleepSeconds, locale)}</strong>}
+        {selected.sleepBands.length > 0 && <strong>{selected.sleepBands.some((band) => band.classification) ? t.calendarSleepTotal : t.sleepTotal} {formatHoursMinutes(selected.metrics.sleepSeconds, locale)}</strong>}
       </div>
-      {selected.sleepBands.length ? <ul aria-label={t.sleepRecords}>{selected.sleepBands.map((band) => <li key={band.eventId}>
-        <button className="pattern-record" type="button" onClick={() => onEditEvent(band.eventId)}>
-          <span>
-            <span className="pattern-sleep-period">{formatClock(band.start, locale)}–{band.end === selected.start + TOKYO_DAY_MS ? "24:00" : formatClock(band.end, locale)}</span>
-            {band.ongoing && <small>{t.duringSleep}</small>}
-          </span>
-          <b aria-hidden="true">›</b>
-        </button>
-      </li>)}</ul> : <p>{t.noSleep}</p>}
+      {hasClassifiedSleep && <p className="pattern-classified-sleep"><strong>{t.sleepByKind}</strong> <span>{sleepKindLabel("NAP", locale)} {formatGap(classified.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(classified.nightSeconds, locale)}</span></p>}
+      {classified?.hasConflict && <p>{t.sleepKindConflict}</p>}
+      {selected.sleepBands.length ? <ul aria-label={t.sleepRecords}>{selected.sleepBands.map((band) => {
+        const classification = band.classification;
+        const earlierStart = classification && classification.start < selected.start;
+        const fullEnd = !earlierStart && classification ? classification.completedEnd : null;
+        const endDay = fullEnd === null ? null : tokyoDayStart(fullEnd);
+        const endDate = endDay === selected.start + TOKYO_DAY_MS ? `${t.nextDay} `
+          : endDay !== null && endDay > selected.start ? `${formatDate(endDay, locale)} ` : "";
+        const end = fullEnd === null && band.end === selected.start + TOKYO_DAY_MS ? "24:00" : `${endDate}${formatClock(fullEnd ?? band.end, locale)}`;
+        return <li key={band.eventId}>
+          <button className="pattern-record" type="button" onClick={() => onEditEvent(band.eventId)}>
+            <span>
+              <span className="pattern-sleep-period">{formatClock(band.start, locale)}–{end}</span>
+              <small>{sleepKindLabel(classification?.kind, locale)}{earlierStart && ` · ${t.startedEarlier}`}{band.ongoing && ` · ${t.duringSleep}`}</small>
+            </span>
+            <b aria-hidden="true">›</b>
+          </button>
+        </li>;
+      })}</ul> : <p>{t.noSleep}</p>}
       <h4>{t.feedingRecords}</h4>
       {selected.feedings.length ? <>
         <p id="pattern-feeding-help">{t.feedingGapHelp}</p>

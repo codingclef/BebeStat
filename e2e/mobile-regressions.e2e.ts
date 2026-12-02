@@ -940,6 +940,57 @@ test("keeps Japanese dark analysis charts readable without mobile overflow", asy
   expect(await page.locator(".pattern-averages dl").evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
+test("classifies sleep during or after recording and credits overnight sleep to its start date", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.clock.setFixedTime(new Date("2026-11-25T12:00:00+09:00"));
+  await configureDevice(page, "ko", "dark");
+  await onboard(page);
+  await page.clock.setFixedTime(new Date("2026-12-01T19:30:22+09:00"));
+
+  await page.getByRole("button", { name: "수면 시작", exact: true }).click();
+  const activeSleep = page.locator(".active-sleep-card");
+  await expect(activeSleep).toBeVisible();
+  const night = activeSleep.getByRole("button", { name: "밤잠", exact: true });
+  await expect(night).toHaveAttribute("aria-pressed", "false");
+  await night.click();
+  await expect(night).toHaveAttribute("aria-pressed", "true");
+  await page.clock.setFixedTime(new Date("2026-12-02T06:30:22+09:00"));
+  await page.locator(".active-sleep-banner").click();
+  await expect(activeSleep).toHaveCount(0);
+  await expect(page.locator(".snackbar").getByRole("button", { name: "밤잠", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const details = page.getByRole("region", { name: "날짜별 기록" });
+  const date = page.getByRole("combobox", { name: "상세 날짜" });
+  await date.selectOption("2026-12-01");
+  await expect(details).toContainText("밤잠 11시간");
+  const interval = details.getByRole("button", { name: /19:30–다음 날 06:30.*밤잠/ });
+  await expect(interval).toBeVisible();
+  expect(await date.evaluate((select) => {
+    const arrow = select.nextElementSibling!.getBoundingClientRect();
+    return select.getBoundingClientRect().right - arrow.right;
+  })).toBeGreaterThanOrEqual(10);
+  await date.selectOption("2026-12-02");
+  await expect(details).not.toContainText("밤잠 11시간");
+  await date.selectOption("2026-12-01");
+  await interval.click();
+  const kind = page.getByRole("combobox", { name: "수면 분류 · 선택" });
+  await kind.selectOption("");
+  expect(await kind.evaluate((select) =>
+    select.getBoundingClientRect().right - select.nextElementSibling!.getBoundingClientRect().right,
+  )).toBeGreaterThanOrEqual(10);
+  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await expect(details).toContainText("미분류");
+
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await page.getByRole("button", { name: "수면 시작", exact: true }).click();
+  await page.locator(".active-sleep-banner").click();
+  await page.locator(".snackbar").getByRole("button", { name: "낮잠", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "낮잠으로 저장했어요" })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+});
+
 test("compares seven days on one timeline and opens the selected day's sleep record", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 620 });
   await page.clock.setFixedTime(new Date("2026-08-20T12:00:00+09:00"));

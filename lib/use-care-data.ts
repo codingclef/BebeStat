@@ -89,6 +89,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
     recordDiaper: (input: RecordDiaperInput) => run((repository) => repository.recordDiaper(input)),
     startSleep: (babyId: string, startedAt?: string) => run((repository) => repository.startSleep(babyId, startedAt)),
     finishSleep: (eventId: string, endedAt?: string) => run((repository) => repository.finishSleep(eventId, endedAt)),
+    setSleepKind: (...args: Parameters<CareRepository["setSleepKind"]>) => run((repository) => repository.setSleepKind(...args)),
     recordMeasurement: (input: RecordMeasurementInput) => run((repository) => repository.recordMeasurement(input)),
     recordObservation: (input: RecordObservationInput) => run((repository) => repository.recordObservation(input)),
     addToDiaper: (eventId: string, kind: "urine" | "stool") => run((repository) => repository.addToDiaper(eventId, kind)),

@@ -10,6 +10,7 @@ import type {
 } from "./domain";
 import { isMeasurementValueValid } from "./measurement-validation";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
+import { hasValidSleepKind } from "./sleep-kind";
 
 export const MAX_FUTURE_EVENT_MS = 5 * 60_000;
 
@@ -18,6 +19,7 @@ export type CareValidationIssueCode =
   | "FUTURE_OCCURRED_AT"
   | "INVALID_INTERVAL"
   | "NOTE_TOO_LONG"
+  | "SLEEP_KIND_INVALID"
   | "FEEDING_DETAIL_REQUIRED"
   | "BOTTLE_AMOUNT_INVALID"
   | "BOTTLE_DURATION_INVALID"
@@ -76,6 +78,7 @@ function validBottleAmount(value: number | null) {
 export function findCareValidationIssue(bundle: CareEventBundle, now = Date.now()): CareValidationIssue | null {
   const { event } = bundle;
   if (event.deletedAt) return null;
+  if (!hasValidSleepKind(event)) return issue(bundle, "SLEEP_KIND_INVALID", null, event.eventType === "SLEEP");
 
   const occurredAt = Date.parse(event.occurredAt);
   if (!Number.isFinite(occurredAt)) return issue(bundle, "INVALID_OCCURRED_AT", { kind: "TEXT", value: event.occurredAt }, false);

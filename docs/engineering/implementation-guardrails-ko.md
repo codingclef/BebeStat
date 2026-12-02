@@ -89,6 +89,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 8. 과거 care event 복원은 로컬 transaction 한 번과 mutation 한 건으로 표현한다. 삭제 복원과 값 수정을 별도 원격 요청으로 연쇄하지 않는다.
 9. 복원 UI는 raw payload를 노출하지 않고, 현재 family에서 archive되지 않은 아이에 속하며 완결된 형식만 복원 가능하게 한다.
 10. `sync_care_event_v2` 같은 확장 wrapper는 기존 LWW core를 한 번만 호출하고 `APPLIED`일 때만 상세 table을 변경한다. wrapper 자기 호출, trigger 기반 재호출, stale/duplicate 상세 재적용은 금지한다.
+11. 수면 분류는 독립 수정 시각과 ID로 판정한다. 분류만 수정할 때 기록의 시작·종료·삭제 상태나 원래 LWW 시각을 바꾸지 않는다. 시간 수정과 분류가 한 group에 있으면 한 RPC에서 각각 판정한다. ([ADR 0025](../decisions/0025-explicit-sleep-classification.md))
 
 revision history 필수 회귀 테스트:
 
