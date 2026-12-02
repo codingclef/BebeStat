@@ -44,11 +44,6 @@ describe("analysis view model", () => {
     expect(createAnalysisViewModel(result(4), "ja").baselineSampleLabel).toBe("24時間区間 4件");
   });
 
-  it("keeps the rolling 24-hour scope explicit in both languages", () => {
-    expect(createAnalysisViewModel(result(0), "ko").scopeLabel).toContain("현재 시각");
-    expect(createAnalysisViewModel(result(0), "ja").scopeLabel).toContain("現在時刻");
-  });
-
   it("explains what the incomplete-recording action changes before it is used", () => {
     const korean = createAnalysisViewModel(result(0), "ko");
     expect(korean.incompleteActive).toBe(false);

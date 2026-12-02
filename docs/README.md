@@ -13,7 +13,7 @@
 | [`product/v0.4-ai-design-ko.md`](product/v0.4-ai-design-ko.md) | v0.4 AI의 데이터 범위, 아이별 문맥, 대화 UX와 구현 경계 | AI 모드, 개인 기록 사용, 아이 분리, 도구 범위나 보존 정책이 바뀔 때 |
 | [`product/v0.4-ai-implementation-contract-ko.md`](product/v0.4-ai-implementation-contract-ko.md) | v0.4 AI의 schema·권한·요청 문맥·단일 snapshot·turn 상태와 activation gate | AI DB·API·권한·운영 상한이나 활성화 조건이 바뀔 때 |
 | [`product/v0.4-safety-card-review-package-ko.md`](product/v0.4-safety-card-review-package-ko.md) | 일본 Safety Card의 공식 출처와 의료·언어 검수 체크리스트 | 공식 연락 정보, 안전 문구, 검수 상태나 콘텐츠 버전이 바뀔 때 |
-| [`product/analysis-visualization-design-ko.md`](product/analysis-visualization-design-ko.md) | 아직 제공하지 않는 분석·체중 그래프의 확정 설계와 구현 경계 | 그래프 범위, 집계, 진입 흐름이나 안전조건이 바뀔 때 |
+| [`product/analysis-visualization-design-ko.md`](product/analysis-visualization-design-ko.md) | v0.3.4 분석·체중 그래프의 도입 설계와 당시 구현 경계 | 도입 설계의 적용 상태가 바뀔 때 |
 | [`product/weekly-care-pattern-design-ko.md`](product/weekly-care-pattern-design-ko.md) | 7일 생활 패턴과 수면·수유 평균의 화면 및 집계 기준 | 차트, 날짜 상세, 기록 판정이나 주간 평균이 바뀔 때 |
 | [`engineering/implementation-guardrails-ko.md`](engineering/implementation-guardrails-ko.md) | 구현 금지사항, 불변 조건, 회귀 테스트와 배포 점검 | 장애·근접 사고가 있었거나 안전 경계가 바뀔 때 |
 | [`engineering/release-checklist-ko.md`](engineering/release-checklist-ko.md) | 변경 화면별 iPhone·Flip 실기기 확인 범위 | UI·입력·타이머 등 실제 기기 확인 범위가 바뀔 때 |

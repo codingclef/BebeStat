@@ -175,11 +175,10 @@ revision history 필수 회귀 테스트:
 - 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
 - 개인 비교 숫자는 사용 가능한 이전 구간 3개부터 표시하되 큰 차이 안내는 5개가 모두 있고 현재 값이 과거 전체 범위와 지표별 절대·상대 기준을 함께 벗어날 때만 표시한다. 작은 표본의 중앙값 대비 변화율만으로 안내하지 않는다.
 - 분석 그래프의 범위 전환, 점 선택, tooltip, 현재 시각 갱신은 읽기 전용 UI 상태다. `useEffect`에서 mutation enqueue, sync pass, remote query 또는 Realtime subscription을 호출하지 않는다.
-- `오늘 / 최근 24시간 / 7일`과 체중 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
+- `오늘 / 최근 24시간 / 7일`의 분석 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
 - 오늘·7일 경계는 공통 `Asia/Tokyo` calendar helper를 사용하고 component 안에서 `Date` 문자열 비교나 임의 자정 계산을 복제하지 않는다.
-- 7일 차트는 최대 7개 달력 bucket만 만들며 체중 `전체`가 커질 때는 표시용 downsampling만 적용한다. 원자료를 삭제·합치거나 동기화 batch 상한을 변경하지 않는다.
-- 체중 Y축은 최소 500g 표시 폭과 100g 눈금을 기본으로 하며 작은 차이를 성장 판정처럼 과장하지 않는다.
-- 체중 Y축은 데이터 span과 무관하게 최대 8개 이하 눈금만 만든다. 범위 밖의 로컬 legacy 값은 차트에서 제외하되 사용자가 수정·삭제할 수 있는 경로를 유지한다.
+- 7일 차트는 최대 7개 달력 bucket만 만든다. 원자료를 삭제·합치거나 동기화 batch 상한을 변경하지 않는다.
+- 체중 그래프를 제공할 경우 같은 로컬 스냅샷을 사용하고 `전체`의 기록이 많아지면 표시용 downsampling만 적용한다. Y축은 최소 500g 표시 폭과 100g 눈금을 기본으로 하고 눈금 수를 8개 이하로 제한한다. 작은 차이를 성장 판정처럼 과장하지 않는다. 범위 밖의 로컬 legacy 값은 차트에서 제외하되 사용자가 수정·삭제할 수 있는 경로를 유지한다.
 - 기록 누락 표시는 토글 당시의 직전 24시간을 `care_events.occurredAt`과 `endedAt`에 고정해 저장한다. 활성 상태를 현재 시각까지 계속 늘리거나 render·timer로 갱신하지 않는다.
 - 기록 누락 표시는 기존 observation event 한 건과 mutation 한 건을 사용한다. 이를 위해 별도 remote query, sync trigger, 반복 mutation 또는 새 RPC를 추가하지 않는다.
 - 종료 시각이 없는 기존 기록 누락 event는 저장 시점 직전 24시간으로 읽되, 새 기록은 반드시 명시적 시작·종료 시각을 저장한다.

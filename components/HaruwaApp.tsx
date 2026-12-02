@@ -8,7 +8,7 @@ import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, LEGACY_FEEDING_INTERVA
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
 import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
-import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
+import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import type { DevelopmentGuide } from "@/lib/development-guides";
 import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinutes, MAX_FEEDING_INTERVAL_HOURS, nextFeedingEstimate, type FeedingIntervals, type NextFeedingEstimate } from "@/lib/next-feeding";
@@ -41,11 +41,10 @@ import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
-import { WeightChangeView } from "./AnalysisVisualization";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
-type View = "home" | "timer" | "timeline" | "analysis" | "weight" | "development" | "hospital" | "issues" | "settings";
+type View = "home" | "timer" | "timeline" | "analysis" | "development" | "hospital" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
@@ -334,8 +333,6 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [developmentReturnView, setDevelopmentReturnView] = useState<"home" | "settings">("home");
   const [developmentInitialGuide, setDevelopmentInitialGuide] = useState<DevelopmentGuide | null>(null);
   const notificationLinkHandledRef = useRef(false);
-  const analysisScrollRef = useRef(0);
-  const restoreAnalysisScrollRef = useRef<number | null>(null);
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
   useEntrySheetBehavior(entrySheet !== null || editingId !== null);
@@ -490,13 +487,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   }, []);
 
   useEffect(() => {
-    const restorePosition = view === "analysis" ? restoreAnalysisScrollRef.current : null;
-    restoreAnalysisScrollRef.current = null;
     const frameScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
-    const framePosition = restorePosition ?? 0;
     const animationFrame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: framePosition, behavior: "instant" });
-      frameScreen?.scrollTo({ top: framePosition, behavior: "instant" });
+      window.scrollTo({ top: 0, behavior: "instant" });
+      frameScreen?.scrollTo({ top: 0, behavior: "instant" });
     });
     return () => window.cancelAnimationFrame(animationFrame);
   }, [view]);
@@ -662,25 +656,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
 
   function navigate(next: Exclude<View, "timer">) {
     if (next === "home" && activeTimerId) window.sessionStorage.setItem(TIMER_HOME_STORAGE_KEY, activeTimerId);
-    restoreAnalysisScrollRef.current = null;
     setView(next);
     setExpandedRecord(null);
-  }
-
-  function openWeightFromAnalysis() {
-    if (!activeBaby) return;
-    if (getWeightRecords(data.snapshot, activeBaby.id, tick).length === 0) {
-      setEntrySheet("other");
-      return;
-    }
-    const frameScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
-    analysisScrollRef.current = frameScreen?.scrollTop || window.scrollY;
-    setView("weight");
-  }
-
-  function returnToAnalysis() {
-    restoreAnalysisScrollRef.current = analysisScrollRef.current;
-    setView("analysis");
   }
 
   async function signOut() {
@@ -862,7 +839,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
         </div>
       )}
 
-      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} range={analysisRange} onRangeChange={changeAnalysisRange} onOpenWeight={openWeightFromAnalysis} onEditEvent={setEditingId} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
+      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} range={analysisRange} onRangeChange={changeAnalysisRange} onEditEvent={setEditingId} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
         if (incompleteRange) {
           await data.deleteEvent(incompleteRange.eventId);
         } else {
@@ -877,7 +854,6 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
         showSaved(incompleteRange ? (locale === "ko" ? "기록 누락 표시를 취소했어요" : "記録漏れの印を取り消しました") : (locale === "ko" ? "직전 24시간을 비교 기준에서 제외했어요" : "直前の24時間を比較基準から除外しました"));
       }} />}
 
-      {view === "weight" && <WeightChangeView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={returnToAnalysis} onRecord={() => setEntrySheet("other")} onEditEvent={setEditingId} />}
 
       {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} initialGuide={developmentInitialGuide} onBack={() => navigate(developmentReturnView)} />}
 
@@ -981,7 +957,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
         </div>
       )}
 
-      {view !== "timer" && view !== "hospital" && view !== "development" && view !== "issues" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" || view === "weight" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
+      {view !== "timer" && view !== "hospital" && view !== "development" && view !== "issues" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
 
       {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}
