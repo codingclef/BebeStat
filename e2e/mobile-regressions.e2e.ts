@@ -1014,8 +1014,29 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(todayTrack.locator(".pattern-feeding")).toHaveCount(1);
   const date = weekly.getByRole("combobox", { name: "상세 날짜" });
   await expect(date).toHaveValue("2026-08-29");
-  await expect(weekly.locator("#pattern-detail")).toContainText("전날 23:40 → 02:10");
-  await expect(weekly.locator("#pattern-detail")).toContainText("2시간 30분");
+  const details = weekly.getByRole("region", { name: "날짜별 기록" });
+  await expect(details.getByRole("heading", { name: "수면 기록" })).toBeVisible();
+  await expect(details.getByText("합계 6시간 0분")).toBeVisible();
+  const sleepPeriod = details.getByText("00:00–06:00", { exact: true });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+  expect(await sleepPeriod.evaluate((period) => {
+    const range = document.createRange();
+    range.selectNodeContents(period);
+    const rects = Array.from(range.getClientRects());
+    const oneLine = rects.length > 0 && Math.max(...rects.map((rect) => rect.top)) < Math.min(...rects.map((rect) => rect.bottom));
+    return { oneLine, fits: period.getBoundingClientRect().right <= (period.closest("button")?.getBoundingClientRect().right ?? 0) };
+  })).toEqual({ oneLine: true, fits: true });
+  await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+  await expect(details.getByRole("heading", { name: "수유 기록" })).toBeVisible();
+  await expect(details.getByText("이전 수유 시작부터 이번 수유 시작까지의 시간이에요.")).toBeVisible();
+  await expect(details.locator(".pattern-feeding-columns span")).toHaveText(["수유 시작 시각", "이전 수유와의 간격"]);
+  const feeding = details.getByRole("button", { name: /수유 시작 시각\s+02:10.*이전 수유와의 간격\s+2시간 30분/ });
+  await expect(feeding).toBeVisible();
+  await expect(feeding.getByText("이전 수유 시작 전날 23:40")).toBeVisible();
+  await feeding.click();
+  const feedingEdit = page.getByRole("dialog", { name: "기록 수정" });
+  await expect(feedingEdit.getByLabel("발생 시각", { exact: true })).toHaveValue("2026-08-29T02:10");
+  await feedingEdit.getByRole("button", { name: "닫기", exact: true }).click();
   await date.selectOption("2026-08-27");
   await expect(weekly.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-27");
   await expect(weekly.locator("#pattern-detail")).toContainText("수면 기록 없음");
@@ -1025,12 +1046,25 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(weekly.locator("#pattern-detail")).toContainText("62시간 40분");
   await date.selectOption("2026-08-26");
   await expect(metrics.nth(1)).toContainText("3시간 0분");
+  await expect(details.getByText("앞선 수유 기록 없음")).toBeVisible();
   await expect(weekly.locator('.pattern-column[data-date="2026-08-26"] .pattern-track .pattern-feeding')).toHaveCount(2);
   expect((await date.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   await assertNoHorizontalOverflow(page);
   expect(apiRequests).toEqual([]);
   await weekly.getByRole("button", { name: /08:00–10:00/ }).click();
   await expect(page.getByRole("heading", { name: "수면 기록 수정" })).toBeVisible();
+  await page.getByRole("dialog", { name: "수면 기록 수정" }).getByRole("button", { name: "닫기", exact: true }).click();
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("button", { name: "어둡게", exact: true }).click();
+  await page.getByRole("button", { name: "日本語", exact: true }).click();
+  await page.getByRole("button", { name: "分析", exact: true }).click();
+  await page.getByRole("button", { name: "7日", exact: true }).click();
+  const japaneseDetails = page.getByRole("region", { name: "日付ごとの記録" });
+  await expect(japaneseDetails.getByRole("heading", { name: "睡眠記録" })).toBeVisible();
+  await expect(japaneseDetails.getByText("合計 6時間0分")).toBeVisible();
+  await expect(japaneseDetails.locator(".pattern-feeding-columns span")).toHaveText(["授乳の開始時刻", "前回からの間隔"]);
+  await expect(japaneseDetails.getByRole("button", { name: /授乳の開始時刻\s+02:10.*前回からの間隔\s+2時間30分/ })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
 });
 
 test("uses concise Japanese urine and stool labels only in hospital mode", async ({ page }) => {
