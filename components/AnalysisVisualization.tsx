@@ -22,13 +22,13 @@ const copy = {
     feeding: "수유", sleep: "수면", diaper: "기저귀", breast: "모유", bottle: "젖병", formula: "분유", expressedMilk: "유축 모유", stoolIncluded: "대변 포함",
     recordedSleep: "기록된 수면", urine: "소변", stool: "대변", average: "완료일 평균",
     inProgress: "진행 중", incomplete: "기록 누락 표시", beforeUse: "앱 사용 전", appStartDay: "앱 사용 시작일",
-    weeklyPattern: "주간 생활 패턴", weeklyAverage: "7일 평균", awake: "깨어 있는 시간", feedingGap: "수유 기록 간격",
+    weeklyPattern: "주간 생활 패턴", weeklyAverage: "7일 평균", sleepTime: "수면 시간", awake: "깨어 있는 시간", feedingGap: "수유 간격",
     awakeHelp: "한 번 깬 뒤 다시 잠들기까지의 평균이에요.", recordsHelp: "기록을 빠뜨리면 간격이 길게 계산될 수 있어요.",
     patternDate: "상세 날짜", feedingStart: "수유 시작", future: "현재 이후", incompleteRange: "누락 구간", missingDay: "누락",
     noRecords: "기록 없음", noSleep: "수면 기록 없음", noFeeding: "수유 기록 없음", noPrevious: "앞선 수유 기록 없음",
     duringSleep: "수면 진행 중", duringFeeding: "수유 진행 중", previousDay: "전날", lessThanMinute: "1분 미만",
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
-    noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.", awakeSamples: "깨어 있던 구간", feedingSamples: "수유 간격",
+    noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.",
     sleepByKind: "낮잠·밤잠", sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", nextDay: "다음 날", now: "현재",
     dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각", stoolRecords: "대변 기록",
     previousFeedingStart: "이전 수유 시작", previousFeedingGap: "이전 수유와의 간격", feedingGapHelp: "이전 수유 시작부터 이번 수유 시작까지의 시간이에요.",
@@ -40,13 +40,13 @@ const copy = {
     feeding: "授乳", sleep: "睡眠", diaper: "おむつ", breast: "母乳", bottle: "哺乳びん", formula: "ミルク", expressedMilk: "搾母乳", stoolIncluded: "うんちを含む",
     recordedSleep: "記録された睡眠", urine: "おしっこ", stool: "うんち", average: "完了日の平均",
     inProgress: "進行中", incomplete: "記録漏れの印", beforeUse: "利用開始前", appStartDay: "利用開始日",
-    weeklyPattern: "週間生活パターン", weeklyAverage: "7日間の平均", awake: "起きている時間", feedingGap: "授乳記録の間隔",
+    weeklyPattern: "週間生活パターン", weeklyAverage: "7日間の平均", sleepTime: "睡眠時間", awake: "起きている時間", feedingGap: "授乳間隔",
     awakeHelp: "起きてから次に眠るまでの平均です。", recordsHelp: "記録漏れがあると、間隔が長く計算されることがあります。",
     patternDate: "詳細の日付", feedingStart: "授乳開始", future: "現在より後", incompleteRange: "記録漏れの範囲", missingDay: "漏れ",
     noRecords: "記録なし", noSleep: "睡眠記録なし", noFeeding: "授乳記録なし", noPrevious: "前の授乳記録なし",
     duringSleep: "睡眠中", duringFeeding: "授乳中", previousDay: "前日", lessThanMinute: "1分未満",
     gapIncomplete: "この間に記録漏れの印があります。", gapEmptyDay: "この間に授乳記録のない日があります。", sameStart: "開始時刻が同じです。",
-    noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。", awakeSamples: "起きていた区間", feedingSamples: "授乳間隔",
+    noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。",
     sleepByKind: "昼寝・夜の睡眠", sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", nextDay: "翌日", now: "現在",
     dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻", stoolRecords: "うんちの記録",
     previousFeedingStart: "前回の授乳開始", previousFeedingGap: "前回からの間隔", feedingGapHelp: "前回の授乳を始めてから、今回の授乳を始めるまでの時間です。",
@@ -179,27 +179,25 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
   const selected = days.find((day) => day.key === selectedKey) ?? today;
   if (!first || !today || !selected) return null;
 
-  const dateCount = locale === "ko" ? "일" : "日";
-  const intervalCount = locale === "ko" ? "건" : "件";
   const selectedStatus = selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale);
   const sleep = selected.sleep;
   const hasClassifiedSleep = sleep && sleep.napSeconds + sleep.nightSeconds > 0;
   const summary = [
-    { label: t.recordedSleep, value: averages.sleep, sample: t.sleep, unit: dateCount, empty: t.noSleepSample },
-    { label: t.awake, value: averages.awake, sample: t.awakeSamples, unit: intervalCount, empty: t.noGapSample },
-    { label: t.feedingGap, value: averages.feeding, sample: t.feedingSamples, unit: intervalCount, empty: t.noGapSample },
+    { label: t.sleepTime, value: averages.sleep, empty: t.noSleepSample },
+    { label: t.awake, value: averages.awake, empty: t.noGapSample },
+    { label: t.feedingGap, value: averages.feeding, empty: t.noGapSample },
   ];
 
   return <section className="weekly-pattern" aria-labelledby="weekly-pattern-title">
     <div className="analysis-section-heading"><h2 id="weekly-pattern-title">{t.weeklyPattern}</h2><span>{formatDate(first.start, locale)} – {formatDate(today.start, locale)}</span></div>
     <section className="pattern-averages" aria-labelledby="pattern-averages-title">
       <div className="trend-title"><h3 id="pattern-averages-title">{t.weeklyAverage}</h3><span>{t.average}</span></div>
-      <dl>{summary.map(({ label, value, sample, unit, empty }) => <div key={label}>
-        <dt>{label}</dt><dd><strong>{value ? formatGap(value.seconds, locale) : "—"}</strong><small>{value ? `${sample} ${value.count}${unit}` : empty}</small></dd>
+      <dl>{summary.map(({ label, value, empty }) => <div key={label}>
+        <dt>{label}</dt><dd><strong>{value ? formatGap(value.seconds, locale) : "—"}</strong>{!value && <small>{empty}</small>}</dd>
       </div>)}</dl>
       <div className="pattern-classified-sleep">
         <strong>{t.sleepByKind}</strong>
-        {averages.classifiedSleep ? <span>{sleepKindLabel("NAP", locale)} {formatGap(averages.classifiedSleep.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(averages.classifiedSleep.nightSeconds, locale)} <small>({averages.classifiedSleep.count}{dateCount})</small></span> : <small>{t.noSleepKinds}</small>}
+        {averages.classifiedSleep ? <span>{sleepKindLabel("NAP", locale)} {formatGap(averages.classifiedSleep.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(averages.classifiedSleep.nightSeconds, locale)}</span> : <small>{t.noSleepKinds}</small>}
       </div>
       <p>{t.sleepByKindHelp}</p>
       <p>{t.awakeHelp} {t.recordsHelp}</p>
@@ -257,7 +255,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       {sleep?.records.length ? <ul aria-label={t.sleepRecords}>{sleep.records.map(({ eventId, start, end, kind, ongoing }) => <li key={eventId}>
         <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
           <span>
-            <span className="pattern-sleep-period">{sleepClock(start, selected.start, locale)}–{ongoing ? t.now : sleepClock(end, selected.start, locale)}</span>
+            <span className="pattern-sleep-period">{sleepClock(start, selected.start, locale)}~{ongoing ? t.now : sleepClock(end, selected.start, locale)}</span>
             <small>{ongoing ? `${t.duringSleep} · ${formatSleepDuration((end - start) / 1000, locale)}` : sleepKindLabel(kind, locale)}</small>
           </span>
           <b aria-hidden="true">›</b>

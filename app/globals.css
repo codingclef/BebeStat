@@ -454,9 +454,9 @@ button.sync-status {
 
 .next-feeding-estimate > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-md);
+  gap: var(--space-2xs) var(--space-xs);
 }
 
 .next-feeding-estimate p,
@@ -473,10 +473,8 @@ button.sync-status {
 }
 
 .next-feeding-estimate strong {
-  font-family: var(--font-soft);
-  font-size: 1.6rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
 }
 
 .next-feeding-estimate small {
@@ -3437,6 +3435,7 @@ button.sync-status {
   color: var(--sage-deep);
   font-weight: 700;
 }
+.sleep-kind-reset { justify-self: start; }
 .quick-sleeping { border-color: var(--sun); background: var(--sun-soft); }
 .record-sleep .record-mark { color: oklch(0.45 0.07 275); background: oklch(0.91 0.035 275); }
 .record-measurement .record-mark { color: var(--sage-deep); background: var(--sage-soft); }
