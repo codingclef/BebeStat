@@ -43,6 +43,10 @@ const issueCopy: Record<CareValidationIssueCode, { ko: { title: string; help: st
     ko: { title: "젖병 수유 시간이 올바르지 않아요", help: "실제로 먹는 데 걸린 시간을 1초~6시간 범위로 고치거나 비워주세요." },
     ja: { title: "哺乳びん授乳の時間が正しくありません", help: "実際にかかった時間を1秒〜6時間の範囲に修正するか、空欄にしてください。" },
   },
+  SLEEP_KIND_INVALID: {
+    ko: { title: "수면 분류가 올바르지 않아요", help: "기록을 열어 낮잠이나 밤잠을 선택하거나 미분류로 저장해주세요." },
+    ja: { title: "睡眠の分類が正しくありません", help: "記録を開き、昼寝・夜の睡眠・未分類から選んでください。" },
+  },
   BREAST_SEGMENTS_REQUIRED: {
     ko: { title: "모유 수유 구간이 없어요", help: "왼쪽·오른쪽 수유 시간을 추가하거나 기록을 삭제해주세요." },
     ja: { title: "母乳の授乳区間がありません", help: "左右の授乳時間を追加するか、記録を削除してください。" },

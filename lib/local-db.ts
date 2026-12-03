@@ -120,6 +120,13 @@ export class HaruwaDatabase extends Dexie {
         if (!("durationSeconds" in detail)) detail.durationSeconds = null;
       });
     });
+    this.version(7).upgrade(async (transaction) => {
+      // An older client may have pulled past an edit without retaining its classification.
+      await transaction.table("syncStates").toCollection().modify((state) => {
+        state.lastPulledUpdatedAt = null;
+        state.lastPulledId = null;
+      });
+    });
   }
 }
 

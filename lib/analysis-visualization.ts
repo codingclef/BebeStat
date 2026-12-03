@@ -1,8 +1,9 @@
-import type { Baby, CareEvent, CareSnapshot, FeedingDetail, FeedingMethod, MilkType } from "./domain";
+import type { Baby, CareEvent, CareSnapshot, FeedingDetail, FeedingMethod, MilkType, SleepKind } from "./domain";
 import { calculateMetrics, type RecordedMetrics } from "./analytics";
 import { isMeasurementValueValid } from "./measurement-validation";
 import { rangesOverlap, recordingIncompleteRanges } from "./recording-quality";
 import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
+import { isSleepKind } from "./sleep-kind";
 
 export type AnalysisRange = "TODAY" | "LAST_24_HOURS" | "SEVEN_DAYS";
 
@@ -25,7 +26,10 @@ export type FlowSleepBand = {
   start: number;
   end: number;
   ongoing: boolean;
+  classification?: { kind: SleepKind; start: number; completedEnd: number | null };
 };
+
+type ClassifiedSleep = { napSeconds: number; nightSeconds: number };
 
 type WeeklyFeeding = {
   eventId: string;
@@ -45,6 +49,7 @@ export type AnalysisDay = {
   isPreApp: boolean;
   isAppStartDay: boolean;
   usableForComparison: boolean;
+  classifiedSleep: (ClassifiedSleep & { hasConflict: boolean }) | null;
   sleepBands: FlowSleepBand[];
   feedings: WeeklyFeeding[];
   incompleteRanges: { start: number; end: number }[];
@@ -54,6 +59,7 @@ export type WeeklyAverages = {
   sleep: { seconds: number; count: number } | null;
   awake: { seconds: number; count: number } | null;
   feeding: { seconds: number; count: number } | null;
+  classifiedSleep: (ClassifiedSleep & { count: number }) | null;
 };
 
 export type AnalysisVisualization = {
@@ -114,6 +120,38 @@ function sampleAverage(samples: number[]) {
   return { seconds: samples.reduce((total, value) => total + value, 0) / samples.length, count: samples.length };
 }
 
+function classifiedSleepByStartDay(sleepRecords: FlowSleepBand[], crossesIncomplete: (start: number, end: number) => boolean) {
+  const records = sleepRecords.flatMap(({ classification }) =>
+    classification && classification.completedEnd !== null
+      ? [{ kind: classification.kind, start: classification.start, end: classification.completedEnd }] : [])
+    .sort((left, right) => left.start - right.start);
+  const groups: Array<{ kind: SleepKind | null; start: number; end: number; startDays: number[] }> = [];
+  for (const { kind, start, end } of records) {
+    const previous = groups.at(-1);
+    const day = tokyoDayStart(start);
+    if (previous && start < previous.end) {
+      previous.end = Math.max(previous.end, end);
+      if (previous.kind !== kind) previous.kind = null;
+      if (previous.startDays.at(-1) !== day) previous.startDays.push(day);
+    } else {
+      groups.push({ kind, start, end, startDays: [day] });
+    }
+  }
+
+  const totals = new Map<number, NonNullable<AnalysisDay["classifiedSleep"]> & { hasIncomplete: boolean }>();
+  for (const { kind, start, end, startDays } of groups) {
+    for (const day of kind ? startDays.slice(0, 1) : startDays) {
+      const total = totals.get(day) ?? { napSeconds: 0, nightSeconds: 0, hasConflict: false, hasIncomplete: false };
+      if (kind === "NAP") total.napSeconds += (end - start) / 1000;
+      if (kind === "NIGHT") total.nightSeconds += (end - start) / 1000;
+      total.hasConflict ||= kind === null;
+      total.hasIncomplete ||= crossesIncomplete(start, end);
+      totals.set(day, total);
+    }
+  }
+  return totals;
+}
+
 function createWeek(
   snapshot: CareSnapshot,
   baby: Baby,
@@ -161,6 +199,8 @@ function createWeek(
   const currentDay = tokyoDayStart(now);
   const createdAt = Date.parse(baby.createdAt);
   const sleepSamples: number[] = [];
+  const classifiedByDay = classifiedSleepByStartDay(sleepRecords, crossesIncomplete);
+  const classifiedSamples: ClassifiedSleep[] = [];
   let totalSleepSeconds = 0;
   const days = Array.from({ length: 7 }, (_, index): AnalysisDay => {
     const start = from + index * TOKYO_DAY_MS;
@@ -174,10 +214,14 @@ function createWeek(
     const sleepBands = sleepRecords.flatMap((band) => clipRange(band, start, end));
     const sleepSeconds = sleep.reduce((total, band) => total + (band.end - band.start) / 1000, 0);
     totalSleepSeconds += sleepSeconds;
-    if (usableForComparison && sleep.length && !sleepBands.some((band) => band.ongoing)) sleepSamples.push(sleepSeconds);
+    const usableSleep = usableForComparison && sleep.length > 0 && !sleepBands.some((band) => band.ongoing);
+    if (usableSleep) sleepSamples.push(sleepSeconds);
+    const classified = classifiedByDay.get(start);
+    if (usableSleep && classified && !classified.hasConflict && !classified.hasIncomplete) classifiedSamples.push(classified);
     return {
       key: dayKey(start), start, end, isToday, isIncomplete: incompleteRanges.length > 0, isPreApp, isAppStartDay, usableForComparison,
       metrics: { ...calculateMetrics(snapshot, baby.id, start, end), sleepSeconds },
+      classifiedSleep: classified ?? null,
       sleepBands,
       feedings: feedings.filter((feeding) => feeding.at >= start && feeding.at < end),
       incompleteRanges,
@@ -196,8 +240,14 @@ function createWeek(
   });
   const feedingSamples = feedings.flatMap(({ at, gap }) =>
     gap && !gap.issue && gap.seconds > 0 && eligible(gap.from) && eligible(at) ? [gap.seconds] : []);
+  const classifiedCount = classifiedSamples.length;
   const averages: WeeklyAverages = {
     sleep: sampleAverage(sleepSamples), awake: sampleAverage(awakeSamples), feeding: sampleAverage(feedingSamples),
+    classifiedSleep: classifiedCount ? {
+      napSeconds: classifiedSamples.reduce((sum, item) => sum + item.napSeconds, 0) / classifiedCount,
+      nightSeconds: classifiedSamples.reduce((sum, item) => sum + item.nightSeconds, 0) / classifiedCount,
+      count: classifiedCount,
+    } : null,
   };
   return { days, averages, totalSleepSeconds };
 }
@@ -238,7 +288,9 @@ export function createAnalysisVisualization(
     const rawEnd = event.endedAt ? Date.parse(event.endedAt) : now;
     const end = Math.min(rawEnd, window.to);
     if (!Number.isFinite(start) || !Number.isFinite(rawEnd) || end < window.from || end <= start) return [];
-    return [{ eventId: event.id, start, end, ongoing: !event.endedAt }];
+    const classification = isSleepKind(event.sleepKind)
+      ? { kind: event.sleepKind, start, completedEnd: event.endedAt && rawEnd <= now ? rawEnd : null } : undefined;
+    return [{ eventId: event.id, start, end, ongoing: !event.endedAt, ...(classification ? { classification } : {}) }];
   });
 
   const week = range === "SEVEN_DAYS" ? createWeek(snapshot, baby, window.from, now, liveEvents, feedingByEvent, sleepRecords) : null;

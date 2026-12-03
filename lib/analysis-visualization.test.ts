@@ -85,6 +85,35 @@ describe("analysis visualization", () => {
 
   const weekNow = Date.parse("2026-08-29T12:00:00+09:00");
 
+  it("credits whole completed sleep to its Tokyo start date while keeping the calendar totals", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      { ...event("night", "SLEEP", "2026-08-28T19:30:00+09:00", "2026-08-29T06:30:00+09:00"), sleepKind: "NIGHT" },
+      { ...event("duplicate", "SLEEP", "2026-08-29T01:00:00+09:00", "2026-08-29T05:00:00+09:00"), sleepKind: "NIGHT" },
+      { ...event("nap", "SLEEP", "2026-08-28T12:00:00+09:00", "2026-08-28T14:00:00+09:00"), sleepKind: "NAP" },
+      event("unclassified", "SLEEP", "2026-08-29T08:00:00+09:00", "2026-08-29T09:00:00+09:00"),
+      { ...event("future-end", "SLEEP", "2026-08-29T11:00:00+09:00", "2026-08-29T12:02:00+09:00"), sleepKind: "NAP" },
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days.at(-2)?.classifiedSleep).toMatchObject({ napSeconds: 7200, nightSeconds: 39600, hasConflict: false });
+    expect(result.days.at(-2)?.metrics.sleepSeconds).toBe(23400);
+    expect(result.days.at(-1)?.classifiedSleep).toBeNull();
+    expect(result.days.at(-1)?.metrics.sleepSeconds).toBe(30600);
+    expect(result.weeklyAverages?.classifiedSleep).toEqual({ napSeconds: 7200, nightSeconds: 39600, count: 1 });
+  });
+
+  it("keeps raw conflicts visible and excludes averages spanning a missing next morning", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      { ...event("conflict-a", "SLEEP", "2026-08-24T12:00:00+09:00", "2026-08-24T14:30:00+09:00"), sleepKind: "NAP" },
+      { ...event("conflict-b", "SLEEP", "2026-08-24T14:00:00+09:00", "2026-08-24T15:00:00+09:00"), sleepKind: "NIGHT" },
+      { ...event("crossing", "SLEEP", "2026-08-26T20:00:00+09:00", "2026-08-27T07:00:00+09:00"), sleepKind: "NIGHT" },
+      event("gap", "OBSERVATION", "2026-08-27T00:00:00+09:00", "2026-08-28T00:00:00+09:00"),
+    ], healthObservationItems: [{ id: "missing", eventId: "gap", code: "RECORDING_INCOMPLETE", value: "PRESENT" }] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days[1]).toMatchObject({ metrics: { sleepSeconds: 10800 }, classifiedSleep: { hasConflict: true, nightSeconds: 0, napSeconds: 0 } });
+    expect(result.days[3].classifiedSleep?.nightSeconds).toBe(39600);
+    expect(result.weeklyAverages?.classifiedSleep).toBeNull();
+  });
+
   it("counts overlapping and touching sleep once and retains actual sleep-gap endpoints", () => {
     const result = createAnalysisVisualization({ ...empty, events: [
       event("prior", "SLEEP", "2026-08-22T23:00:00+09:00", "2026-08-23T00:00:00+09:00"),
@@ -141,7 +170,7 @@ describe("analysis visualization", () => {
     expect(result.days[2].feedings[1].gap?.issue).toBe("incomplete");
     expect(result.days[4].feedings[0].gap?.issue).toBe("empty-day");
     expect(result.days.at(-1)?.feedings).toMatchObject([{ eventId: "active", ongoing: true }]);
-    expect(result.weeklyAverages).toEqual({ sleep: null, awake: null, feeding: { count: 1, seconds: 10_800 } });
+    expect(result.weeklyAverages).toEqual({ sleep: null, awake: null, feeding: { count: 1, seconds: 10_800 }, classifiedSleep: null });
   });
 
   it("weights each usable feeding gap once and excludes today's closed interval", () => {

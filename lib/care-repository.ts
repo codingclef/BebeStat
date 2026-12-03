@@ -15,6 +15,7 @@ import type {
   RecordDiaperInput,
   RecordMeasurementInput,
   RecordObservationInput,
+  SleepKind,
   UpdateEventInput,
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
@@ -22,6 +23,7 @@ import { HaruwaDatabase } from "./local-db";
 import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
 import { MAX_FUTURE_EVENT_MS } from "./care-validation";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
+import { hasValidSleepKind, isSleepKind, sleepKindEditTime } from "./sleep-kind";
 import { breastFeedingLimitReachedAt } from "./time";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
@@ -403,9 +405,6 @@ export class CareRepository {
 
   async startSleep(babyId: string, requestedStartedAt?: string) {
     if (requestedStartedAt) assertEventTimestamp(requestedStartedAt);
-    const activeSleep = await this.db.careEvents.where("scopeId").equals(this.scopeId)
-      .filter((event) => event.babyId === babyId && event.eventType === "SLEEP" && !event.endedAt && !event.deletedAt).first();
-    if (activeSleep) return activeSleep.id;
     const timestamp = await this.editTimestamp();
     const event: CareEvent = {
       id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: "SLEEP",
@@ -413,24 +412,44 @@ export class CareRepository {
       ...this.actorFields(),
       version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
     };
-    await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
+    return this.db.transaction("rw", [this.db.babies, this.db.careEvents, this.db.localMutations], async () => {
+      const baby = await this.db.babies.get(babyId);
+      if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Baby not found");
+      const activeSleep = await this.db.careEvents.where("scopeId").equals(this.scopeId)
+        .filter((item) => item.babyId === babyId && item.eventType === "SLEEP" && !item.endedAt && !item.deletedAt).first();
+      if (activeSleep) return activeSleep.id;
       await this.db.careEvents.add(event);
       await this.db.localMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event }, null));
+      return event.id;
     });
-    return event.id;
   }
 
   async finishSleep(eventId: string, requestedEndedAt?: string) {
     if (requestedEndedAt) assertEventTimestamp(requestedEndedAt);
     const timestamp = requestedEndedAt ?? await this.editTimestamp();
-    await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
+    return this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
       const event = await this.db.careEvents.get(eventId);
-      if (!event || event.eventType !== "SLEEP" || event.deletedAt) throw new Error("수면 기록을 찾지 못했어요");
-      if (event.endedAt) return;
+      if (!event || event.scopeId !== this.scopeId || event.eventType !== "SLEEP" || event.deletedAt) throw new Error("수면 기록을 찾지 못했어요");
+      if (event.endedAt) return event.sleepKind ?? null;
       const endedAt = new Date(timestamp) < new Date(event.occurredAt) ? event.occurredAt : timestamp;
       const updatedEvent = { ...event, endedAt, updatedAt: timestamp, updatedBy: this.editedBy(event), version: event.version + 1 };
       await this.db.careEvents.put(updatedEvent);
       await this.db.localMutations.add(mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { event: updatedEvent }, event.version));
+      return event.sleepKind ?? null;
+    });
+  }
+
+  async setSleepKind(eventId: string, sleepKind: SleepKind | null, restoreRevision = false) {
+    if (sleepKind !== null && !isSleepKind(sleepKind)) throw new Error("Invalid sleep classification");
+    const timestamp = await this.editTimestamp();
+    await this.db.transaction("rw", this.db.careEvents, this.db.localMutations, async () => {
+      const event = await this.db.careEvents.get(eventId);
+      if (!event || event.scopeId !== this.scopeId || event.eventType !== "SLEEP" || event.deletedAt) throw new Error("수면 기록을 찾지 못했어요");
+      if (!restoreRevision && (event.sleepKind ?? null) === sleepKind && hasValidSleepKind(event)) return;
+      const edit = mutation(this.scopeId, event.id, "UPDATE", "CARE_EVENT", { sleepKindOnly: true }, event.version);
+      // Keep the interval's edit clock independent from the category's clock.
+      await this.db.careEvents.put({ ...event, sleepKind, sleepKindEditedAt: sleepKindEditTime(timestamp, event.sleepKindEditedAt), sleepKindEditId: edit.id, updatedBy: this.editedBy(event), version: event.version + 1 });
+      await this.db.localMutations.add(edit);
     });
   }
 
@@ -602,7 +621,10 @@ export class CareRepository {
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", [this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.diaperDetails, this.db.measurementDetails, this.db.healthObservationItems, this.db.appState, this.db.localMutations], async () => {
       const event = await this.db.careEvents.get(input.eventId);
-      if (!event || (event.deletedAt && !input.restoreDeleted)) throw new Error("Record not found");
+      if (!event || event.scopeId !== this.scopeId || (event.deletedAt && !input.restoreDeleted)) throw new Error("Record not found");
+      if (input.sleepKind !== undefined && (event.eventType !== "SLEEP" || (input.sleepKind !== null && !isSleepKind(input.sleepKind)))) {
+        throw new Error("Invalid sleep classification");
+      }
       const state = await this.appState();
       const activeTimer = state.activeTimers.find((timer) => timer.eventId === event.id);
       if (activeTimer && input.babyId !== event.babyId && state.activeTimers.some((timer) => timer.eventId !== event.id && timer.babyId === input.babyId)) {
@@ -656,7 +678,17 @@ export class CareRepository {
         })));
         shiftedEndedAt = event.endedAt ? new Date(new Date(event.endedAt).getTime() + occurredDelta).toISOString() : null;
       }
+      if (event.eventType === "SLEEP" && shiftedEndedAt && Date.parse(shiftedEndedAt) < Date.parse(input.occurredAt)) {
+        throw new Error("End time cannot be earlier than start time");
+      }
       const updatedEvent: CareEvent = { ...event, babyId: input.babyId, occurredAt: input.occurredAt, endedAt: shiftedEndedAt, note: input.note, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event), deletedAt: input.restoreDeleted ? null : event.deletedAt };
+      const edit = mutation(this.scopeId, event.id, input.restoreDeleted && event.deletedAt ? "RESTORE" : "UPDATE", "CARE_EVENT", null, event.version);
+      const sleepKindChanged = input.sleepKind !== undefined && (input.restoreDeleted || (event.sleepKind ?? null) !== input.sleepKind || !hasValidSleepKind(event));
+      if (sleepKindChanged) {
+        updatedEvent.sleepKind = input.sleepKind;
+        updatedEvent.sleepKindEditedAt = sleepKindEditTime(timestamp, event.sleepKindEditedAt);
+        updatedEvent.sleepKindEditId = edit.id;
+      }
       await this.db.careEvents.put(updatedEvent);
       if (activeTimer && activeTimer.babyId !== input.babyId) {
         await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((timer) => timer.eventId === event.id ? { ...timer, babyId: input.babyId } : timer), updatedAt: timestamp });
@@ -691,7 +723,7 @@ export class CareRepository {
         await this.db.healthObservationItems.where("eventId").equals(event.id).delete();
         await this.db.healthObservationItems.add({ id: createUuidV7(), eventId: event.id, code: input.observation.code, value: input.observation.value || "PRESENT" });
       }
-      await this.db.localMutations.add(mutation(this.scopeId, event.id, input.restoreDeleted && event.deletedAt ? "RESTORE" : "UPDATE", "CARE_EVENT", { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper, measurement: input.measurement, observation: input.observation }, event.version));
+      await this.db.localMutations.add({ ...edit, payload: { event: updatedEvent, breastSegments: rebuiltBreastSegments, bottle: input.bottle, diaper: input.diaper, measurement: input.measurement, observation: input.observation } });
     });
   }
 
