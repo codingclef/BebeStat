@@ -1043,14 +1043,60 @@ test("classifies sleep during or after recording and credits overnight sleep to 
   await date.selectOption("2026-12-02");
   await expect(details).not.toContainText("밤잠 11시간");
   await date.selectOption("2026-12-01");
+  const editor = page.getByRole("dialog", { name: "수면 기록 수정" });
+  const presets = editor.getByRole("group", { name: "수면 분류" });
+  const editorNight = presets.getByRole("button", { name: "밤잠", exact: true });
+  const editorNap = presets.getByRole("button", { name: "낮잠", exact: true });
+  const save = editor.getByRole("button", { name: "수정 내용 저장", exact: true });
+  const clear = editor.getByRole("button", { name: "분류 지우기", exact: true });
   await interval.click();
-  const kind = page.getByRole("combobox", { name: "수면 분류 · 선택" });
-  await kind.selectOption("");
-  expect(await kind.evaluate((select) =>
-    select.getBoundingClientRect().right - select.nextElementSibling!.getBoundingClientRect().right,
-  )).toBeGreaterThanOrEqual(10);
-  await page.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await expect(editorNight).toHaveAttribute("aria-pressed", "true");
+  expect(await presets.getByRole("button").evaluateAll((buttons) => buttons.every((button) => button.getBoundingClientRect().height >= 44))).toBe(true);
+  await editorNight.click();
+  // Apply the category clear that a remote pull could deliver while this sheet is open.
+  const persistedKind = (clearInDatabase = false) => page.evaluate((shouldClear) => new Promise<string | null>((resolve, reject) => {
+    const open = indexedDB.open("haruwa-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const transaction = db.transaction("careEvents", shouldClear ? "readwrite" : "readonly");
+      const events = transaction.objectStore("careEvents");
+      const read = events.getAll();
+      transaction.oncomplete = () => { db.close(); resolve(shouldClear ? null : read.result[0].sleepKind ?? null); };
+      transaction.onabort = () => { db.close(); reject(transaction.error); };
+      read.onsuccess = () => {
+        if (shouldClear) events.put({ ...read.result[0], sleepKind: null });
+      };
+    };
+  }), clearInDatabase);
+  await persistedKind(true);
+  expect(await persistedKind()).toBeNull();
+  await expect(editorNight).toHaveAttribute("aria-pressed", "true");
+  await save.click();
+  await expect.poll(() => persistedKind()).toBe("NIGHT");
+  await expect(details).toContainText("밤잠 11시간");
+
+  await interval.click();
+  await clear.click();
+  await expect(editorNight).toHaveAttribute("aria-pressed", "false");
+  await save.click();
   await expect(details).toContainText("미분류");
+
+  await details.getByRole("button", { name: /미분류/ }).click();
+  await editorNap.click();
+  await save.click();
+  const nap = details.getByRole("button", { name: /19:30–다음 날 06:30.*낮잠/ });
+  await expect(nap).toBeVisible();
+  await nap.click();
+  await expect(editorNap).toHaveAttribute("aria-pressed", "true");
+  await editorNight.click();
+  await editor.getByLabel("메모 · 선택").fill("수정한 수면 메모");
+  await save.click();
+  await expect(interval).toBeVisible();
+  await interval.click();
+  await expect(editorNight).toHaveAttribute("aria-pressed", "true");
+  await expect(editor.getByLabel("메모 · 선택")).toHaveValue("수정한 수면 메모");
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
 
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await page.getByRole("button", { name: "수면 시작", exact: true }).click();
