@@ -15,7 +15,7 @@ import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinu
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
-import { sleepKindLabel, sleepKinds } from "@/lib/sleep-kind";
+import { sleepKindLabel } from "@/lib/sleep-kind";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
@@ -41,6 +41,7 @@ import { DateTimeLocalField } from "./DateTimeLocalField";
 import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
+import { SleepKindButtons } from "./SleepKindButtons";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
@@ -1021,11 +1022,6 @@ function EmptyRecords({ locale }: { locale: Locale }) {
   return <div className="empty-records"><ClockIcon /><strong>{copy[locale].noRecords}</strong><span>{copy[locale].noRecordsHelp}</span></div>;
 }
 
-function SleepKindButtons({ locale, current, onSelect }: { locale: Locale; current?: SleepKind | null; onSelect: (kind: SleepKind) => void }) {
-  return <div className="sleep-kind-buttons" role="group" aria-label={locale === "ko" ? "수면 분류" : "睡眠の分類"}>
-    {sleepKinds.map((kind) => <button key={kind} type="button" aria-pressed={kind === current} onClick={() => onSelect(kind)}>{sleepKindLabel(kind, locale)}</button>)}
-  </div>;
-}
 
 function groupTimelineEvents(events: CareEvent[], now: number, locale: Locale) {
   const groups = new Map<string, CareEvent[]>();

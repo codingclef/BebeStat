@@ -2392,7 +2392,8 @@ button.sync-status {
 
 .onboarding-form label,
 .sheet-form label,
-.edit-form label {
+.edit-form label,
+.sleep-kind-field {
   display: grid;
   gap: var(--space-xs);
   color: var(--ink-secondary);
@@ -3422,7 +3423,7 @@ button.sync-status {
 .sleep-kind-buttons { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .sleep-kind-buttons button { min-width: 44px; min-height: 44px; }
 .active-sleep-card .sleep-kind-buttons { padding: 0 var(--space-md) var(--space-xs); }
-.active-sleep-card .sleep-kind-buttons button {
+:is(.active-sleep-card, .sleep-kind-field) .sleep-kind-buttons button {
   padding-inline: var(--space-sm);
   border: 1px solid var(--line-strong);
   border-radius: 0.65rem;
@@ -3430,12 +3431,31 @@ button.sync-status {
   color: var(--ink);
   font-size: 0.75rem;
 }
-.active-sleep-card .sleep-kind-buttons button[aria-pressed="true"] {
+:is(.active-sleep-card, .sleep-kind-field) .sleep-kind-buttons button[aria-pressed="true"] {
   border-color: var(--sage-deep);
   background: var(--sage-soft);
   color: var(--sage-deep);
   font-weight: 700;
 }
+.sleep-kind-field-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--space-sm);
+}
+.sleep-kind-field .sleep-kind-buttons button { flex: 1 1 auto; }
+.sleep-kind-clear {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-secondary);
+  font: inherit;
+  text-decoration: underline;
+}
+.sleep-kind-clear[aria-disabled="true"] { opacity: 0.65; }
 .snackbar:has(.sleep-kind-buttons) { flex-wrap: wrap; }
 .quick-sleeping { border-color: var(--sun); background: var(--sun-soft); }
 .record-sleep .record-mark { color: oklch(0.45 0.07 275); background: oklch(0.91 0.035 275); }

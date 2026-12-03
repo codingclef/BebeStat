@@ -7,11 +7,12 @@ import type { AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, SleepKind, UpdateEventInput } from "@/lib/domain";
 import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
-import { hasValidSleepKind, isSleepKind, sleepKindLabel, sleepKinds } from "@/lib/sleep-kind";
+import { hasValidSleepKind, isSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
 import { babyAgeLabel, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
-import { CheckIcon, ChevronIcon, MoonIcon } from "./Icons";
+import { CheckIcon, MoonIcon } from "./Icons";
+import { SleepKindButtons } from "./SleepKindButtons";
 import { AnalysisRangeTabs, buildVisualization, FlowTimeline, WeeklyCarePattern } from "./AnalysisVisualization";
 
 const observationLabels: Record<ObservationCode, { ko: string; ja: string }> = {
@@ -109,7 +110,9 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
   const [endedAt, setEndedAt] = useState(inferredIncompleteEnd ? toDateTimeLocal(inferredIncompleteEnd) : "");
   const [note, setNote] = useState(event.note ?? "");
   const [original] = useState(event);
-  const [sleepKind, setSleepKind] = useState<SleepKind | null>(isSleepKind(event.sleepKind) ? event.sleepKind : null);
+  const [sleepKindDraft, setSleepKindDraft] = useState<SleepKind | null>();
+  const currentSleepKind = isSleepKind(event.sleepKind) ? event.sleepKind : null;
+  const sleepKind = sleepKindDraft === undefined ? currentSleepKind : sleepKindDraft;
   const [value, setValue] = useState(measurement?.value.toString() ?? "");
   const [facility, setFacility] = useState(measurement?.measuredAtFacility ?? false);
   const [observation, setObservation] = useState<ObservationCode>(observationItem?.code ?? "OTHER");
@@ -122,11 +125,12 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       const originalEnd = original.endedAt ? toDateTimeLocal(original.endedAt) : "";
       const changedStart = occurredAt !== toDateTimeLocal(original.occurredAt);
       const changedEnd = endedAt !== originalEnd;
-      const changedKind = isSleep && (sleepKind !== (original.sleepKind ?? null) || !hasValidSleepKind(original));
+      // The repository compares an explicit choice with the current record inside its write transaction.
+      const kindToSave = isSleep && (sleepKindDraft !== undefined || !hasValidSleepKind(event)) ? sleepKind : undefined;
       const cleanNote = note.trim() || null;
       const sleepTimesUnchanged = !changedStart && !changedEnd;
       if (isSleep && sleepTimesUnchanged && babyId === original.babyId && cleanNote === (original.note?.trim() || null)) {
-        if (changedKind) await onSetSleepKind(sleepKind);
+        if (kindToSave !== undefined) await onSetSleepKind(kindToSave);
         else onClose();
         return;
       }
@@ -143,7 +147,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
         occurredAt: startIso,
         endedAt: intervalEvent && (!isSleep || changedEnd) ? endIso : undefined,
         note: cleanNote,
-        sleepKind: changedKind ? sleepKind : undefined,
+        sleepKind: kindToSave,
         measurement: measurement ? { kind: measurement.kind, value: numeric, measuredAtFacility: facility } : undefined,
         observation: observationItem ? { code: observation, value: observationItem.value } : undefined,
       });
@@ -162,10 +166,15 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
       <DateTimeLocalField label={event.eventType === "SLEEP" || incompleteObservation ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />
       {(event.eventType === "SLEEP" || incompleteObservation) && <DateTimeLocalField label={locale === "ko" ? "종료 시각" : "終了時刻"} value={endedAt} onChange={setEndedAt} />}
-      {event.eventType === "SLEEP" && <label><span>{locale === "ko" ? "수면 분류 · 선택" : "睡眠の分類・任意"}</span><span className="inset-select"><select value={sleepKind ?? ""} onChange={(change) => setSleepKind(isSleepKind(change.target.value) ? change.target.value : null)}>
-        <option value="">{sleepKindLabel(null, locale)}</option>
-        {sleepKinds.map((kind) => <option key={kind} value={kind}>{sleepKindLabel(kind, locale)}</option>)}
-      </select><ChevronIcon /></span></label>}
+      {event.eventType === "SLEEP" && <div className="sleep-kind-field">
+        <div className="sleep-kind-field-heading">
+          <span>{locale === "ko" ? "수면 분류 · 선택" : "睡眠の分類・任意"}</span>
+          <button className="sleep-kind-clear" type="button" aria-disabled={sleepKind === null} onClick={() => { if (sleepKind !== null) setSleepKindDraft(null); }}>
+            {locale === "ko" ? "분류 지우기" : "分類を解除"}
+          </button>
+        </div>
+        <SleepKindButtons locale={locale} current={sleepKind} onSelect={setSleepKindDraft} />
+      </div>}
       {measurement && <><label><span>{measurement.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min={measurement.kind === "WEIGHT" ? MIN_WEIGHT_G : MIN_TEMPERATURE_C} max={measurement.kind === "WEIGHT" ? MAX_WEIGHT_G : MAX_TEMPERATURE_C} step={measurement.kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(change) => setValue(change.target.value)} /><b>{measurement.unit === "G" ? "g" : "°C"}</b></span></label><button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button></>}
       {observationItem && !incompleteObservation && <label><span>{locale === "ko" ? "관찰한 내용" : "観察した内容"}</span><select value={observation} onChange={(change) => setObservation(change.target.value as ObservationCode)}>{Object.entries(observationLabels).filter(([code]) => code !== "RECORDING_INCOMPLETE").map(([code, labels]) => <option key={code} value={code}>{labels[locale]}</option>)}</select></label>}
       <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(change) => setNote(change.target.value)} /></label>
