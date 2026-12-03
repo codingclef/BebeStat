@@ -9,7 +9,7 @@ import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementVa
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 import { hasValidSleepKind, isSleepKind, sleepKindLabel, sleepKinds } from "@/lib/sleep-kind";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
-import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
+import { babyAgeLabel, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { CheckIcon, ChevronIcon, MoonIcon } from "./Icons";
 import { AnalysisRangeTabs, buildVisualization, FlowTimeline, WeeklyCarePattern } from "./AnalysisVisualization";
@@ -219,7 +219,8 @@ function metricLabel(key: MetricComparison["key"], locale: Locale) {
 
 function formatMetric(key: MetricComparison["key"], value: number, locale: Locale) {
   if (key === "bottleMl") return `${Math.round(value)}ml`;
-  if (key.endsWith("Seconds")) return formatDuration(value);
+  if (key === "sleepSeconds") return formatSleepDuration(value, locale);
+  if (key === "breastfeedingSeconds") return formatDuration(value);
   return `${Math.round(value)}${locale === "ko" ? "회" : "回"}`;
 }
 
@@ -249,7 +250,7 @@ export function HospitalView({ baby, snapshot, now, onBack }: { baby: Baby; snap
     <header className="hospital-header"><button onClick={onBack}>{locale === "ja" ? "戻る" : "뒤로"}</button><div><p>HARUWA</p><h1>{locale === "ja" ? "医療機関に見せる" : "병원에 보여주기"}</h1></div></header>
     <div className="hospital-controls"><div className="segmented-control"><button className={locale === "ja" ? "active" : ""} onClick={() => setLocale("ja")}>日本語</button><button className={locale === "ko" ? "active" : ""} onClick={() => setLocale("ko")}>한국어</button></div><div className="period-tabs">{([24, 48, 168] as const).map((value) => <button key={value} className={hours === value ? "active" : ""} onClick={() => setHours(value)}>{value === 168 ? (locale === "ja" ? "7日" : "7일") : `${value}${locale === "ja" ? "時間" : "시간"}`}</button>)}</div></div>
     <section className="hospital-identity"><span>{locale === "ja" ? "基本情報" : "기본 정보"}</span><strong>{baby.displayName} · {babyAgeLabel(baby, locale)}</strong><small>Asia/Tokyo · {new Date(now).toLocaleString(locale === "ja" ? "ja-JP" : "ko-KR")}</small></section>
-    <section className="hospital-facts"><div><span>{locale === "ja" ? "授乳" : "수유"}</span><strong>{metrics.feedingCount}{locale === "ja" ? "回" : "회"}</strong><small>{locale === "ja" ? `母乳 ${metrics.breastCount}・哺乳びん ${metrics.bottleCount} / ${metrics.bottleMl}ml` : `모유 ${metrics.breastCount} · 젖병 ${metrics.bottleCount} / ${metrics.bottleMl}ml`}</small></div><div><span>{locale === "ja" ? "尿 / 便" : "소변 / 대변"}</span><strong>{metrics.urineCount} / {metrics.stoolCount}</strong></div><div><span>{locale === "ja" ? "記録された睡眠" : "기록된 수면"}</span><strong>{formatDuration(metrics.sleepSeconds)}</strong></div><div><span>{locale === "ja" ? "体温" : "체온"}</span><strong>{metrics.temperatureMin === null ? "—" : `${metrics.temperatureMin.toFixed(1)}–${metrics.temperatureMax?.toFixed(1)}°C`}</strong></div></section>
+    <section className="hospital-facts"><div><span>{locale === "ja" ? "授乳" : "수유"}</span><strong>{metrics.feedingCount}{locale === "ja" ? "回" : "회"}</strong><small>{locale === "ja" ? `母乳 ${metrics.breastCount}・哺乳びん ${metrics.bottleCount} / ${metrics.bottleMl}ml` : `모유 ${metrics.breastCount} · 젖병 ${metrics.bottleCount} / ${metrics.bottleMl}ml`}</small></div><div><span>{locale === "ja" ? "尿 / 便" : "소변 / 대변"}</span><strong>{metrics.urineCount} / {metrics.stoolCount}</strong></div><div><span>{locale === "ja" ? "記録された睡眠" : "기록된 수면"}</span><strong>{formatSleepDuration(metrics.sleepSeconds, locale)}</strong></div><div><span>{locale === "ja" ? "体温" : "체온"}</span><strong>{metrics.temperatureMin === null ? "—" : `${metrics.temperatureMin.toFixed(1)}–${metrics.temperatureMax?.toFixed(1)}°C`}</strong></div></section>
     <section className="hospital-timeline"><div className="section-heading"><p className="eyebrow">{locale === "ja" ? "時系列の記録" : "시간순 기록"}</p><span>{events.length}</span></div>{events.length === 0 ? <p>{locale === "ja" ? "この期間の記録はありません。" : "이 기간의 기록이 없어요."}</p> : events.map((event) => <div key={event.id}><time>{formatClock(event.occurredAt, locale)}</time><strong>{hospitalEventValue(event, { measurementMap, observationMap, feedingMap, diaperMap, segmentsByEvent }, locale, reportNow)}</strong>{includeMemo && event.note && <small>{event.note}</small>}</div>)}</section>
     <label className="memo-export-toggle"><input type="checkbox" checked={includeMemo} onChange={(event) => setIncludeMemo(event.target.checked)} />{locale === "ja" ? "自由メモを含める（原文のまま表示）" : "자유 메모 포함하기(원문 그대로 표시)"}</label>
     <div className="hospital-actions"><button onClick={exportCsv}>CSV</button><button onClick={() => window.print()}>{locale === "ja" ? "印刷 / PDF保存" : "인쇄 / PDF 저장"}</button></div>
@@ -286,9 +287,9 @@ function hospitalEventValue(event: CareEvent, maps: HospitalMaps, locale: Locale
     return [diaper?.hasUrine ? (locale === "ja" ? "尿" : "소변") : null, diaper?.hasStool ? (locale === "ja" ? "便" : "대변") : null].filter(Boolean).join(" + ") || (locale === "ja" ? "おむつ" : "기저귀");
   }
   if (event.eventType === "SLEEP") {
-    const seconds = Math.max(0, Math.round(((event.endedAt ? new Date(event.endedAt).getTime() : now) - new Date(event.occurredAt).getTime()) / 1000));
+    const seconds = Math.max(0, ((event.endedAt ? Date.parse(event.endedAt) : now) - Date.parse(event.occurredAt)) / 1000);
     const label = event.sleepKind ? sleepKindLabel(event.sleepKind, locale) : locale === "ja" ? "睡眠" : "수면";
-    return `${label} ${formatDuration(seconds)}`;
+    return `${label} ${formatSleepDuration(seconds, locale)}`;
   }
   const measurement = maps.measurementMap.get(event.id);
   if (measurement) return measurement.kind === "WEIGHT" ? `${locale === "ja" ? "体重" : "체중"} ${measurement.value}g` : `${locale === "ja" ? "体温" : "체온"} ${measurement.value.toFixed(1)}°C`;

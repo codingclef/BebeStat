@@ -9,7 +9,7 @@ import {
   type AnalysisVisualization,
   type WeeklyAverages,
 } from "@/lib/analysis-visualization";
-import { TOKYO_DAY_MS, tokyoDayStart } from "@/lib/time";
+import { formatHoursMinutes, TOKYO_DAY_MS, tokyoDayStart } from "@/lib/time";
 import { sleepKindLabel } from "@/lib/sleep-kind";
 import { ChevronIcon } from "./Icons";
 
@@ -51,13 +51,6 @@ const copy = {
     patternDescription: "東京時間での7日間の記録。縦棒は睡眠、横線は授乳開始です。日付を選ぶと記録の詳細を確認できます。",
   },
 } as const;
-
-function formatHoursMinutes(seconds: number, locale: Locale) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  if (locale === "ja") return hours ? `${hours}時間${minutes}分` : `${minutes}分`;
-  return hours ? `${hours}시간 ${minutes}분` : `${minutes}분`;
-}
 
 function formatDate(timestamp: number, locale: Locale, withTime = false) {
   return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "ja-JP", {

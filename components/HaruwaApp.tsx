@@ -7,7 +7,7 @@ import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS, readDevicePreferences, readFeedingIntervals, resolveTheme, saveLocale, saveThemePreference, updateFeedingInterval, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
-import { findRecordingIncompleteRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
+import { findRecordingIncompleteRange, recordingIncompleteEventRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import type { DevelopmentGuide } from "@/lib/development-guides";
@@ -18,7 +18,7 @@ import { useCareData } from "@/lib/use-care-data";
 import { sleepKindLabel, sleepKinds } from "@/lib/sleep-kind";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
+import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
 import styles from "./HaruwaApp.module.css";
 import {
   ArrowLeftIcon,
@@ -74,6 +74,7 @@ const copy = {
     wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
     pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중 반대쪽을 누르면 바로 전환되고, 일시정지 중 반대쪽을 누르면 그쪽으로 바로 다시 시작해요. 일시정지를 제외한 좌우 수유 시간이 합계 30분이 되면 자동으로 종료하고 기록해요.",
     timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", sleepFilter: "수면", measurementFilter: "측정", observationFilter: "특이사항", today: "오늘", occurredAt: "발생 시각",
+    startedAt: "시작 시각", endedAt: "종료 시각", inProgress: "진행 중", timeUnavailable: "시각 확인 필요",
     recordedBy: "기록한 사람", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
     system: "시스템", light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
     undone: "실행 취소", togetherStool: "대변도 함께", togetherUrine: "소변도 함께", breastSideTitle: "어느 쪽부터 시작할까요?",
@@ -89,6 +90,7 @@ const copy = {
     wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
     pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すとすぐ切り替わり、一時停止中に反対側を押すとその側でそのまま再開します。一時停止を除いた左右の授乳時間が合計30分になると、自動で終了して記録します。",
     timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", sleepFilter: "睡眠", measurementFilter: "測定", observationFilter: "特記事項", today: "今日", occurredAt: "発生時刻",
+    startedAt: "開始時刻", endedAt: "終了時刻", inProgress: "進行中", timeUnavailable: "時刻の確認が必要",
     recordedBy: "記録者", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
     system: "システム", light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
     undone: "元に戻す", togetherStool: "うんちも追加", togetherUrine: "おしっこも追加", breastSideTitle: "どちらから始めますか？",
@@ -135,8 +137,9 @@ const observationShortLabels: Record<ObservationCode, { ko: string; ja: string }
 
 function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof eventMaps>, now = Date.now(), snapshot?: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">) {
   if (event.eventType === "SLEEP") {
-    const seconds = Math.max(0, Math.round(((event.endedAt ? new Date(event.endedAt).getTime() : now) - new Date(event.occurredAt).getTime()) / 1000));
-    return { kind: "sleep" as const, title: event.sleepKind ? sleepKindLabel(event.sleepKind, locale) : locale === "ko" ? "수면" : "睡眠", detail: event.endedAt ? formatDuration(seconds) : (locale === "ko" ? `${formatDuration(seconds)} · 수면 중` : `${formatDuration(seconds)}・睡眠中`) };
+    const seconds = Math.max(0, ((event.endedAt ? Date.parse(event.endedAt) : now) - Date.parse(event.occurredAt)) / 1000);
+    const duration = formatSleepDuration(seconds, locale);
+    return { kind: "sleep" as const, title: event.sleepKind ? sleepKindLabel(event.sleepKind, locale) : copy[locale].sleepFilter, detail: event.endedAt ? duration : (locale === "ko" ? `${duration} · 수면 중` : `${duration}・睡眠中`) };
   }
   if (event.eventType === "MEASUREMENT") {
     const detail = snapshot?.measurementDetails.find((item) => item.eventId === event.id);
@@ -145,7 +148,7 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   if (event.eventType === "OBSERVATION") {
     const detail = snapshot?.healthObservationItems.find((item) => item.eventId === event.id);
     if (detail?.code === "RECORDING_INCOMPLETE") {
-      return { kind: "observation" as const, title: locale === "ko" ? "기록 누락" : "記録漏れ", detail: locale === "ko" ? "비교 제외 기간" : "比較から除外する期間" };
+      return { kind: "observation" as const, recordingIncomplete: true, title: locale === "ko" ? "기록 누락" : "記録漏れ", detail: locale === "ko" ? "비교 제외 기간" : "比較から除外する期間" };
     }
     return { kind: "observation" as const, title: locale === "ko" ? "특이사항" : "特記事項", detail: detail ? observationShortLabels[detail.code][locale] : "—" };
   }
@@ -348,6 +351,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
   const activeTimerId = activeTimer?.eventId ?? null;
   const activeSleep = data.snapshot.events.find((event) => event.babyId === activeBaby?.id && event.eventType === "SLEEP" && !event.endedAt) ?? null;
+  const activeSleepSeconds = activeSleep ? Math.max(0, Math.floor((tick - Date.parse(activeSleep.occurredAt)) / 1000)) : 0;
   const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
   const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
   const timerSegments = activeTimer ? maps.segments.get(activeTimer.eventId) ?? [] : [];
@@ -754,7 +758,7 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
           )}
           {activeSleep && <div className="active-sleep-card">
             <button className="active-sleep-banner" onClick={() => void toggleSleep().catch(() => undefined)}>
-              <span><MoonIcon />{locale === "ko" ? "수면 기록 중" : "睡眠記録中"}</span><strong>{formatDuration(Math.max(0, Math.floor((tick - new Date(activeSleep.occurredAt).getTime()) / 1000)))} · {locale === "ko" ? "잠에서 깼어요" : "起きました"}</strong>
+              <span><MoonIcon />{locale === "ko" ? "수면 기록 중" : "睡眠記録中"}</span><strong>{formatSleepDuration(activeSleepSeconds, locale)} · {locale === "ko" ? "잠에서 깼어요" : "起きました"}</strong>
             </button>
             <SleepKindButtons locale={locale} current={activeSleep.sleepKind} onSelect={(kind) => classifySleep(activeSleep.id, kind)} />
           </div>}
@@ -1048,10 +1052,35 @@ function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly
       {events.map((event) => {
         const display = recordCopy(event, locale, maps, now, snapshot);
         const isExpanded = expandedRecord === event.id;
+        const { occurredAt } = event;
+        const legacyRange = event.endedAt == null && display.kind === "observation" && display.recordingIncomplete
+          ? recordingIncompleteEventRange(event) : null;
+        const startedAt = legacyRange ? new Date(legacyRange.start).toISOString() : occurredAt;
+        const endedAt = legacyRange ? occurredAt : event.endedAt;
+        const summaryTime = formatClock(occurredAt, locale);
+        const startTime = legacyRange ? `${timelineDateLabel(startedAt, now, locale)} ${formatClock(startedAt, locale)}` : summaryTime;
+        const isInterval = endedAt != null || display.kind === "sleep" || maps.feeding.get(event.id)?.method === "BREAST";
+        let endTime: string = t.inProgress;
+        if (endedAt != null) {
+          endTime = t.timeUnavailable;
+          if (Date.parse(endedAt) >= Date.parse(startedAt)) {
+            const endDate = localDateKey(endedAt) === localDateKey(startedAt) ? "" : `${timelineDateLabel(endedAt, now, locale)} `;
+            endTime = `${endDate}${formatClock(endedAt, locale)}`;
+          }
+        }
         return (
           <article className={`record-row record-${display.kind}`} key={event.id}>
-            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : <PlusIcon />}</span><time>{formatClock(event.occurredAt, locale)}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
-            <div className="record-expansion" data-open={isExpanded}><div><dl><div><dt>{t.occurredAt}</dt><dd>{formatClock(event.occurredAt, locale)}</dd></div><div><dt>{t.recordedBy}</dt><dd>{familyRecorderLabel(event.createdBy, familyRecorders, locale, localOnly)}</dd></div></dl>{detailed && <button className="text-action" onClick={() => onEdit(event.id)}>{t.edit}</button>}</div></div>
+            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : <PlusIcon />}</span><time dateTime={occurredAt}>{summaryTime}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
+            <div className="record-expansion" data-open={isExpanded} inert={!isExpanded}>
+              <div>
+                <dl>
+                  <div><dt>{isInterval ? t.startedAt : t.occurredAt}</dt><dd>{startTime}</dd></div>
+                  {isInterval && <div><dt>{t.endedAt}</dt><dd>{endTime}</dd></div>}
+                  <div><dt>{t.recordedBy}</dt><dd>{familyRecorderLabel(event.createdBy, familyRecorders, locale, localOnly)}</dd></div>
+                </dl>
+                {detailed && <button className="text-action" onClick={() => onEdit(event.id)}>{t.edit}</button>}
+              </div>
+            </div>
           </article>
         );
       })}

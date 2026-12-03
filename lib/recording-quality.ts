@@ -8,7 +8,7 @@ export type RecordingIncompleteRange = {
   end: number;
 };
 
-function rangeForEvent(event: CareEvent): RecordingIncompleteRange | null {
+export function recordingIncompleteEventRange(event: CareEvent): RecordingIncompleteRange | null {
   const occurredAt = new Date(event.occurredAt).getTime();
   if (!Number.isFinite(occurredAt)) return null;
 
@@ -37,7 +37,7 @@ export function recordingIncompleteRanges(snapshot: CareSnapshot, babyId: string
 
   return snapshot.events
     .filter((event) => !event.deletedAt && event.babyId === babyId && event.eventType === "OBSERVATION" && incompleteEventIds.has(event.id))
-    .map(rangeForEvent)
+    .map(recordingIncompleteEventRange)
     .filter((range): range is RecordingIncompleteRange => range !== null)
     .sort((left, right) => right.end - left.end);
 }
