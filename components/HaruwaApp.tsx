@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, SleepKind, StoolColor, StoolConsistency } from "@/lib/domain";
+import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS, readDevicePreferences, readFeedingIntervals, resolveTheme, saveLocale, saveThemePreference, updateFeedingInterval, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
@@ -15,7 +15,7 @@ import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinu
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
-import { sleepKindLabel } from "@/lib/sleep-kind";
+import { completedSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
 import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
@@ -41,7 +41,6 @@ import { DateTimeLocalField } from "./DateTimeLocalField";
 import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
-import { SleepKindButtons } from "./SleepKindButtons";
 import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
@@ -49,7 +48,7 @@ import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 type View = "home" | "timer" | "timeline" | "analysis" | "development" | "hospital" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
-type Snackbar = { message: string; action?: string; onAction?: () => void; sleepEventId?: string };
+type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
 type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
@@ -140,7 +139,8 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   if (event.eventType === "SLEEP") {
     const seconds = Math.max(0, ((event.endedAt ? Date.parse(event.endedAt) : now) - Date.parse(event.occurredAt)) / 1000);
     const duration = formatSleepDuration(seconds, locale);
-    return { kind: "sleep" as const, title: event.sleepKind ? sleepKindLabel(event.sleepKind, locale) : copy[locale].sleepFilter, detail: event.endedAt ? duration : (locale === "ko" ? `${duration} · 수면 중` : `${duration}・睡眠中`) };
+    const kind = completedSleepKind(event);
+    return { kind: "sleep" as const, title: kind ? sleepKindLabel(kind, locale) : copy[locale].sleepFilter, detail: event.endedAt ? duration : (locale === "ko" ? `${duration} · 수면 중` : `${duration}・睡眠中`) };
   }
   if (event.eventType === "MEASUREMENT") {
     const detail = snapshot?.measurementDetails.find((item) => item.eventId === event.id);
@@ -316,7 +316,6 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const [entrySheet, setEntrySheet] = useState<EntrySheet>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<Snackbar | null>(null);
-  const [focusedSnackbar, setFocusedSnackbar] = useState<Snackbar | null>(null);
   const [bottleAmount, setBottleAmount] = useState("");
   const [bottleUnknown, setBottleUnknown] = useState(false);
   const [bottleMilkType, setBottleMilkType] = useState<MilkType | null>(null);
@@ -352,12 +351,12 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
   const activeTimerId = activeTimer?.eventId ?? null;
   const activeSleep = data.snapshot.events.find((event) => event.babyId === activeBaby?.id && event.eventType === "SLEEP" && !event.endedAt) ?? null;
-  const activeSleepSeconds = activeSleep ? Math.max(0, Math.floor((tick - Date.parse(activeSleep.occurredAt)) / 1000)) : 0;
   const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
   const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
   const timerSegments = activeTimer ? maps.segments.get(activeTimer.eventId) ?? [] : [];
   const clockOffset = data.snapshot.syncState?.serverClockOffsetMs;
   const timerNow = tick + (Number.isFinite(clockOffset) ? clockOffset ?? 0 : 0);
+  const activeSleepSeconds = activeSleep ? Math.max(0, Math.floor((timerNow - Date.parse(activeSleep.occurredAt)) / 1000)) : 0;
   const timerTotals = sideTotals(timerSegments, timerNow);
   const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
   const { status: wakeStatus, request: requestWakeLock, release: releaseWakeLock } = useWakeLock(view === "timer" && Boolean(activeTimer) && !activeTimer?.paused);
@@ -503,10 +502,10 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   }, [view]);
 
   useEffect(() => {
-    if (!snackbar || focusedSnackbar === snackbar) return;
+    if (!snackbar) return;
     const timeout = window.setTimeout(() => setSnackbar(null), 8000);
     return () => window.clearTimeout(timeout);
-  }, [focusedSnackbar, snackbar]);
+  }, [snackbar]);
 
   useEffect(() => {
     if (!entrySheet && !editingId) return;
@@ -648,21 +647,12 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
   async function toggleSleep() {
     if (!activeBaby) return;
     if (activeSleep) {
-      const sleepKind = await data.finishSleep(activeSleep.id);
-      const message = locale === "ko" ? `${activeBaby.displayName} · 수면을 종료했어요` : `${activeBaby.displayName}・睡眠を終了しました`;
-      setSnackbar({ message, sleepEventId: sleepKind === null ? activeSleep.id : undefined });
+      await data.finishSleep(activeSleep.id);
+      showSaved(locale === "ko" ? `${activeBaby.displayName} · 수면을 종료했어요` : `${activeBaby.displayName}・睡眠を終了しました`);
       return;
     }
     await data.startSleep(activeBaby.id);
     showSaved(locale === "ko" ? `${activeBaby.displayName} · 수면을 시작했어요` : `${activeBaby.displayName}・睡眠を開始しました`);
-  }
-
-  function classifySleep(eventId: string, kind: SleepKind) {
-    void data.setSleepKind(eventId, kind).then(() => {
-      setSnackbar((current) => current?.sleepEventId === eventId
-        ? { message: locale === "ko" ? `${sleepKindLabel(kind, locale)}으로 저장했어요` : `${sleepKindLabel(kind, locale)}として保存しました` }
-        : current);
-    }).catch(() => undefined);
   }
 
   function openTimer() {
@@ -759,9 +749,8 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
           )}
           {activeSleep && <div className="active-sleep-card">
             <button className="active-sleep-banner" onClick={() => void toggleSleep().catch(() => undefined)}>
-              <span><MoonIcon />{locale === "ko" ? "수면 기록 중" : "睡眠記録中"}</span><strong>{formatSleepDuration(activeSleepSeconds, locale)} · {locale === "ko" ? "잠에서 깼어요" : "起きました"}</strong>
+              <span><MoonIcon />{locale === "ko" ? `수면 기록 중 · ${formatClock(activeSleep.occurredAt, locale)} 시작` : `睡眠記録中・${formatClock(activeSleep.occurredAt, locale)}開始`}</span><strong>{formatSleepDuration(activeSleepSeconds, locale)} · {locale === "ko" ? "잠에서 깼어요" : "起きました"}</strong>
             </button>
-            <SleepKindButtons locale={locale} current={activeSleep.sleepKind} onSelect={(kind) => classifySleep(activeSleep.id, kind)} />
           </div>}
 
           <section className="summary-section" aria-labelledby="summary-title">
@@ -980,12 +969,30 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
       {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}
 
-      {editingId && (() => { const event = data.snapshot.events.find((item) => item.id === editingId) ?? null; const common = { onClose: () => setEditingId(null), onSave: async (input: Parameters<typeof data.updateEvent>[0]) => { await data.updateEvent(input); setEditingId(null); showSaved(locale === "ko" ? "기록을 수정했어요" : "記録を更新しました"); }, onDelete: async (eventId: string) => { await data.deleteEvent(eventId); setEditingId(null); showSaved(locale === "ko" ? "기록을 삭제했어요" : "記録を削除しました", t.undone, () => { void data.restoreEvent(eventId); setSnackbar(null); }); } }; return event && (event.eventType === "FEEDING" || event.eventType === "DIAPER") ? <EditRecordSheet event={event} babies={data.snapshot.babies} locale={locale} maps={maps} {...common} /> : event ? <V02EditSheet key={event.id} event={event} babies={data.snapshot.babies} locale={locale} snapshot={data.snapshot} onSetSleepKind={async (kind) => { await data.setSleepKind(event.id, kind); setEditingId(null); showSaved(locale === "ko" ? "기록을 수정했어요" : "記録を更新しました"); }} {...common} /> : null; })()}
+      {editingId && (() => {
+        const recent = data.snapshot.events.find((item) => item.id === editingId);
+        const event = recent ?? timelineSnapshot.events.find((item) => item.id === editingId);
+        if (!event) return null;
+        const closeSaved = () => { setEditingId(null); showSaved(locale === "ko" ? "기록을 수정했어요" : "記録を更新しました"); };
+        const common = {
+          onClose: () => setEditingId(null),
+          onSave: async (input: Parameters<typeof data.updateEvent>[0]) => { await data.updateEvent(input); closeSaved(); },
+          onDelete: async (eventId: string) => {
+            await data.deleteEvent(eventId);
+            setEditingId(null);
+            showSaved(locale === "ko" ? "기록을 삭제했어요" : "記録を削除しました", t.undone, () => { void data.restoreEvent(eventId); setSnackbar(null); });
+          },
+        };
+        return event.eventType === "FEEDING" || event.eventType === "DIAPER"
+          ? <EditRecordSheet event={event} babies={data.snapshot.babies} locale={locale} maps={recent ? maps : timelineMaps} {...common} />
+          : <V02EditSheet key={event.id} event={event} babies={data.snapshot.babies} locale={locale}
+            snapshot={recent ? data.snapshot : timelineSnapshot} allowSleepKind={view === "timeline"}
+            onSetSleepKind={async (kind) => { await data.setSleepKind(event.id, kind); closeSaved(); }} {...common} />;
+      })()}
 
-      {snackbar && <div className="snackbar" onFocus={() => { if (snackbar.sleepEventId) setFocusedSnackbar(snackbar); }} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocusedSnackbar(null); }}>
+      {snackbar && <div className="snackbar">
         <span role="status"><CheckIcon />{snackbar.message}</span>
         {snackbar.action && snackbar.onAction && <button onClick={snackbar.onAction}>{snackbar.action}</button>}
-        {snackbar.sleepEventId && <SleepKindButtons locale={locale} onSelect={(kind) => classifySleep(snackbar.sleepEventId!, kind)} />}
       </div>}
     </AppShell>
   );

@@ -7,7 +7,7 @@ import type { AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, SleepKind, UpdateEventInput } from "@/lib/domain";
 import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
-import { hasValidSleepKind, isSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
+import { completedSleepKind, hasValidSleepKind, isSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
 import { babyAgeLabel, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
@@ -88,11 +88,12 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
   </section></div>;
 }
 
-export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave, onSetSleepKind, onDelete }: {
+export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, onClose, onSave, onSetSleepKind, onDelete }: {
   locale: Locale;
   event: CareEvent;
   babies: Baby[];
-  snapshot: CareSnapshot;
+  snapshot: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">;
+  allowSleepKind: boolean;
   onClose: () => void;
   onSave: (input: UpdateEventInput) => Promise<void>;
   onSetSleepKind: (kind: SleepKind | null) => Promise<void>;
@@ -126,7 +127,8 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       const changedStart = occurredAt !== toDateTimeLocal(original.occurredAt);
       const changedEnd = endedAt !== originalEnd;
       // The repository compares an explicit choice with the current record inside its write transaction.
-      const kindToSave = isSleep && (sleepKindDraft !== undefined || !hasValidSleepKind(event)) ? sleepKind : undefined;
+      const repairKind = isSleep && !hasValidSleepKind(event);
+      const kindToSave = isSleep && allowSleepKind && sleepKindDraft !== undefined ? sleepKindDraft : repairKind ? null : undefined;
       const cleanNote = note.trim() || null;
       const sleepTimesUnchanged = !changedStart && !changedEnd;
       if (isSleep && sleepTimesUnchanged && babyId === original.babyId && cleanNote === (original.note?.trim() || null)) {
@@ -166,13 +168,8 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
       <DateTimeLocalField label={event.eventType === "SLEEP" || incompleteObservation ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />
       {(event.eventType === "SLEEP" || incompleteObservation) && <DateTimeLocalField label={locale === "ko" ? "종료 시각" : "終了時刻"} value={endedAt} onChange={setEndedAt} />}
-      {event.eventType === "SLEEP" && <div className="sleep-kind-field">
-        <div className="sleep-kind-field-heading">
-          <span>{locale === "ko" ? "수면 분류 · 선택" : "睡眠の分類・任意"}</span>
-          <button className="sleep-kind-clear" type="button" aria-disabled={sleepKind === null} onClick={() => { if (sleepKind !== null) setSleepKindDraft(null); }}>
-            {locale === "ko" ? "분류 지우기" : "分類を解除"}
-          </button>
-        </div>
+      {event.eventType === "SLEEP" && allowSleepKind && <div className="sleep-kind-field">
+        <span>{locale === "ko" ? "수면 분류" : "睡眠の分類"}</span>
         <SleepKindButtons locale={locale} current={sleepKind} onSelect={setSleepKindDraft} />
       </div>}
       {measurement && <><label><span>{measurement.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min={measurement.kind === "WEIGHT" ? MIN_WEIGHT_G : MIN_TEMPERATURE_C} max={measurement.kind === "WEIGHT" ? MAX_WEIGHT_G : MAX_TEMPERATURE_C} step={measurement.kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(change) => setValue(change.target.value)} /><b>{measurement.unit === "G" ? "g" : "°C"}</b></span></label><button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button></>}
@@ -297,7 +294,8 @@ function hospitalEventValue(event: CareEvent, maps: HospitalMaps, locale: Locale
   }
   if (event.eventType === "SLEEP") {
     const seconds = Math.max(0, ((event.endedAt ? Date.parse(event.endedAt) : now) - Date.parse(event.occurredAt)) / 1000);
-    const label = event.sleepKind ? sleepKindLabel(event.sleepKind, locale) : locale === "ja" ? "睡眠" : "수면";
+    const kind = completedSleepKind(event);
+    const label = kind ? sleepKindLabel(kind, locale) : locale === "ja" ? "睡眠" : "수면";
     return `${label} ${formatSleepDuration(seconds, locale)}`;
   }
   const measurement = maps.measurementMap.get(event.id);

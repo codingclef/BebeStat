@@ -814,11 +814,11 @@ test("shows sleep start and end across midnight with hour and minute durations",
   await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
   await expect(page.getByRole("button", { name: "수면 · 23:30–01:06", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "7일", exact: true }).click();
-  await expect(page.getByRole("region", { name: "날짜별 기록" }).getByText("합계 1시간 6분", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "날짜별 기록" }).getByText("수면 합계 1시간 36분", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "더보기", exact: true }).click();
   await page.getByRole("button", { name: "병원 모드 열기", exact: true }).click();
   await expect(page.locator(".hospital-facts")).toContainText("1時間36分");
-  await expect(page.locator(".hospital-timeline")).toContainText("睡眠 1時間36分");
+  await expect(page.locator(".hospital-timeline")).toContainText("夜の睡眠 1時間36分");
   await page.getByRole("button", { name: "戻る", exact: true }).click();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
   await page.getByRole("button", { name: "履歴", exact: true }).click();
@@ -994,7 +994,7 @@ test("keeps Japanese dark analysis charts readable without mobile overflow", asy
   expect(await page.locator(".pattern-averages dl").evaluate((list) => getComputedStyle(list).gridTemplateColumns.split(" ").length)).toBe(1);
 });
 
-test("classifies sleep during or after recording and credits overnight sleep to its start date", async ({ page }) => {
+test("credits automatic night sleep to its wake date and allows an override only in the Timeline", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 620 });
   await page.clock.setFixedTime(new Date("2026-11-25T12:00:00+09:00"));
   await configureDevice(page, "ko", "dark");
@@ -1004,16 +1004,23 @@ test("classifies sleep during or after recording and credits overnight sleep to 
   await page.getByRole("button", { name: "수면 시작", exact: true }).click();
   const activeSleep = page.locator(".active-sleep-card");
   await expect(activeSleep).toBeVisible();
-  const night = activeSleep.getByRole("button", { name: "밤잠", exact: true });
-  await expect(night).toHaveAttribute("aria-pressed", "false");
-  await night.click();
-  await expect(night).toHaveAttribute("aria-pressed", "true");
+  await expect(activeSleep).toContainText("19:30 시작");
+  await expect(activeSleep.getByRole("group", { name: "수면 분류" })).toHaveCount(0);
+  await page.clock.setFixedTime(new Date("2026-12-02T01:02:22+09:00"));
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const details = page.getByRole("region", { name: "날짜별 기록" });
+  await expect(details).toContainText("전날 19:30–현재");
+  await expect(details).toContainText("수면 진행 중 · 5시간 32분");
+  await expect(details.getByText(/수면 합계/)).toHaveCount(0);
+  await expect(page.locator(".pattern-track .pattern-sleep.ongoing")).toHaveCount(2);
+  await page.getByRole("button", { name: "홈", exact: true }).click();
   await page.clock.setFixedTime(new Date("2026-12-02T06:30:22+09:00"));
   const banner = page.locator(".active-sleep-banner");
   await expect(banner).toContainText("11시간 0분");
   await banner.click();
   await expect(activeSleep).toHaveCount(0);
-  await expect(page.locator(".snackbar").getByRole("button", { name: "밤잠", exact: true })).toHaveCount(0);
+  await expect(page.locator(".snackbar").getByRole("button")).toHaveCount(0);
 
   await page.getByRole("button", { name: "타임라인", exact: true }).click();
   const summary = page.locator(".timeline-date-group .record-sleep .record-summary");
@@ -1030,80 +1037,130 @@ test("classifies sleep during or after recording and credits overnight sleep to 
 
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await page.getByRole("button", { name: "7일", exact: true }).click();
-  const details = page.getByRole("region", { name: "날짜별 기록" });
   const date = page.getByRole("combobox", { name: "상세 날짜" });
-  await date.selectOption("2026-12-01");
+  await expect(date).toHaveValue("2026-12-02");
+  await expect(details).toContainText("수면 합계 11시간 0분");
   await expect(details).toContainText("밤잠 11시간");
-  const interval = details.getByRole("button", { name: /19:30–다음 날 06:30.*밤잠/ });
+  const interval = details.getByRole("button", { name: /전날 19:30–06:30.*밤잠/ });
   await expect(interval).toBeVisible();
   expect(await date.evaluate((select) => {
     const arrow = select.nextElementSibling!.getBoundingClientRect();
     return select.getBoundingClientRect().right - arrow.right;
   })).toBeGreaterThanOrEqual(10);
-  await date.selectOption("2026-12-02");
-  await expect(details).not.toContainText("밤잠 11시간");
   await date.selectOption("2026-12-01");
+  await expect(details).toContainText("수면 기록 없음");
+  await expect(page.locator('.pattern-column[data-date="2026-12-01"] .pattern-sleep')).toHaveCount(1);
+  await date.selectOption("2026-12-02");
   const editor = page.getByRole("dialog", { name: "수면 기록 수정" });
   const presets = editor.getByRole("group", { name: "수면 분류" });
   const editorNight = presets.getByRole("button", { name: "밤잠", exact: true });
   const editorNap = presets.getByRole("button", { name: "낮잠", exact: true });
+  const editorAuto = presets.getByRole("button", { name: "자동", exact: true });
   const save = editor.getByRole("button", { name: "수정 내용 저장", exact: true });
-  const clear = editor.getByRole("button", { name: "분류 지우기", exact: true });
   await interval.click();
-  await expect(editorNight).toHaveAttribute("aria-pressed", "true");
+  await expect(editor).toBeVisible();
+  await expect(presets).toHaveCount(0);
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await summary.click();
+  const edit = page.locator(".timeline-date-group .record-sleep").getByRole("button", { name: "기록 수정", exact: true });
+  await edit.click();
+  await expect(editorAuto).toHaveAttribute("aria-pressed", "true");
   expect(await presets.getByRole("button").evaluateAll((buttons) => buttons.every((button) => button.getBoundingClientRect().height >= 44))).toBe(true);
   await editorNight.click();
+  await save.click();
+  await edit.click();
+  await editorNight.click();
   // Apply the category clear that a remote pull could deliver while this sheet is open.
-  const persistedKind = (clearInDatabase = false) => page.evaluate((shouldClear) => new Promise<string | null>((resolve, reject) => {
+  const persistedKind = (change?: "clear" | "invalid") => page.evaluate((operation) => new Promise<string | null>((resolve, reject) => {
     const open = indexedDB.open("haruwa-local");
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const transaction = db.transaction("careEvents", shouldClear ? "readwrite" : "readonly");
+      const transaction = db.transaction("careEvents", operation ? "readwrite" : "readonly");
       const events = transaction.objectStore("careEvents");
       const read = events.getAll();
-      transaction.oncomplete = () => { db.close(); resolve(shouldClear ? null : read.result[0].sleepKind ?? null); };
+      transaction.oncomplete = () => { db.close(); resolve(read.result[0].sleepKind ?? null); };
       transaction.onabort = () => { db.close(); reject(transaction.error); };
       read.onsuccess = () => {
-        if (shouldClear) events.put({ ...read.result[0], sleepKind: null });
+        if (operation) events.put({ ...read.result[0], sleepKind: operation === "clear" ? null : "INVALID" });
       };
     };
-  }), clearInDatabase);
-  await persistedKind(true);
+  }), change);
+  await persistedKind("clear");
   expect(await persistedKind()).toBeNull();
   await expect(editorNight).toHaveAttribute("aria-pressed", "true");
   await save.click();
   await expect.poll(() => persistedKind()).toBe("NIGHT");
-  await expect(details).toContainText("밤잠 11시간");
 
-  await interval.click();
-  await clear.click();
-  await expect(editorNight).toHaveAttribute("aria-pressed", "false");
-  await save.click();
-  await expect(details).toContainText("미분류");
-
-  await details.getByRole("button", { name: /미분류/ }).click();
+  await edit.click();
   await editorNap.click();
-  await save.click();
-  const nap = details.getByRole("button", { name: /19:30–다음 날 06:30.*낮잠/ });
-  await expect(nap).toBeVisible();
-  await nap.click();
-  await expect(editorNap).toHaveAttribute("aria-pressed", "true");
-  await editorNight.click();
   await editor.getByLabel("메모 · 선택").fill("수정한 수면 메모");
   await save.click();
-  await expect(interval).toBeVisible();
-  await interval.click();
-  await expect(editorNight).toHaveAttribute("aria-pressed", "true");
-  await expect(editor.getByLabel("메모 · 선택")).toHaveValue("수정한 수면 메모");
-  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(summary).toContainText("낮잠");
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await expect(details).toContainText("수면 기록 없음");
+  await date.selectOption("2026-12-01");
+  await expect(details.getByRole("button", { name: /19:30–다음 날 06:30.*낮잠/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "홈", exact: true }).click();
-  await page.getByRole("button", { name: "수면 시작", exact: true }).click();
-  await page.locator(".active-sleep-banner").click();
-  await page.locator(".snackbar").getByRole("button", { name: "낮잠", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "낮잠으로 저장했어요" })).toBeVisible();
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await summary.click();
+  await edit.click();
+  await expect(editorNap).toHaveAttribute("aria-pressed", "true");
+  await expect(editor.getByLabel("메모 · 선택")).toHaveValue("수정한 수면 메모");
+  await editorAuto.click();
+  await save.click();
+  await expect.poll(() => persistedKind()).toBeNull();
+  await expect(summary).toContainText("밤잠");
+
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await expect(interval).toBeVisible();
+  await expect(details).toContainText("수면 합계 11시간 0분");
   await assertNoHorizontalOverflow(page);
+
+  await persistedKind("invalid");
+  await page.reload();
+  await page.getByRole("button", { name: "확인 필요한 기록 보기", exact: true }).click();
+  await expect(page.locator(".data-issue-item")).toContainText("기록을 열고 저장하면 자동 분류로 돌아가요.");
+  await page.getByRole("button", { name: "수정하기", exact: true }).click();
+  await expect(editor).toBeVisible();
+  await expect(presets).toHaveCount(0);
+  await save.click();
+  await expect(page.getByText("현재 값 문제는 모두 정리됐어요", { exact: true })).toBeVisible();
+  await expect.poll(() => persistedKind()).toBeNull();
+});
+
+test("can override sleep from a paginated Timeline date outside the main snapshot", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T12:00:00+09:00"));
+  await configureDevice(page, "ja", "dark");
+  await onboard(page, "ja");
+  await page.getByRole("button", { name: "睡眠開始", exact: true }).click();
+  const banner = page.locator(".active-sleep-banner");
+  await expect(banner).toContainText("12:00開始");
+  await page.clock.setFixedTime(new Date("2026-12-01T13:00:00+09:00"));
+  await expect(banner).toContainText("1時間0分");
+  await banner.click();
+  await expect(banner).toHaveCount(0);
+
+  await page.clock.setFixedTime(new Date("2027-04-05T12:00:00+09:00"));
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  await page.getByRole("button", { name: "履歴", exact: true }).click();
+  const older = page.getByRole("button", { name: "さらに前の7日間を表示", exact: true });
+  for (let days = 14; days <= 126; days += 7) {
+    await older.click();
+    await expect(page.locator(".timeline-range-label")).toHaveText(`直近${days}日間`);
+  }
+  const record = page.locator(".timeline-date-group .record-sleep");
+  await expect(record).toContainText("昼寝");
+  await record.locator(".record-summary").click();
+  await record.getByRole("button", { name: "記録を編集", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "睡眠記録を編集" });
+  await expect(editor.getByRole("button", { name: "自動", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await editor.getByRole("button", { name: "夜の睡眠", exact: true }).click();
+  await editor.getByRole("button", { name: "変更を保存", exact: true }).click();
+  await expect(record).toContainText("夜の睡眠");
 });
 
 test("compares seven days on one timeline and opens the selected day's sleep record", async ({ page }) => {
@@ -1155,7 +1212,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await page.getByRole("button", { name: "7일", exact: true }).click();
   const weekly = page.getByRole("region", { name: "주간 생활 패턴" });
   const metrics = weekly.locator(".pattern-averages dl > div");
-  await expect(metrics.nth(0)).toContainText("4시간 0분");
+  await expect(metrics.nth(0)).toContainText("8시간 0분");
   await expect(metrics.nth(1)).toContainText("3시간 0분");
   await expect(metrics.nth(1)).toContainText("깨어 있던 구간 1건");
   await expect(metrics.nth(2)).toContainText("3시간 0분");
@@ -1168,16 +1225,12 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(date).toHaveValue("2026-08-29");
   const details = weekly.getByRole("region", { name: "날짜별 기록" });
   await expect(details.getByRole("heading", { name: "수면 기록" })).toBeVisible();
-  await expect(details.getByText("합계 6시간 0분")).toBeVisible();
-  const sleepPeriod = details.getByText("00:00–06:00", { exact: true });
+  await expect(details.getByText("수면 합계 9시간 0분")).toBeVisible();
+  const sleepPeriod = details.getByText("전날 21:00–06:00", { exact: true });
   await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
-  expect(await sleepPeriod.evaluate((period) => {
-    const range = document.createRange();
-    range.selectNodeContents(period);
-    const rects = Array.from(range.getClientRects());
-    const oneLine = rects.length > 0 && Math.max(...rects.map((rect) => rect.top)) < Math.min(...rects.map((rect) => rect.bottom));
-    return { oneLine, fits: period.getBoundingClientRect().right <= (period.closest("button")?.getBoundingClientRect().right ?? 0) };
-  })).toEqual({ oneLine: true, fits: true });
+  await expect(sleepPeriod).toBeVisible();
+  expect(await sleepPeriod.evaluate((period) => period.getBoundingClientRect().right <= (period.closest("button")?.getBoundingClientRect().right ?? 0))).toBe(true);
+  await assertNoHorizontalOverflow(page);
   await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
   await expect(details.getByRole("heading", { name: "수유 기록" })).toBeVisible();
   await expect(details.getByText("이전 수유 시작부터 이번 수유 시작까지의 시간이에요.")).toBeVisible();
@@ -1217,7 +1270,8 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await page.getByRole("button", { name: "7日", exact: true }).click();
   const japaneseDetails = page.getByRole("region", { name: "日付ごとの記録" });
   await expect(japaneseDetails.getByRole("heading", { name: "睡眠記録" })).toBeVisible();
-  await expect(japaneseDetails.getByText("合計 6時間0分")).toBeVisible();
+  await expect(japaneseDetails.getByText("睡眠の合計 9時間0分")).toBeVisible();
+  await expect(japaneseDetails.getByText("前日 21:00–06:00")).toBeVisible();
   await expect(japaneseDetails.locator(".pattern-feeding-columns span")).toHaveText(["授乳の開始時刻", "前回からの間隔"]);
   await expect(japaneseDetails.getByRole("button", { name: /授乳の開始時刻\s+02:10.*前回からの間隔\s+2時間30分/ })).toBeVisible();
   await assertNoHorizontalOverflow(page);

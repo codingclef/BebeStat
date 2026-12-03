@@ -3,7 +3,7 @@ import { calculateMetrics, type RecordedMetrics } from "./analytics";
 import { isMeasurementValueValid } from "./measurement-validation";
 import { rangesOverlap, recordingIncompleteRanges } from "./recording-quality";
 import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
-import { isSleepKind } from "./sleep-kind";
+import { completedSleepKind } from "./sleep-kind";
 
 export type AnalysisRange = "TODAY" | "LAST_24_HOURS" | "SEVEN_DAYS";
 
@@ -26,10 +26,17 @@ export type FlowSleepBand = {
   start: number;
   end: number;
   ongoing: boolean;
-  classification?: { kind: SleepKind; start: number; completedEnd: number | null };
+  kind: SleepKind | null;
 };
 
 type ClassifiedSleep = { napSeconds: number; nightSeconds: number };
+type DailySleep = ClassifiedSleep & {
+  records: FlowSleepBand[];
+  seconds: number;
+  hasOverlap: boolean;
+  hasConflict: boolean;
+  hasIncomplete: boolean;
+};
 
 type WeeklyFeeding = {
   eventId: string;
@@ -49,7 +56,7 @@ export type AnalysisDay = {
   isPreApp: boolean;
   isAppStartDay: boolean;
   usableForComparison: boolean;
-  classifiedSleep: (ClassifiedSleep & { hasConflict: boolean }) | null;
+  sleep: DailySleep | null;
   sleepBands: FlowSleepBand[];
   feedings: WeeklyFeeding[];
   incompleteRanges: { start: number; end: number }[];
@@ -120,33 +127,50 @@ function sampleAverage(samples: number[]) {
   return { seconds: samples.reduce((total, value) => total + value, 0) / samples.length, count: samples.length };
 }
 
-function classifiedSleepByStartDay(sleepRecords: FlowSleepBand[], crossesIncomplete: (start: number, end: number) => boolean) {
-  const records = sleepRecords.flatMap(({ classification }) =>
-    classification && classification.completedEnd !== null
-      ? [{ kind: classification.kind, start: classification.start, end: classification.completedEnd }] : [])
-    .sort((left, right) => left.start - right.start);
-  const groups: Array<{ kind: SleepKind | null; start: number; end: number; startDays: number[] }> = [];
-  for (const { kind, start, end } of records) {
+function sleepByDay(sleepRecords: FlowSleepBand[], from: number, today: number, crossesIncomplete: (start: number, end: number) => boolean) {
+  const totals = new Map<number, DailySleep>();
+  const getDay = (day: number) => {
+    const existing = totals.get(day);
+    if (existing) return existing;
+    const sleep: DailySleep = { records: [], seconds: 0, napSeconds: 0, nightSeconds: 0, hasOverlap: false, hasConflict: false, hasIncomplete: false };
+    totals.set(day, sleep);
+    return sleep;
+  };
+  const groups: Array<{ start: number; end: number; kind: SleepKind | null; firstDay: number; days: number[] }> = [];
+  for (const record of sleepRecords) {
+    const { kind, start, end, ongoing } = record;
+    if (!kind) {
+      if (ongoing) getDay(today).records.push(record);
+      continue;
+    }
+    const day = tokyoDayStart(kind === "NIGHT" ? end : start);
+    if (day >= from) getDay(day).records.push(record);
+    if (end === start) continue;
     const previous = groups.at(-1);
-    const day = tokyoDayStart(start);
     if (previous && start < previous.end) {
       previous.end = Math.max(previous.end, end);
       if (previous.kind !== kind) previous.kind = null;
-      if (previous.startDays.at(-1) !== day) previous.startDays.push(day);
+      if (!previous.days.includes(day)) previous.days.push(day);
     } else {
-      groups.push({ kind, start, end, startDays: [day] });
+      groups.push({ kind, start, end, firstDay: day, days: [day] });
     }
   }
 
-  const totals = new Map<number, NonNullable<AnalysisDay["classifiedSleep"]> & { hasIncomplete: boolean }>();
-  for (const { kind, start, end, startDays } of groups) {
-    for (const day of kind ? startDays.slice(0, 1) : startDays) {
-      const total = totals.get(day) ?? { napSeconds: 0, nightSeconds: 0, hasConflict: false, hasIncomplete: false };
-      if (kind === "NAP") total.napSeconds += (end - start) / 1000;
-      if (kind === "NIGHT") total.nightSeconds += (end - start) / 1000;
-      total.hasConflict ||= kind === null;
+  for (const { kind, start, end, firstDay, days } of groups) {
+    const owner = kind === "NIGHT" ? tokyoDayStart(end) : firstDay;
+    if (owner >= from) {
+      const total = getDay(owner);
+      const seconds = (end - start) / 1000;
+      total.seconds += seconds;
+      if (kind === "NAP") total.napSeconds += seconds;
+      if (kind === "NIGHT") total.nightSeconds += seconds;
       total.hasIncomplete ||= crossesIncomplete(start, end);
-      totals.set(day, total);
+    }
+    for (const day of days) {
+      if (day < from) continue;
+      const sleep = getDay(day);
+      sleep.hasConflict ||= kind === null;
+      sleep.hasOverlap ||= days.length > 1;
     }
   }
   return totals;
@@ -185,8 +209,9 @@ function createWeek(
     }];
   });
 
+  const visibleSleep = sleepRecords.filter((record) => record.end >= from && record.end > record.start);
   const mergedSleep: Array<{ start: number; end: number; ongoing: boolean }> = [];
-  for (const { start, end, ongoing } of [...sleepRecords].sort((left, right) => left.start - right.start)) {
+  for (const { start, end, ongoing } of visibleSleep) {
     const previous = mergedSleep.at(-1);
     if (previous && start <= previous.end) {
       previous.end = Math.max(previous.end, end);
@@ -199,7 +224,7 @@ function createWeek(
   const currentDay = tokyoDayStart(now);
   const createdAt = Date.parse(baby.createdAt);
   const sleepSamples: number[] = [];
-  const classifiedByDay = classifiedSleepByStartDay(sleepRecords, crossesIncomplete);
+  const dailySleep = sleepByDay(sleepRecords, from, currentDay, crossesIncomplete);
   const classifiedSamples: ClassifiedSleep[] = [];
   let totalSleepSeconds = 0;
   const days = Array.from({ length: 7 }, (_, index): AnalysisDay => {
@@ -211,17 +236,18 @@ function createWeek(
     const isAppStartDay = !isToday && start < createdAt && end > createdAt;
     const usableForComparison = !isToday && !incompleteRanges.length && !isPreApp && !isAppStartDay;
     const sleep = mergedSleep.flatMap((range) => clipRange(range, start, end));
-    const sleepBands = sleepRecords.flatMap((band) => clipRange(band, start, end));
+    const sleepBands = visibleSleep.flatMap((band) => clipRange(band, start, end));
     const sleepSeconds = sleep.reduce((total, band) => total + (band.end - band.start) / 1000, 0);
     totalSleepSeconds += sleepSeconds;
-    const usableSleep = usableForComparison && sleep.length > 0 && !sleepBands.some((band) => band.ongoing);
-    if (usableSleep) sleepSamples.push(sleepSeconds);
-    const classified = classifiedByDay.get(start);
-    if (usableSleep && classified && !classified.hasConflict && !classified.hasIncomplete) classifiedSamples.push(classified);
+    const recordedSleep = dailySleep.get(start) ?? null;
+    if (usableForComparison && recordedSleep && recordedSleep.seconds > 0 && !recordedSleep.hasIncomplete) {
+      sleepSamples.push(recordedSleep.seconds);
+      if (!recordedSleep.hasConflict) classifiedSamples.push(recordedSleep);
+    }
     return {
       key: dayKey(start), start, end, isToday, isIncomplete: incompleteRanges.length > 0, isPreApp, isAppStartDay, usableForComparison,
       metrics: { ...calculateMetrics(snapshot, baby.id, start, end), sleepSeconds },
-      classifiedSleep: classified ?? null,
+      sleep: recordedSleep,
       sleepBands,
       feedings: feedings.filter((feeding) => feeding.at >= start && feeding.at < end),
       incompleteRanges,
@@ -256,8 +282,11 @@ export function createAnalysisVisualization(
   snapshot: CareSnapshot,
   baby: Baby,
   range: AnalysisRange,
-  now = Date.now(),
+  deviceNow = Date.now(),
 ): AnalysisVisualization {
+  const offset = snapshot.syncState?.serverClockOffsetMs;
+  // Sleep starts and finishes use the server-aligned clock in synced families.
+  const now = range === "SEVEN_DAYS" && Number.isFinite(offset) ? deviceNow + (offset ?? 0) : deviceNow;
   const window = rangeWindow(range, now);
   const liveEvents = snapshot.events.filter((event) => event.babyId === baby.id && !event.deletedAt);
   const feedingByEvent = new Map(snapshot.feedingDetails.map((detail) => [detail.eventId, detail]));
@@ -287,11 +316,12 @@ export function createAnalysisVisualization(
     const start = Date.parse(event.occurredAt);
     const rawEnd = event.endedAt ? Date.parse(event.endedAt) : now;
     const end = Math.min(rawEnd, window.to);
-    if (!Number.isFinite(start) || !Number.isFinite(rawEnd) || end < window.from || end <= start) return [];
-    const classification = isSleepKind(event.sleepKind)
-      ? { kind: event.sleepKind, start, completedEnd: event.endedAt && rawEnd <= now ? rawEnd : null } : undefined;
-    return [{ eventId: event.id, start, end, ongoing: !event.endedAt, ...(classification ? { classification } : {}) }];
-  });
+    if (!Number.isFinite(start) || !Number.isFinite(rawEnd) || end < start) return [];
+    // Weekly overlap groups can begin before the first displayed date.
+    if (range !== "SEVEN_DAYS" && end < window.from) return [];
+    const kind = rawEnd <= now ? completedSleepKind(event) : null;
+    return [{ eventId: event.id, start, end, ongoing: !event.endedAt, kind }];
+  }).sort((left, right) => left.start - right.start || left.eventId.localeCompare(right.eventId));
 
   const week = range === "SEVEN_DAYS" ? createWeek(snapshot, baby, window.from, now, liveEvents, feedingByEvent, sleepRecords) : null;
   const metrics = calculateMetrics(snapshot, baby.id, window.from, window.to);
