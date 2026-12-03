@@ -1,4 +1,5 @@
 import type { CareEvent, Locale, SleepKind } from "./domain";
+import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
 
 export const sleepKinds = ["NAP", "NIGHT"] as const;
 
@@ -6,10 +7,18 @@ export function isSleepKind(value: unknown): value is SleepKind {
   return value === "NAP" || value === "NIGHT";
 }
 
+export function completedSleepKind(event: Pick<CareEvent, "occurredAt" | "endedAt" | "sleepKind">): SleepKind | null {
+  const start = Date.parse(event.occurredAt);
+  const end = Date.parse(event.endedAt ?? "");
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  if (isSleepKind(event.sleepKind)) return event.sleepKind;
+  return tokyoDayStart(start) + TOKYO_DAY_MS < end ? "NIGHT" : "NAP";
+}
+
 export function sleepKindLabel(kind: SleepKind | null | undefined, locale: Locale) {
   if (kind === "NAP") return locale === "ko" ? "낮잠" : "昼寝";
   if (kind === "NIGHT") return locale === "ko" ? "밤잠" : "夜の睡眠";
-  return locale === "ko" ? "미분류" : "未分類";
+  return locale === "ko" ? "자동" : "自動";
 }
 
 export function sleepKindEditTime(timestamp: string, previous: string | undefined) {

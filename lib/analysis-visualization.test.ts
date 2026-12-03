@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Baby, CareEvent, CareSnapshot } from "./domain";
 import { createAnalysisVisualization, createWeightScale, getInvalidWeightRecords, getWeightRecords } from "./analysis-visualization";
+import { completedSleepKind } from "./sleep-kind";
 
 const baby: Baby = {
   id: "baby",
@@ -61,7 +62,7 @@ describe("analysis visualization", () => {
       events: [event("sleep", "SLEEP", "2026-08-28T14:30:00.000Z", "2026-08-28T16:30:00.000Z")],
     };
     const result = createAnalysisVisualization(snapshot, baby, "TODAY", now);
-    expect(result.sleepBands).toEqual([{ eventId: "sleep", start: Date.parse("2026-08-28T15:00:00.000Z"), end: Date.parse("2026-08-28T16:30:00.000Z"), ongoing: false }]);
+    expect(result.sleepBands).toEqual([{ eventId: "sleep", start: Date.parse("2026-08-28T15:00:00.000Z"), end: Date.parse("2026-08-28T16:30:00.000Z"), ongoing: false, kind: "NIGHT" }]);
     expect(result.metrics.sleepSeconds).toBe(5_400);
   });
 
@@ -85,33 +86,114 @@ describe("analysis visualization", () => {
 
   const weekNow = Date.parse("2026-08-29T12:00:00+09:00");
 
-  it("credits whole completed sleep to its Tokyo start date while keeping the calendar totals", () => {
+  it("credits whole nights to their end date and naps to their start date while keeping the graph split", () => {
     const result = createAnalysisVisualization({ ...empty, events: [
-      { ...event("night", "SLEEP", "2026-08-28T19:30:00+09:00", "2026-08-29T06:30:00+09:00"), sleepKind: "NIGHT" },
+      event("night", "SLEEP", "2026-08-28T19:30:00+09:00", "2026-08-29T06:30:00+09:00"),
       { ...event("duplicate", "SLEEP", "2026-08-29T01:00:00+09:00", "2026-08-29T05:00:00+09:00"), sleepKind: "NIGHT" },
       { ...event("nap", "SLEEP", "2026-08-28T12:00:00+09:00", "2026-08-28T14:00:00+09:00"), sleepKind: "NAP" },
       event("unclassified", "SLEEP", "2026-08-29T08:00:00+09:00", "2026-08-29T09:00:00+09:00"),
       { ...event("future-end", "SLEEP", "2026-08-29T11:00:00+09:00", "2026-08-29T12:02:00+09:00"), sleepKind: "NAP" },
     ] }, baby, "SEVEN_DAYS", weekNow);
 
-    expect(result.days.at(-2)?.classifiedSleep).toMatchObject({ napSeconds: 7200, nightSeconds: 39600, hasConflict: false });
+    expect(result.days.at(-2)?.sleep).toMatchObject({ seconds: 7200, napSeconds: 7200, nightSeconds: 0, hasConflict: false });
     expect(result.days.at(-2)?.metrics.sleepSeconds).toBe(23400);
-    expect(result.days.at(-1)?.classifiedSleep).toBeNull();
+    expect(result.days.at(-1)?.sleep).toMatchObject({ seconds: 43200, napSeconds: 3600, nightSeconds: 39600, hasConflict: false });
+    expect(result.days.at(-1)?.sleep?.records.map(({ eventId }) => eventId)).toEqual(["night", "duplicate", "unclassified"]);
     expect(result.days.at(-1)?.metrics.sleepSeconds).toBe(30600);
-    expect(result.weeklyAverages?.classifiedSleep).toEqual({ napSeconds: 7200, nightSeconds: 39600, count: 1 });
+    expect(result.weeklyAverages?.classifiedSleep).toEqual({ napSeconds: 7200, nightSeconds: 0, count: 1 });
   });
 
-  it("keeps raw conflicts visible and excludes averages spanning a missing next morning", () => {
+  it("keeps raw conflicts visible and excludes sleep that intersects a missing prior evening from averages", () => {
     const result = createAnalysisVisualization({ ...empty, events: [
       { ...event("conflict-a", "SLEEP", "2026-08-24T12:00:00+09:00", "2026-08-24T14:30:00+09:00"), sleepKind: "NAP" },
       { ...event("conflict-b", "SLEEP", "2026-08-24T14:00:00+09:00", "2026-08-24T15:00:00+09:00"), sleepKind: "NIGHT" },
       { ...event("crossing", "SLEEP", "2026-08-26T20:00:00+09:00", "2026-08-27T07:00:00+09:00"), sleepKind: "NIGHT" },
-      event("gap", "OBSERVATION", "2026-08-27T00:00:00+09:00", "2026-08-28T00:00:00+09:00"),
+      event("gap", "OBSERVATION", "2026-08-26T18:00:00+09:00", "2026-08-26T23:00:00+09:00"),
     ], healthObservationItems: [{ id: "missing", eventId: "gap", code: "RECORDING_INCOMPLETE", value: "PRESENT" }] }, baby, "SEVEN_DAYS", weekNow);
 
-    expect(result.days[1]).toMatchObject({ metrics: { sleepSeconds: 10800 }, classifiedSleep: { hasConflict: true, nightSeconds: 0, napSeconds: 0 } });
-    expect(result.days[3].classifiedSleep?.nightSeconds).toBe(39600);
+    expect(result.days[1].sleep).toMatchObject({ seconds: 10800, hasConflict: true, nightSeconds: 0, napSeconds: 0 });
+    expect(result.days[4].sleep).toMatchObject({ seconds: 39600, nightSeconds: 39600, hasIncomplete: true });
+    expect(result.weeklyAverages?.sleep).toEqual({ count: 1, seconds: 10800 });
     expect(result.weeklyAverages?.classifiedSleep).toBeNull();
+  });
+
+  it("retains overlapping originals on their own dates even when the combined total belongs outside the week", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      { ...event("manual", "SLEEP", "2026-08-22T23:00:00+09:00", "2026-08-23T03:00:00+09:00"), sleepKind: "NAP" },
+      event("auto", "SLEEP", "2026-08-23T01:00:00+09:00", "2026-08-23T02:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days[0].sleep).toMatchObject({ seconds: 0, hasOverlap: true, hasConflict: false, records: [{ eventId: "auto", kind: "NAP" }] });
+    expect(result.weeklyAverages?.sleep).toBeNull();
+  });
+
+  it("accounts for an overlapping record that ends before the displayed week when classifying a visible night", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      event("outside", "SLEEP", "2026-08-22T21:00:00+09:00", "2026-08-22T22:30:00+09:00"),
+      event("visible", "SLEEP", "2026-08-22T22:00:00+09:00", "2026-08-23T02:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days[0].sleepBands.map(({ eventId }) => eventId)).toEqual(["visible"]);
+    expect(result.days[0].sleep).toMatchObject({ seconds: 0, hasConflict: true, records: [{ eventId: "visible", kind: "NIGHT" }] });
+    expect(result.weeklyAverages?.classifiedSleep).toBeNull();
+  });
+
+  it("shows completed manual and ongoing sleep at midnight even before the chart has a new day band", () => {
+    const now = Date.parse("2026-08-29T00:00:00+09:00");
+    const result = createAnalysisVisualization({ ...empty, events: [
+      { ...event("manual", "SLEEP", "2026-08-28T20:00:00+09:00", "2026-08-29T00:00:00+09:00"), sleepKind: "NIGHT" },
+      event("ongoing", "SLEEP", "2026-08-28T23:40:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", now);
+
+    const today = result.days.at(-1);
+    expect(today?.sleepBands).toEqual([]);
+    expect(today?.sleep).toMatchObject({ seconds: 14400, records: [
+      { eventId: "manual", kind: "NIGHT", end: now },
+      { eventId: "ongoing", kind: null, start: now - 20 * 60_000, end: now, ongoing: true },
+    ] });
+  });
+
+  it("only classifies automatic sleep as a night when it spans both sides of Tokyo midnight", () => {
+    const kind = (start: string, end: string | null, sleepKind: CareEvent["sleepKind"] = null) =>
+      completedSleepKind({ occurredAt: start, endedAt: end, sleepKind });
+    const beforeMidnight = "2026-08-28T14:30:00Z";
+    const midnight = "2026-08-28T15:00:00Z";
+    const afterMidnight = "2026-08-28T15:30:00Z";
+    expect(kind(beforeMidnight, midnight)).toBe("NAP");
+    expect(kind(midnight, afterMidnight)).toBe("NAP");
+    expect(kind(beforeMidnight, afterMidnight)).toBe("NIGHT");
+    expect(kind(beforeMidnight, afterMidnight, "NAP")).toBe("NAP");
+    expect(kind(midnight, afterMidnight, "NIGHT")).toBe("NIGHT");
+    expect(kind(beforeMidnight, null, "NIGHT")).toBeNull();
+  });
+
+  it("lists zero-duration sleep without counting it or splitting awake gaps", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      event("first", "SLEEP", "2026-08-28T10:00:00+09:00", "2026-08-28T11:00:00+09:00"),
+      { ...event("zero-manual", "SLEEP", "2026-08-28T10:30:00+09:00", "2026-08-28T10:30:00+09:00"), sleepKind: "NIGHT" },
+      event("zero-auto", "SLEEP", "2026-08-28T12:00:00+09:00", "2026-08-28T12:00:00+09:00"),
+      event("next", "SLEEP", "2026-08-28T13:00:00+09:00", "2026-08-28T14:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    const yesterday = result.days.at(-2);
+    expect(yesterday?.sleep).toMatchObject({ seconds: 7200, hasConflict: false });
+    expect(yesterday?.sleep?.records.map(({ eventId, kind }) => [eventId, kind])).toEqual([
+      ["first", "NAP"], ["zero-manual", "NIGHT"], ["zero-auto", "NAP"], ["next", "NAP"],
+    ]);
+    expect(yesterday?.sleepBands.map(({ eventId }) => eventId)).toEqual(["first", "next"]);
+    expect(result.weeklyAverages?.awake).toEqual({ count: 1, seconds: 7200 });
+  });
+
+  it("uses the aligned clock for a synced sleep that finishes after Tokyo midnight", () => {
+    const deviceNow = Date.parse("2026-08-28T23:59:00+09:00");
+    const result = createAnalysisVisualization({ ...empty,
+      events: [event("synced", "SLEEP", "2026-08-28T23:20:00+09:00", "2026-08-29T00:01:00+09:00")],
+      syncState: { scopeId: baby.scopeId, status: "IDLE", lastPulledUpdatedAt: null, lastPulledId: null,
+        lastSuccessfulSyncAt: null, lastAttemptedAt: null, lastError: null, consecutiveFailures: 0,
+        nextAutomaticSyncAt: null, serverClockOffsetMs: 120_000 },
+    }, baby, "SEVEN_DAYS", deviceNow);
+
+    expect(result.days.at(-1)).toMatchObject({ key: "2026-08-29", sleep: { nightSeconds: 2460, records: [{ kind: "NIGHT", eventId: "synced" }] } });
   });
 
   it("counts overlapping and touching sleep once and retains actual sleep-gap endpoints", () => {
@@ -128,7 +210,7 @@ describe("analysis visualization", () => {
     expect(result.days[0].sleepBands.map((band) => band.eventId)).toEqual(["first", "overlap", "touching", "before-midnight"]);
     expect(result.days[1].sleepBands[0].eventId).toBe(result.days[2].sleepBands[0].eventId);
     expect(result.metrics.sleepSeconds).toBe(120_600);
-    expect(result.weeklyAverages).toMatchObject({ sleep: { count: 3, seconds: 40_200 }, awake: { count: 3, seconds: 24_600 } });
+    expect(result.weeklyAverages).toMatchObject({ sleep: { count: 2, seconds: 60_300 }, awake: { count: 3, seconds: 24_600 } });
   });
 
   it("uses the start of an ongoing sleep and does not invent an end or a gap over an empty date", () => {
@@ -140,7 +222,7 @@ describe("analysis visualization", () => {
       event("also-during", "SLEEP", "2026-08-26T16:00:00+09:00", "2026-08-26T17:00:00+09:00"),
     ] }, baby, "SEVEN_DAYS", weekNow);
 
-    expect(result.weeklyAverages).toMatchObject({ sleep: { count: 1, seconds: 3600 }, awake: { count: 1, seconds: 7200 } });
+    expect(result.weeklyAverages).toMatchObject({ sleep: { count: 2, seconds: 21_600 }, awake: { count: 1, seconds: 7200 } });
     expect(result.days.at(-1)?.sleepBands).toMatchObject([{ eventId: "ongoing", end: weekNow, ongoing: true }]);
   });
 

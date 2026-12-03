@@ -4,6 +4,8 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   const familyId = "00000000-0000-4000-8000-000000000001";
   const userId = "00000000-0000-4000-8000-000000000002";
   const babyId = "00000000-0000-4000-8000-000000000003";
+  const sleepId = "00000000-0000-4000-8000-000000000004";
+  const napId = "00000000-0000-4000-8000-000000000005";
   const now = new Date("2026-08-29T03:00:00Z");
   const created = "2026-08-20T03:00:00.000Z";
   const user = { id: userId, email: "weekly@example.invalid", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: created };
@@ -29,10 +31,17 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
     const fixtures: Record<string, unknown> = {
       "/auth/v1/user": user,
       "/rest/v1/family_members": [{ family_id: familyId, user_id: userId, role: "owner" }],
-      "/rest/v1/rpc/haruwa_server_time": now.toISOString(),
+      "/rest/v1/rpc/haruwa_server_time": new Date(now.getTime() + 120_000).toISOString(),
       "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
         birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
-      "/rest/v1/care_events": [],
+      "/rest/v1/care_events": [
+        { id: sleepId, family_id: familyId, baby_id: babyId, event_type: "SLEEP",
+          occurred_at: "2026-08-27T14:20:00.000Z", ended_at: "2026-08-27T21:30:00.000Z",
+          version: 1, note: null, created_at: "2026-08-27T14:20:00.000Z", updated_at: "2026-08-27T21:30:00.000Z", deleted_at: null },
+        { id: napId, family_id: familyId, baby_id: babyId, event_type: "SLEEP",
+          occurred_at: "2026-08-29T02:30:00.000Z", ended_at: "2026-08-29T03:01:00.000Z",
+          version: 1, note: null, created_at: "2026-08-29T02:30:00.000Z", updated_at: "2026-08-29T03:01:00.000Z", deleted_at: null },
+      ],
     };
     return route.fulfill(path in fixtures ? { headers, json: fixtures[path] } : { status: 404, headers });
   });
@@ -57,8 +66,11 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
 
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await page.getByRole("button", { name: "7일", exact: true }).click();
+  await expect(page.locator("#pattern-detail")).toContainText("수면 합계 31분");
   await page.getByRole("combobox", { name: "상세 날짜" }).selectOption("2026-08-28");
   await expect(page.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-28");
+  await expect(page.locator("#pattern-detail")).toContainText("수면 합계 7시간 10분");
+  await expect(page.locator("#pattern-detail")).toContainText("전날 23:20–06:30");
   const futureOverlay = page.locator(".pattern-track .pattern-future");
   const initialCutoff = await futureOverlay.getAttribute("style");
   await page.clock.runFor(1500);
