@@ -70,7 +70,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await page.getByRole("combobox", { name: "상세 날짜" }).selectOption("2026-08-28");
   await expect(page.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-28");
   await expect(page.locator("#pattern-detail")).toContainText("수면 합계 7시간 10분");
-  await expect(page.locator("#pattern-detail")).toContainText("전날 23:20–06:30");
+  await expect(page.locator("#pattern-detail")).toContainText("전날 23:20~06:30");
   const futureOverlay = page.locator(".pattern-track .pattern-future");
   const initialCutoff = await futureOverlay.getAttribute("style");
   await page.clock.runFor(1500);
