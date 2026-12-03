@@ -49,12 +49,19 @@ export function FeedingNotificationSetting({ familyId, locale }: { familyId: str
         ? (locale === "ko" ? "새 알림 기능을 적용하려면 열려 있는 하루와를 모두 닫고 다시 열어주세요." : "新しい通知機能を反映するには、開いているHARUWAをすべて閉じて再度開いてください。")
         : status === "error"
           ? (locale === "ko" ? "알림 설정을 저장하지 못했어요. 연결을 확인하고 다시 시도해주세요." : "通知設定を保存できませんでした。接続を確認して再度お試しください。")
-          : (locale === "ko" ? "다음 수유 예상 시간이 30분 지나면 이 기기에 한 번 알려드려요." : "次の授乳予想時刻から30分経つと、この端末に一度だけお知らせします。");
+          : null;
   const enabled = status === "enabled";
   const recheck = status === "denied" || status === "update-required" || status === "error";
 
   return <section className="setting-section notification-setting">
-    <div className="setting-copy"><strong>{locale === "ko" ? "수유 알림" : "授乳のお知らせ"}</strong><span>{detail}</span></div>
+    <div className="setting-copy">
+      <strong>{locale === "ko" ? "수유 알림" : "授乳のお知らせ"}</strong>
+      <span>{locale === "ko"
+        ? "기기 알림의 발송 기준은 수유 시작 후 모유·유축 모유 3시간, 분유 3시간 30분으로 정해져 있어요."
+        : "端末への通知の配信基準は、授乳開始から母乳・搾乳した母乳で3時間、ミルクで3時間30分に固定されています。"}</span>
+      <span>{locale === "ko" ? "알림이 도착하는 시각은 연결과 기기 상태에 따라 달라질 수 있어요." : "通知が届く時刻は通信や端末の状態によって変わる場合があります。"}</span>
+      {detail && <span>{detail}</span>}
+    </div>
     <button type="button" role="switch" aria-checked={enabled} aria-label={recheck ? (locale === "ko" ? "수유 알림 상태 다시 확인" : "授乳通知の状態を再確認") : (locale === "ko" ? "수유 알림 받기" : "授乳のお知らせを受け取る")} className={`notification-switch${enabled ? " active" : ""}`} disabled={busy || status === "loading" || status === "unsupported"} onClick={() => void toggle()}>
       <span aria-hidden="true" />{busy ? (locale === "ko" ? "확인 중" : "確認中") : enabled ? (locale === "ko" ? "알림 켜짐" : "通知オン") : recheck ? (locale === "ko" ? "상태 다시 확인" : "状態を再確認") : (locale === "ko" ? "알림 받기" : "通知を受け取る")}
     </button>

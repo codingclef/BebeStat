@@ -89,6 +89,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 8. 과거 care event 복원은 로컬 transaction 한 번과 mutation 한 건으로 표현한다. 삭제 복원과 값 수정을 별도 원격 요청으로 연쇄하지 않는다.
 9. 복원 UI는 raw payload를 노출하지 않고, 현재 family에서 archive되지 않은 아이에 속하며 완결된 형식만 복원 가능하게 한다.
 10. `sync_care_event_v2` 같은 확장 wrapper는 기존 LWW core를 한 번만 호출하고 `APPLIED`일 때만 상세 table을 변경한다. wrapper 자기 호출, trigger 기반 재호출, stale/duplicate 상세 재적용은 금지한다.
+11. 수면 분류는 독립 수정 시각과 ID로 판정한다. 분류만 수정할 때 기록의 시작·종료·삭제 상태나 원래 LWW 시각을 바꾸지 않는다. 시간 수정과 분류가 한 group에 있으면 한 RPC에서 각각 판정한다. ([ADR 0025](../decisions/0025-explicit-sleep-classification.md))
 
 revision history 필수 회귀 테스트:
 
@@ -175,11 +176,10 @@ revision history 필수 회귀 테스트:
 - 분석 계산 결과는 표시용 view model을 거친다. `baselineSampleCount` 같은 내부 값과 `n=0` 같은 통계 표기를 화면 component에서 직접 조합하지 않는다.
 - 개인 비교 숫자는 사용 가능한 이전 구간 3개부터 표시하되 큰 차이 안내는 5개가 모두 있고 현재 값이 과거 전체 범위와 지표별 절대·상대 기준을 함께 벗어날 때만 표시한다. 작은 표본의 중앙값 대비 변화율만으로 안내하지 않는다.
 - 분석 그래프의 범위 전환, 점 선택, tooltip, 현재 시각 갱신은 읽기 전용 UI 상태다. `useEffect`에서 mutation enqueue, sync pass, remote query 또는 Realtime subscription을 호출하지 않는다.
-- `오늘 / 최근 24시간 / 7일`과 체중 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
+- `오늘 / 최근 24시간 / 7일`의 분석 그래프는 같은 immutable local snapshot에서 계산한다. 차트별 데이터 fetch나 차트 파생값의 IndexedDB·Supabase 저장을 추가하지 않는다.
 - 오늘·7일 경계는 공통 `Asia/Tokyo` calendar helper를 사용하고 component 안에서 `Date` 문자열 비교나 임의 자정 계산을 복제하지 않는다.
-- 7일 차트는 최대 7개 달력 bucket만 만들며 체중 `전체`가 커질 때는 표시용 downsampling만 적용한다. 원자료를 삭제·합치거나 동기화 batch 상한을 변경하지 않는다.
-- 체중 Y축은 최소 500g 표시 폭과 100g 눈금을 기본으로 하며 작은 차이를 성장 판정처럼 과장하지 않는다.
-- 체중 Y축은 데이터 span과 무관하게 최대 8개 이하 눈금만 만든다. 범위 밖의 로컬 legacy 값은 차트에서 제외하되 사용자가 수정·삭제할 수 있는 경로를 유지한다.
+- 7일 차트는 최대 7개 달력 bucket만 만든다. 원자료를 삭제·합치거나 동기화 batch 상한을 변경하지 않는다.
+- 체중 그래프를 제공할 경우 같은 로컬 스냅샷을 사용하고 `전체`의 기록이 많아지면 표시용 downsampling만 적용한다. Y축은 최소 500g 표시 폭과 100g 눈금을 기본으로 하고 눈금 수를 8개 이하로 제한한다. 작은 차이를 성장 판정처럼 과장하지 않는다. 범위 밖의 로컬 legacy 값은 차트에서 제외하되 사용자가 수정·삭제할 수 있는 경로를 유지한다.
 - 기록 누락 표시는 토글 당시의 직전 24시간을 `care_events.occurredAt`과 `endedAt`에 고정해 저장한다. 활성 상태를 현재 시각까지 계속 늘리거나 render·timer로 갱신하지 않는다.
 - 기록 누락 표시는 기존 observation event 한 건과 mutation 한 건을 사용한다. 이를 위해 별도 remote query, sync trigger, 반복 mutation 또는 새 RPC를 추가하지 않는다.
 - 종료 시각이 없는 기존 기록 누락 event는 저장 시점 직전 24시간으로 읽되, 새 기록은 반드시 명시적 시작·종료 시각을 저장한다.
@@ -290,8 +290,8 @@ npm run db:test
 
 ### 수유 알림 변경 승인 기준
 
-- 모유·유축 모유는 시작 3시간, 분유는 시작 3시간 30분에만 대상이 됨
-- 새 수유, 진행 중 직수, 1시간 초과 지연 대상이 발송되지 않음
+- 서버에 동기화된 분류 가능 수유 중 아이별 최신 기록에 대해, 시작 후 모유·유축 모유 3시간과 분유 3시간 30분을 발송 기준으로 사용함
+- 선택된 최신 수유가 직수이면 발송 기준 전에 종료되어야 함. 대상 선점은 발송 기준부터 1시간 미만의 후보 창에서만 가능함
 - 같은 기기·수유 기록 조합이 두 번 선점되지 않음
 - 권한 요청은 사용자 switch 동작에서만 발생하고 로그아웃 시 구독 해제를 시도함
 - push endpoint table이 browser role에 노출되지 않고 14일 bounded cleanup이 유지됨

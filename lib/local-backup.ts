@@ -12,6 +12,7 @@ import type {
   MeasurementDetail,
 } from "./domain";
 import { isMeasurementValueValid } from "./measurement-validation";
+import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
 import type { HaruwaDatabase } from "./local-db";
@@ -291,7 +292,7 @@ function eventSemanticKey(bundle: BackupEventBundle) {
   if (kind === "DIAPER") {
     return [kind, bundle.diaper?.hasUrine ?? false, bundle.diaper?.hasStool ?? false, bundle.diaper?.urineAmount ?? "", bundle.diaper?.stoolAmount ?? "", bundle.diaper?.stoolColor ?? "", bundle.diaper?.stoolConsistency ?? ""].join("|");
   }
-  if (kind === "SLEEP") return [kind, bundle.event.endedAt ? Math.round((new Date(bundle.event.endedAt).getTime() - new Date(bundle.event.occurredAt).getTime()) / 30_000) : "OPEN"].join("|");
+  if (kind === "SLEEP") return [kind, bundle.event.sleepKind ?? "", bundle.event.endedAt ? Math.round((new Date(bundle.event.endedAt).getTime() - new Date(bundle.event.occurredAt).getTime()) / 30_000) : "OPEN"].join("|");
   if (kind === "MEASUREMENT") return [kind, bundle.measurement?.kind ?? "", bundle.measurement?.value ?? "", bundle.measurement?.unit ?? ""].join("|");
   if (kind === "OBSERVATION") return [kind, ...bundle.observations.map((item) => `${item.code}:${item.value}`).sort()].join("|");
   const sideSeconds = bundle.segments.reduce((totals, segment) => {
@@ -387,7 +388,21 @@ export function analyzeLocalBackupMerge(sources: LocalBackupSource[]): BackupMer
       if (!existing) {
         bundleByEventId.set(event.id, incoming);
       } else {
-        const preferred = preferredBundle(existing, incoming);
+        const sleepIntervalDifference = existing.event.eventType === "SLEEP" && incoming.event.eventType === "SLEEP"
+          ? Date.parse(incoming.event.updatedAt) - Date.parse(existing.event.updatedAt) : 0;
+        const preferred = sleepIntervalDifference
+          ? (sleepIntervalDifference > 0 ? incoming : existing)
+          : preferredBundle(existing, incoming);
+        if (preferred.event.eventType === "SLEEP") {
+          const latestCategory = [existing.event, event].filter((item) => item.sleepKind !== undefined).sort((left, right) =>
+            Date.parse(right.sleepKindEditedAt ?? right.updatedAt) - Date.parse(left.sleepKindEditedAt ?? left.updatedAt)
+            || (right.sleepKindEditId ?? "").localeCompare(left.sleepKindEditId ?? "")
+            || right.version - left.version)[0];
+          if (latestCategory) {
+            const { sleepKind, sleepKindEditedAt, sleepKindEditId } = latestCategory;
+            preferred.event = { ...preferred.event, sleepKind, sleepKindEditedAt, sleepKindEditId };
+          }
+        }
         preferred.sourceIds = Array.from(new Set([...existing.sourceIds, source.id]));
         preferred.sourceLabels = preferred.sourceIds.map((id) => sourceLabelById.get(id) ?? id);
         bundleByEventId.set(event.id, preferred);
@@ -548,7 +563,7 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
   if (babyIds.size !== backup.tables.babies.length) throw new Error("BACKUP_DATA_INVALID");
   const eventIds = new Set(backup.tables.careEvents.map((event) => event.id));
   if (eventIds.size !== backup.tables.careEvents.length) throw new Error("BACKUP_DATA_INVALID");
-  if (backup.tables.careEvents.some((event) => !babyIds.has(event.babyId))) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.careEvents.some((event) => !babyIds.has(event.babyId) || !hasValidSleepKind(event))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.feedingDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.feedingDetails.some((detail) => !isBottleFeedingDurationValid(detail.durationSeconds))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.diaperDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");

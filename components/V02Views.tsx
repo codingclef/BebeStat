@@ -3,15 +3,17 @@
 import { useMemo, useState } from "react";
 import { analyzeRecent24Hours, analyzeTodaySoFar, calculateMetrics, type DataQualityReason, type MetricComparison } from "@/lib/analytics";
 import { createAnalysisViewModel } from "@/lib/analysis-view-model";
-import { getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
-import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "@/lib/domain";
+import type { AnalysisRange } from "@/lib/analysis-visualization";
+import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, SleepKind, UpdateEventInput } from "@/lib/domain";
 import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
+import { completedSleepKind, hasValidSleepKind, isSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
-import { babyAgeLabel, formatClock, formatDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
+import { babyAgeLabel, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { CheckIcon, MoonIcon } from "./Icons";
-import { AnalysisRangeTabs, buildVisualization, FlowTimeline, SevenDayCharts, WeightEntryRow } from "./AnalysisVisualization";
+import { SleepKindButtons } from "./SleepKindButtons";
+import { AnalysisRangeTabs, buildVisualization, FlowTimeline, WeeklyCarePattern } from "./AnalysisVisualization";
 
 const observationLabels: Record<ObservationCode, { ko: string; ja: string }> = {
   ALERTNESS: { ko: "깨우기 어려움", ja: "起こしにくい" },
@@ -86,13 +88,15 @@ export function OtherRecordSheet({ locale, baby, onClose, onMeasurement, onObser
   </section></div>;
 }
 
-export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave, onDelete }: {
+export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, onClose, onSave, onSetSleepKind, onDelete }: {
   locale: Locale;
   event: CareEvent;
   babies: Baby[];
-  snapshot: CareSnapshot;
+  snapshot: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">;
+  allowSleepKind: boolean;
   onClose: () => void;
   onSave: (input: UpdateEventInput) => Promise<void>;
+  onSetSleepKind: (kind: SleepKind | null) => Promise<void>;
   onDelete: (eventId: string) => Promise<void>;
 }) {
   const measurement = snapshot.measurementDetails.find((item) => item.eventId === event.id);
@@ -106,6 +110,21 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
   const [occurredAt, setOccurredAt] = useState(toDateTimeLocal(inferredIncompleteStart));
   const [endedAt, setEndedAt] = useState(inferredIncompleteEnd ? toDateTimeLocal(inferredIncompleteEnd) : "");
   const [note, setNote] = useState(event.note ?? "");
+  const [original] = useState(event);
+  const [sleepKindDraft, setSleepKindDraft] = useState<SleepKind | null>();
+  const isSleep = original.eventType === "SLEEP";
+  const originalEnd = original.endedAt ? toDateTimeLocal(original.endedAt) : "";
+  const changedStart = occurredAt !== toDateTimeLocal(original.occurredAt);
+  const changedEnd = endedAt !== originalEnd;
+  const sleepTimesUnchanged = !changedStart && !changedEnd;
+  const cleanNote = note.trim() || null;
+  const sleepKindOnly = isSleep && sleepTimesUnchanged && babyId === original.babyId && cleanNote === (original.note?.trim() || null);
+  const currentSleepKind = isSleepKind(event.sleepKind) ? event.sleepKind : null;
+  const manualSleepKind = sleepKindDraft === undefined ? currentSleepKind : sleepKindDraft;
+  const automaticSleepKind = isSleep && allowSleepKind ? completedSleepKind({
+    occurredAt: changedStart ? `${occurredAt}:00+09:00` : (sleepKindOnly ? event : original).occurredAt,
+    endedAt: changedEnd ? `${endedAt}:00+09:00` : event.endedAt,
+  }) : null;
   const [value, setValue] = useState(measurement?.value.toString() ?? "");
   const [facility, setFacility] = useState(measurement?.measuredAtFacility ?? false);
   const [observation, setObservation] = useState<ObservationCode>(observationItem?.code ?? "OTHER");
@@ -114,19 +133,28 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
 
   async function save() {
     try {
-      const startIso = fromDateTimeLocal(occurredAt);
-      const endIso = endedAt ? fromDateTimeLocal(endedAt) : null;
+      // The repository compares an explicit choice with the current record inside its write transaction.
+      const repairKind = isSleep && !hasValidSleepKind(event);
+      const kindToSave = isSleep && allowSleepKind && sleepKindDraft !== undefined ? sleepKindDraft : repairKind ? null : undefined;
+      if (sleepKindOnly) {
+        if (kindToSave !== undefined) await onSetSleepKind(kindToSave);
+        else onClose();
+        return;
+      }
+      const startIso = isSleep && !changedStart ? original.occurredAt : fromDateTimeLocal(occurredAt);
+      const endIso = isSleep && !changedEnd ? event.endedAt : endedAt ? fromDateTimeLocal(endedAt) : null;
       const intervalEvent = event.eventType === "SLEEP" || incompleteObservation;
       if (new Date(startIso).getTime() > Date.now() + 300_000 || (endIso && new Date(endIso).getTime() > Date.now() + 300_000)) throw new Error(locale === "ko" ? "현재보다 5분 넘게 미래인 시각은 저장할 수 없어요." : "現在より5分以上先の時刻は保存できません。");
-      if (intervalEvent && (!endIso || new Date(endIso).getTime() <= new Date(startIso).getTime())) throw new Error(locale === "ko" ? "종료 시각은 시작 시각보다 늦어야 해요." : "終了時刻は開始時刻より後にしてください。");
+      if (intervalEvent && (!isSleep || !sleepTimesUnchanged) && (!endIso || new Date(endIso).getTime() <= new Date(startIso).getTime())) throw new Error(locale === "ko" ? "종료 시각은 시작 시각보다 늦어야 해요." : "終了時刻は開始時刻より後にしてください。");
       const numeric = Number(value);
       if (measurement && !isMeasurementValueValid(measurement.kind, numeric)) throw new Error(measurementValueError(measurement.kind, locale));
       await onSave({
         eventId: event.id,
         babyId,
         occurredAt: startIso,
-        endedAt: intervalEvent ? endIso : undefined,
-        note: note.trim() || null,
+        endedAt: intervalEvent && (!isSleep || changedEnd) ? endIso : undefined,
+        note: cleanNote,
+        sleepKind: kindToSave,
         measurement: measurement ? { kind: measurement.kind, value: numeric, measuredAtFacility: facility } : undefined,
         observation: observationItem ? { code: observation, value: observationItem.value } : undefined,
       });
@@ -145,6 +173,10 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
       <DateTimeLocalField label={event.eventType === "SLEEP" || incompleteObservation ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />
       {(event.eventType === "SLEEP" || incompleteObservation) && <DateTimeLocalField label={locale === "ko" ? "종료 시각" : "終了時刻"} value={endedAt} onChange={setEndedAt} />}
+      {isSleep && allowSleepKind && <div className="sleep-kind-field">
+        <span>{locale === "ko" ? "수면 분류" : "睡眠の分類"}</span>
+        <SleepKindButtons locale={locale} automatic={automaticSleepKind} manual={manualSleepKind} onSelect={setSleepKindDraft} />
+      </div>}
       {measurement && <><label><span>{measurement.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温")}</span><span className="amount-input-wrap"><input type="number" inputMode="decimal" min={measurement.kind === "WEIGHT" ? MIN_WEIGHT_G : MIN_TEMPERATURE_C} max={measurement.kind === "WEIGHT" ? MAX_WEIGHT_G : MAX_TEMPERATURE_C} step={measurement.kind === "WEIGHT" ? "1" : "0.1"} value={value} onChange={(change) => setValue(change.target.value)} /><b>{measurement.unit === "G" ? "g" : "°C"}</b></span></label><button className={`facility-toggle${facility ? " active" : ""}`} aria-pressed={facility} onClick={() => setFacility(!facility)}><span>{facility && <CheckIcon />}</span>{locale === "ko" ? "병원에서 측정" : "医療機関で測定"}</button></>}
       {observationItem && !incompleteObservation && <label><span>{locale === "ko" ? "관찰한 내용" : "観察した内容"}</span><select value={observation} onChange={(change) => setObservation(change.target.value as ObservationCode)}>{Object.entries(observationLabels).filter(([code]) => code !== "RECORDING_INCOMPLETE").map(([code, labels]) => <option key={code} value={code}>{labels[locale]}</option>)}</select></label>}
       <label><span>{locale === "ko" ? "메모 · 선택" : "メモ・任意"}</span><textarea rows={2} value={note} onChange={(change) => setNote(change.target.value)} /></label>
@@ -155,7 +187,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, onClose, onSave,
   </section></div>;
 }
 
-export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onToggleIncomplete, range, onRangeChange, onOpenWeight, onEditEvent }: {
+export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onToggleIncomplete, range, onRangeChange, onEditEvent }: {
   locale: Locale;
   baby: Baby;
   snapshot: CareSnapshot;
@@ -164,20 +196,12 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   onToggleIncomplete: () => Promise<void>;
   range: AnalysisRange;
   onRangeChange: (range: AnalysisRange) => void;
-  onOpenWeight: () => void;
   onEditEvent: (eventId: string) => void;
 }) {
   const analysisNow = now;
   const result = useMemo(() => range === "TODAY" ? analyzeTodaySoFar(snapshot, baby, analysisNow) : analyzeRecent24Hours(snapshot, baby, analysisNow), [analysisNow, baby, range, snapshot]);
   const visualization = useMemo(() => buildVisualization(snapshot, baby, range, analysisNow), [analysisNow, baby, range, snapshot]);
-  const m = visualization.metrics;
   const presentation = useMemo(() => createAnalysisViewModel(result, locale, incompleteRange), [incompleteRange, locale, result]);
-  const latestWeight = useMemo(() => getWeightRecords(snapshot, baby.id, analysisNow).at(-1) ?? null, [analysisNow, baby.id, snapshot]);
-  const scopeLabel = range === "TODAY"
-    ? locale === "ko" ? "오늘 00:00부터 현재까지 · 앱에 기록된 값" : "今日0:00から現在まで・アプリに記録された値"
-    : range === "LAST_24_HOURS"
-      ? presentation.scopeLabel
-      : locale === "ko" ? "오늘과 이전 6일 · 오늘은 진행 중" : "今日と過去6日・今日は進行中";
   const baselineSampleLabel = range === "TODAY" && presentation.comparisonReady
     ? locale === "ko" ? "지난 같은 시간대 기록" : "過去の同じ時間帯の記録"
     : presentation.baselineSampleLabel;
@@ -187,14 +211,9 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   return <div className="screen analysis-screen">
     <header className="title-header"><div><p>{baby.displayName}</p><h1>{locale === "ko" ? "분석" : "分析"}</h1></div><span className={`quality-chip ${range === "SEVEN_DAYS" ? "quality-usable" : presentation.qualityClassName}`}>{range === "SEVEN_DAYS" ? (locale === "ko" ? "7일 요약" : "7日サマリー") : presentation.qualityLabel}</span></header>
     <AnalysisRangeTabs locale={locale} value={range} onChange={onRangeChange} />
-    <p className="analysis-scope">{scopeLabel}</p>
-    <section className="analysis-metrics">
-      <div><span>{locale === "ko" ? "수유" : "授乳"}</span><strong>{m.feedingCount}{locale === "ko" ? "회" : "回"}</strong><small>{locale === "ko" ? `모유 ${m.breastCount} · 젖병 ${m.bottleCount}` : `母乳 ${m.breastCount}・哺乳びん ${m.bottleCount}`}</small></div>
-      <div><span>{locale === "ko" ? "기저귀" : "おむつ"}</span><strong>{m.urineCount} / {m.stoolCount}</strong><small>{locale === "ko" ? "소변 / 대변" : "おしっこ / うんち"}</small></div>
-      <div><span>{locale === "ko" ? "기록된 수면" : "記録された睡眠"}</span><strong>{formatRecordedSleep(m.sleepSeconds)}</strong><small>{locale === "ko" ? "누락된 수면은 포함되지 않아요" : "記録漏れの睡眠は含みません"}</small></div>
-    </section>
-    <WeightEntryRow locale={locale} latest={latestWeight} onOpen={onOpenWeight} />
-    {range === "SEVEN_DAYS" ? <SevenDayCharts locale={locale} days={visualization.days} /> : <FlowTimeline locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
+    {visualization.weeklyAverages
+      ? <WeeklyCarePattern key={baby.id} locale={locale} days={visualization.days} averages={visualization.weeklyAverages} onEditEvent={onEditEvent} />
+      : <FlowTimeline locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
     {range !== "SEVEN_DAYS" && <section className="baseline-section">
       <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "우리 아이의 최근 기록과 비교" : "最近の記録との比較"}</p>{baselineSampleLabel && <span>{baselineSampleLabel}</span>}</div>
       {!presentation.comparisonReady ? <p className="analysis-empty">{comparisonEmptyLabel}</p> : <div className="comparison-list">{result.comparisons.map((item) => <div key={item.key}><strong>{metricLabel(item.key, locale)}</strong><span>{formatMetric(item.key, item.baseline, locale)} → {formatMetric(item.key, item.current, locale)} {item.changePct === null ? "" : `(${item.changePct > 0 ? "+" : ""}${Math.round(item.changePct)}%)`}</span>{item.notable && <small>{locale === "ko" ? "최근 기록 범위를 크게 벗어났어요. 입력·누락 여부를 확인해주세요." : "最近の記録範囲から大きく外れています。入力・記録漏れをご確認ください。"}</small>}</div>)}</div>}
@@ -204,12 +223,6 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   </div>;
 }
 
-function formatRecordedSleep(seconds: number) {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-}
-
 function metricLabel(key: MetricComparison["key"], locale: Locale) {
   const labels: Record<MetricComparison["key"], { ko: string; ja: string }> = { feedingCount: { ko: "수유 횟수", ja: "授乳回数" }, urineCount: { ko: "소변 횟수", ja: "おしっこ回数" }, stoolCount: { ko: "대변 횟수", ja: "うんち回数" }, bottleMl: { ko: "젖병 섭취량", ja: "哺乳びん摂取量" }, breastfeedingSeconds: { ko: "모유 수유 시간", ja: "母乳授乳時間" }, sleepSeconds: { ko: "수면 시간", ja: "睡眠時間" } };
   return labels[key][locale];
@@ -217,7 +230,8 @@ function metricLabel(key: MetricComparison["key"], locale: Locale) {
 
 function formatMetric(key: MetricComparison["key"], value: number, locale: Locale) {
   if (key === "bottleMl") return `${Math.round(value)}ml`;
-  if (key.endsWith("Seconds")) return formatDuration(value);
+  if (key === "sleepSeconds") return formatSleepDuration(value, locale);
+  if (key === "breastfeedingSeconds") return formatDuration(value);
   return `${Math.round(value)}${locale === "ko" ? "회" : "回"}`;
 }
 
@@ -247,7 +261,7 @@ export function HospitalView({ baby, snapshot, now, onBack }: { baby: Baby; snap
     <header className="hospital-header"><button onClick={onBack}>{locale === "ja" ? "戻る" : "뒤로"}</button><div><p>HARUWA</p><h1>{locale === "ja" ? "医療機関に見せる" : "병원에 보여주기"}</h1></div></header>
     <div className="hospital-controls"><div className="segmented-control"><button className={locale === "ja" ? "active" : ""} onClick={() => setLocale("ja")}>日本語</button><button className={locale === "ko" ? "active" : ""} onClick={() => setLocale("ko")}>한국어</button></div><div className="period-tabs">{([24, 48, 168] as const).map((value) => <button key={value} className={hours === value ? "active" : ""} onClick={() => setHours(value)}>{value === 168 ? (locale === "ja" ? "7日" : "7일") : `${value}${locale === "ja" ? "時間" : "시간"}`}</button>)}</div></div>
     <section className="hospital-identity"><span>{locale === "ja" ? "基本情報" : "기본 정보"}</span><strong>{baby.displayName} · {babyAgeLabel(baby, locale)}</strong><small>Asia/Tokyo · {new Date(now).toLocaleString(locale === "ja" ? "ja-JP" : "ko-KR")}</small></section>
-    <section className="hospital-facts"><div><span>{locale === "ja" ? "授乳" : "수유"}</span><strong>{metrics.feedingCount}{locale === "ja" ? "回" : "회"}</strong><small>{locale === "ja" ? `母乳 ${metrics.breastCount}・哺乳びん ${metrics.bottleCount} / ${metrics.bottleMl}ml` : `모유 ${metrics.breastCount} · 젖병 ${metrics.bottleCount} / ${metrics.bottleMl}ml`}</small></div><div><span>{locale === "ja" ? "尿 / 便" : "소변 / 대변"}</span><strong>{metrics.urineCount} / {metrics.stoolCount}</strong></div><div><span>{locale === "ja" ? "記録された睡眠" : "기록된 수면"}</span><strong>{formatDuration(metrics.sleepSeconds)}</strong></div><div><span>{locale === "ja" ? "体温" : "체온"}</span><strong>{metrics.temperatureMin === null ? "—" : `${metrics.temperatureMin.toFixed(1)}–${metrics.temperatureMax?.toFixed(1)}°C`}</strong></div></section>
+    <section className="hospital-facts"><div><span>{locale === "ja" ? "授乳" : "수유"}</span><strong>{metrics.feedingCount}{locale === "ja" ? "回" : "회"}</strong><small>{locale === "ja" ? `母乳 ${metrics.breastCount}・哺乳びん ${metrics.bottleCount} / ${metrics.bottleMl}ml` : `모유 ${metrics.breastCount} · 젖병 ${metrics.bottleCount} / ${metrics.bottleMl}ml`}</small></div><div><span>{locale === "ja" ? "尿 / 便" : "소변 / 대변"}</span><strong>{metrics.urineCount} / {metrics.stoolCount}</strong></div><div><span>{locale === "ja" ? "記録された睡眠" : "기록된 수면"}</span><strong>{formatSleepDuration(metrics.sleepSeconds, locale)}</strong></div><div><span>{locale === "ja" ? "体温" : "체온"}</span><strong>{metrics.temperatureMin === null ? "—" : `${metrics.temperatureMin.toFixed(1)}–${metrics.temperatureMax?.toFixed(1)}°C`}</strong></div></section>
     <section className="hospital-timeline"><div className="section-heading"><p className="eyebrow">{locale === "ja" ? "時系列の記録" : "시간순 기록"}</p><span>{events.length}</span></div>{events.length === 0 ? <p>{locale === "ja" ? "この期間の記録はありません。" : "이 기간의 기록이 없어요."}</p> : events.map((event) => <div key={event.id}><time>{formatClock(event.occurredAt, locale)}</time><strong>{hospitalEventValue(event, { measurementMap, observationMap, feedingMap, diaperMap, segmentsByEvent }, locale, reportNow)}</strong>{includeMemo && event.note && <small>{event.note}</small>}</div>)}</section>
     <label className="memo-export-toggle"><input type="checkbox" checked={includeMemo} onChange={(event) => setIncludeMemo(event.target.checked)} />{locale === "ja" ? "自由メモを含める（原文のまま表示）" : "자유 메모 포함하기(원문 그대로 표시)"}</label>
     <div className="hospital-actions"><button onClick={exportCsv}>CSV</button><button onClick={() => window.print()}>{locale === "ja" ? "印刷 / PDF保存" : "인쇄 / PDF 저장"}</button></div>
@@ -284,8 +298,10 @@ function hospitalEventValue(event: CareEvent, maps: HospitalMaps, locale: Locale
     return [diaper?.hasUrine ? (locale === "ja" ? "尿" : "소변") : null, diaper?.hasStool ? (locale === "ja" ? "便" : "대변") : null].filter(Boolean).join(" + ") || (locale === "ja" ? "おむつ" : "기저귀");
   }
   if (event.eventType === "SLEEP") {
-    const seconds = Math.max(0, Math.round(((event.endedAt ? new Date(event.endedAt).getTime() : now) - new Date(event.occurredAt).getTime()) / 1000));
-    return `${locale === "ja" ? "睡眠" : "수면"} ${formatDuration(seconds)}`;
+    const seconds = Math.max(0, ((event.endedAt ? Date.parse(event.endedAt) : now) - Date.parse(event.occurredAt)) / 1000);
+    const kind = completedSleepKind(event);
+    const label = kind ? sleepKindLabel(kind, locale) : locale === "ja" ? "睡眠" : "수면";
+    return `${label} ${formatSleepDuration(seconds, locale)}`;
   }
   const measurement = maps.measurementMap.get(event.id);
   if (measurement) return measurement.kind === "WEIGHT" ? `${locale === "ja" ? "体重" : "체중"} ${measurement.value}g` : `${locale === "ja" ? "体温" : "체온"} ${measurement.value.toFixed(1)}°C`;

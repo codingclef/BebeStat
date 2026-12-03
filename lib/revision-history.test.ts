@@ -44,4 +44,20 @@ describe("revision history recovery", () => {
     expect(revisionToUpdateEventInput({ event: { id: "weight", baby_id: "baby-1", event_type: "MEASUREMENT", occurred_at: "2026-08-28T00:00:00.000Z" }, measurement: { kind: "WEIGHT", value: 3320, measured_at_facility: true } })).toMatchObject({ kind: "MEASUREMENT", input: { measurement: { kind: "WEIGHT", value: 3320, measuredAtFacility: true } } });
     expect(revisionToUpdateEventInput({ event: { id: "observation", baby_id: "baby-1", event_type: "OBSERVATION", occurred_at: "2026-08-28T00:00:00.000Z" }, observations: [{ code: "RASH", value: "PRESENT" }] })).toMatchObject({ kind: "OBSERVATION", input: { observation: { code: "RASH", value: "PRESENT" } } });
   });
+
+  it("distinguishes an omitted historical sleep category from an explicit clear", () => {
+    const event = { id: "sleep", baby_id: "baby-1", event_type: "SLEEP", occurred_at: "2026-08-28T00:00:00.000Z", ended_at: "2026-08-28T01:00:00.000Z" };
+    expect(revisionToUpdateEventInput({ event })?.input).not.toHaveProperty("sleepKind");
+    expect(revisionToUpdateEventInput({ event: { ...event, sleep_kind: null, sleep_kind_edit_id: null } })?.input).not.toHaveProperty("sleepKind");
+    expect(revisionToUpdateEventInput({ event: { ...event, sleep_kind: null, sleep_kind_edit_id: crypto.randomUUID() } })?.input).toHaveProperty("sleepKind", null);
+    expect(revisionToUpdateEventInput({ event: { ...event, sleepKind: "NIGHT" } })?.input).toHaveProperty("sleepKind", "NIGHT");
+  });
+
+  it("can restore classification alone from a revision captured while the interval was open", () => {
+    const event = { id: "sleep", baby_id: "baby-1", event_type: "SLEEP", occurred_at: "2026-08-28T00:00:00.000Z", ended_at: null, sleep_kind: null };
+    const revision = revisionToUpdateEventInput({ event, sleepKindOnly: true });
+    expect(revision).toMatchObject({ kind: "SLEEP_KIND", input: { eventId: "sleep", sleepKind: null } });
+    expect(revision?.input).not.toHaveProperty("endedAt");
+    expect(revision?.input).not.toHaveProperty("restoreDeleted");
+  });
 });

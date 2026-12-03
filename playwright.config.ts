@@ -1,8 +1,12 @@
 import { defineConfig } from "@playwright/test";
 
+const syncSmoke = process.env.HARUWA_E2E_SYNC === "1";
+const syncEnvironment = "NEXT_PUBLIC_SUPABASE_URL=https://weekly-sync.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=weekly-sync-fixture";
+
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: "**/*.e2e.ts",
+  testMatch: syncSmoke ? "**/weekly-pattern-sync.e2e.ts" : "**/*.e2e.ts",
+  testIgnore: syncSmoke ? [] : ["**/weekly-pattern-sync.e2e.ts"],
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
@@ -26,9 +30,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run build:e2e && npm run start:e2e",
+    command: syncSmoke ? `${syncEnvironment} npm run build && ${syncEnvironment} npm start -- -H 127.0.0.1` : "npm run build:e2e && npm run start:e2e",
     url: "http://127.0.0.1:3000",
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: !syncSmoke && !process.env.CI,
     timeout: 120_000,
   },
 });

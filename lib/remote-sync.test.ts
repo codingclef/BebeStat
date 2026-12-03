@@ -48,6 +48,117 @@ describe("pushMutations conflict safety", () => {
     }));
   });
 
+  it("sends independent sleep category edits, coalesces local timing edits and omits category on ordinary finish", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.where("entityType").equals("BABY").delete();
+    const start = "2026-08-28T10:30:22.000Z";
+    const eventId = await repository.startSleep(baby.id, start);
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    const push = () => pushMutations(db, clientWithRpc(rpc), scopeId);
+
+    await repository.setSleepKind(eventId, "NIGHT");
+    await push();
+    expect(rpc).toHaveBeenLastCalledWith("sync_care_sleep_event", expect.objectContaining({
+      p_payload: expect.objectContaining({ event: expect.objectContaining({ occurredAt: start, endedAt: null }), sleepKindEdit: expect.objectContaining({ kind: "NIGHT", only: false }) }),
+    }));
+
+    const end = "2026-08-28T21:30:28.000Z";
+    await repository.finishSleep(eventId, end);
+    await push();
+    const [finishRpc, { p_payload: finishPayload }] = rpc.mock.lastCall!;
+    expect(finishRpc).toBe("sync_care_event_v2");
+    expect(finishPayload.event).not.toHaveProperty("sleepKind");
+    expect(finishPayload).not.toHaveProperty("sleepKindEdit");
+
+    await repository.setSleepKind(eventId, null);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ occurredAt: start, endedAt: end, updatedAt: end, sleepKind: null });
+    await push();
+    expect(rpc).toHaveBeenLastCalledWith("sync_care_sleep_event", expect.objectContaining({
+      p_payload: expect.objectContaining({ sleepKindEdit: expect.objectContaining({ kind: null, only: true }) }),
+    }));
+  });
+
+  it("does not discard sleep classification when a remote pull races a local write", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    const at = "2026-08-28T14:00:00.000Z";
+    const eventId = await repository.startSleep(baby.id, at);
+    await db.localMutations.clear();
+    const remote = { id: eventId, baby_id: baby.id, event_type: "SLEEP", occurred_at: at, ended_at: null, version: 2, created_at: at, updated_at: at,
+      sleep_kind: "NAP", sleep_kind_edited_at: at, sleep_kind_edit_id: crypto.randomUUID() };
+    // Hold the local write open while the pull tries to enter its transaction.
+    const write = db.transaction("rw", [db.careEvents, db.localMutations, db.syncStates], async () => {
+      await repository.setSleepKind(eventId, "NIGHT");
+    });
+    const pull = applyRemoteEvent(db, scopeId, remote);
+    await write;
+    expect(await pull).toBe(false);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ sleepKind: "NIGHT" });
+    await db.localMutations.clear();
+    expect(await applyRemoteEvent(db, scopeId, remote)).toBe(true);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ sleepKind: "NAP", sleepKindEditedAt: at });
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
+  it("can push the tombstone of a record with invalid local sleep metadata", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.clear();
+    const eventId = await repository.startSleep(baby.id, "2026-08-28T10:00:00.000Z");
+    await db.careEvents.update(eventId, { sleepKind: "invalid" as never });
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+    expect(rpc).not.toHaveBeenCalled();
+
+    await repository.deleteEvent(eventId);
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    const [name, { p_payload: payload }] = rpc.mock.lastCall!;
+    expect(name).toBe("sync_care_event_v2");
+    expect(payload.event.deletedAt).toEqual(expect.any(String));
+    expect(payload.event).not.toHaveProperty("sleepKind");
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
+  it("keeps an isolated category action narrow on the one permitted legacy conflict recovery", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    const at = "2026-08-28T10:00:00.000Z";
+    const eventId = await repository.startSleep(baby.id, at);
+    await db.localMutations.clear();
+    await repository.setSleepKind(eventId, "NIGHT");
+    const rpc = vi.fn().mockResolvedValue({ error: { code: "40001", message: "VERSION_CONFLICT" } });
+    const push = () => pushMutations(db, clientWithRpc(rpc), scopeId);
+    await push();
+    expect(await applyRemoteEvent(db, scopeId, {
+      id: eventId, baby_id: baby.id, event_type: "SLEEP", occurred_at: at, ended_at: null,
+      version: 1, created_at: at, updated_at: at, sleep_kind: null, sleep_kind_edit_id: null, sleep_kind_edited_at: null,
+    })).toBe(true);
+    expect(await db.careEvents.get(eventId)).not.toHaveProperty("sleepKind");
+    await releaseQuarantinedConflicts(db, scopeId);
+    await push();
+    await releaseQuarantinedConflicts(db, scopeId);
+    await push();
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenLastCalledWith("sync_care_sleep_event", expect.objectContaining({
+      p_payload: expect.objectContaining({ sleepKindEdit: expect.objectContaining({ kind: "NIGHT", only: true }) }),
+    }));
+    expect(rpc.mock.calls[1][1].p_payload.sleepKindEdit).toEqual(rpc.mock.calls[0][1].p_payload.sleepKindEdit);
+    expect(await db.localMutations.count()).toBe(0);
+  });
+
+  it("enqueues an explicit revision clear even when the local category is already unset", async () => {
+    const baby = await repository.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    const eventId = await repository.startSleep(baby.id, "2026-08-28T10:00:00.000Z");
+    await db.localMutations.clear();
+    await repository.setSleepKind(eventId, null);
+    expect(await db.localMutations.count()).toBe(0);
+    await repository.setSleepKind(eventId, null, true);
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("sync_care_sleep_event", expect.objectContaining({
+      p_payload: expect.objectContaining({ sleepKindEdit: expect.objectContaining({ kind: null, only: true }) }),
+    }));
+  });
+
   it("uses bounded exponential backoff", () => {
     expect([1, 2, 3, 4, 5, 6, 100].map(automaticSyncBackoffMs)).toEqual([
       30_000, 120_000, 300_000, 900_000, 1_800_000, 1_800_000, 1_800_000,

@@ -6,7 +6,6 @@ export type AnalysisViewModel = {
   comparisonReady: boolean;
   qualityClassName: string;
   qualityLabel: string;
-  scopeLabel: string;
   baselineSampleLabel: string | null;
   comparisonEmptyLabel: string;
   incompleteActive: boolean;
@@ -45,9 +44,6 @@ export function createAnalysisViewModel(
     comparisonReady,
     qualityClassName: comparisonReady ? `quality-${result.quality.toLowerCase()}` : "quality-preparing",
     qualityLabel,
-    scopeLabel: locale === "ko"
-      ? "현재 시각부터 거슬러 올라간 최근 24시간의 기록"
-      : "現在時刻から遡った直近24時間の記録",
     baselineSampleLabel: comparisonReady
       ? locale === "ko"
         ? `24시간 구간 ${result.baselineSampleCount}개`

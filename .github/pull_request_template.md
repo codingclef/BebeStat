@@ -4,6 +4,11 @@
 
 ## Verification
 
+- [ ] An independent Goldfish reviewed the design or change plan before implementation
+- [ ] A separate independent Goldfish reviewed the implementation diff and relevant verification results
+
+Record each Goldfish review's scope, findings, and disposition here.
+
 - [ ] `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` pass
 - [ ] Mobile Playwright regression checks pass
 - [ ] GitHub `Code quality` and `Mobile regressions` checks are both green before merge

@@ -7,6 +7,7 @@ export type FeedingMethod = "BREAST" | "BOTTLE";
 export type MilkType = "FORMULA" | "EXPRESSED_BREAST_MILK";
 export type FeedingSide = "LEFT" | "RIGHT";
 export type CareEventType = "FEEDING" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
+export type SleepKind = "NAP" | "NIGHT";
 export type MeasurementKind = "WEIGHT" | "TEMPERATURE";
 export type MeasurementUnit = "G" | "CELSIUS";
 export type ObservationCode = "ALERTNESS" | "FEEDING_BEHAVIOR" | "VOMITING" | "SKIN" | "BREATHING" | "RASH" | "OTHER" | "RECORDING_INCOMPLETE";
@@ -62,6 +63,9 @@ export type CareEvent = {
   occurredAt: string;
   endedAt: string | null;
   note: string | null;
+  sleepKind?: SleepKind | null;
+  sleepKindEditedAt?: string;
+  sleepKindEditId?: string;
   /** Supabase profile UUID. Older local rows can be null until their one-time metadata refresh completes. */
   createdBy?: string | null;
   /** Supabase profile UUID for the most recent edit. */
@@ -216,6 +220,7 @@ export type UpdateEventInput = {
   /** Explicit end time for interval records such as sleep. */
   endedAt?: string | null;
   note: string | null;
+  sleepKind?: SleepKind | null;
   /** Used only by the explicit revision recovery flow for a soft-deleted row. */
   restoreDeleted?: boolean;
   breast?: {

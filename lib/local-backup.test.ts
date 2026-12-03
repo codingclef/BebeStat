@@ -217,6 +217,25 @@ describe("local rescue backup", () => {
     expect(merged.tables.diaperDetails).toHaveLength(1);
   });
 
+  it("merges a sleep finish and classification from separate backups, including an explicit clear", () => {
+    const start = "2026-08-26T10:30:00.000Z";
+    const end = "2026-08-26T21:30:00.000Z";
+    const baby = { id: "baby", scopeId: "family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: start, updatedAt: start, archivedAt: null };
+    const open = { id: "sleep", scopeId: baby.scopeId, babyId: baby.id, eventType: "SLEEP" as const, occurredAt: start, endedAt: null, note: null, version: 4, createdAt: start, updatedAt: start, deletedAt: null };
+    const closed = { ...open, endedAt: end, updatedAt: end, version: 2 };
+    const classified = { ...open, sleepKind: "NIGHT" as const, sleepKindEditedAt: start, sleepKindEditId: crypto.randomUUID() };
+    const merge = (...events: LocalBackupPayload["tables"]["careEvents"]) => {
+      const preview = analyzeLocalBackupMerge(events.map((event, index) => ({
+        id: String(index), label: String(index), backup: backupFixture(String(index), [baby], [event]),
+      })));
+      return buildMergedLocalBackup(preview, [preview.babyGroups[0].id], {}).tables.careEvents[0];
+    };
+    expect(merge(classified, closed)).toMatchObject({ endedAt: end, sleepKind: "NIGHT" });
+    expect(merge(closed, classified)).toMatchObject({ endedAt: end, sleepKind: "NIGHT" });
+    expect(merge(classified, closed, { ...closed, sleepKind: null, sleepKindEditedAt: end, sleepKindEditId: crypto.randomUUID() }))
+      .toMatchObject({ endedAt: end, sleepKind: null });
+  });
+
   it("keeps the newest tombstone when the same event UUID exists in two backups", () => {
     const baby = { id: "baby-recorded", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
     const active = { id: "event-diaper", scopeId: "old-family", babyId: baby.id, eventType: "DIAPER" as const, occurredAt: "2026-08-26T02:00:00.000Z", endedAt: null, note: null, version: 1, createdAt: "2026-08-26T02:00:00.000Z", updatedAt: "2026-08-26T02:00:00.000Z", deletedAt: null };

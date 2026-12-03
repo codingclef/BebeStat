@@ -1,8 +1,9 @@
 "use client";
 
-import type { DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, MeasurementDetail, ObservationCode, UpdateEventInput } from "./domain";
+import type { DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, MeasurementDetail, ObservationCode, SleepKind, UpdateEventInput } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
 import { getSupabaseClient } from "./supabase-client";
+import { isSleepKind } from "./sleep-kind";
 
 type JsonObject = Record<string, unknown>;
 
@@ -22,7 +23,7 @@ export type RevisionHistoryRow = {
 export type RecoverableRevision = {
   input: UpdateEventInput;
   kind: "BREAST" | "BOTTLE" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
-};
+} | { kind: "SLEEP_KIND"; input: UpdateEventInput & { sleepKind: SleepKind | null } };
 
 function object(value: unknown): JsonObject | null {
   return value && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : null;
@@ -66,9 +67,18 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
   };
 
   if (eventType === "SLEEP") {
+    const hasLocalKind = Object.hasOwn(event, "sleepKind");
+    const storedKind = hasLocalKind ? event.sleepKind : event.sleep_kind;
+    const sleepKind = storedKind === null && !hasLocalKind && root.sleepKindOnly !== true && !event.sleep_kind_edit_id
+      ? undefined : storedKind;
+    if (sleepKind !== undefined && sleepKind !== null && !isSleepKind(sleepKind)) return null;
+    if (root.sleepKindOnly === true) {
+      if (sleepKind === undefined) return null;
+      return { kind: "SLEEP_KIND", input: { eventId, babyId, occurredAt, note: null, sleepKind } };
+    }
     const endedAt = requiredString(field(event, "endedAt", "ended_at"));
     if (!endedAt) return null;
-    return { kind: "SLEEP", input: { ...base, endedAt } };
+    return { kind: "SLEEP", input: { ...base, endedAt, ...(sleepKind !== undefined ? { sleepKind } : {}) } };
   }
 
   if (eventType === "MEASUREMENT") {
