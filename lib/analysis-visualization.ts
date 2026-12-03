@@ -59,6 +59,7 @@ export type AnalysisDay = {
   sleep: DailySleep | null;
   sleepBands: FlowSleepBand[];
   feedings: WeeklyFeeding[];
+  stoolMarks: FlowDiaperMark[];
   incompleteRanges: { start: number; end: number }[];
 };
 
@@ -184,6 +185,7 @@ function createWeek(
   events: CareEvent[],
   feedingByEvent: Map<string, FeedingDetail>,
   sleepRecords: FlowSleepBand[],
+  diaperMarks: FlowDiaperMark[],
 ) {
   const incomplete = recordingIncompleteRanges(snapshot, baby.id);
   const crossesIncomplete = (start: number, end: number) =>
@@ -222,6 +224,8 @@ function createWeek(
   }
 
   const currentDay = tokyoDayStart(now);
+  const stoolMarks = diaperMarks.filter((mark) => mark.hasStool)
+    .sort((left, right) => left.at - right.at || left.eventId.localeCompare(right.eventId));
   const createdAt = Date.parse(baby.createdAt);
   const sleepSamples: number[] = [];
   const dailySleep = sleepByDay(sleepRecords, from, currentDay, crossesIncomplete);
@@ -250,6 +254,7 @@ function createWeek(
       sleep: recordedSleep,
       sleepBands,
       feedings: feedings.filter((feeding) => feeding.at >= start && feeding.at < end),
+      stoolMarks: stoolMarks.filter((mark) => mark.at >= start && mark.at < end),
       incompleteRanges,
     };
   });
@@ -323,7 +328,7 @@ export function createAnalysisVisualization(
     return [{ eventId: event.id, start, end, ongoing: !event.endedAt, kind }];
   }).sort((left, right) => left.start - right.start || left.eventId.localeCompare(right.eventId));
 
-  const week = range === "SEVEN_DAYS" ? createWeek(snapshot, baby, window.from, now, liveEvents, feedingByEvent, sleepRecords) : null;
+  const week = range === "SEVEN_DAYS" ? createWeek(snapshot, baby, window.from, now, liveEvents, feedingByEvent, sleepRecords, diaperMarks) : null;
   const metrics = calculateMetrics(snapshot, baby.id, window.from, window.to);
 
   return {

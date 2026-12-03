@@ -86,6 +86,34 @@ describe("analysis visualization", () => {
 
   const weekNow = Date.parse("2026-08-29T12:00:00+09:00");
 
+  it("groups stool marks by Tokyo date and keeps only visible records for the selected baby", () => {
+    const events = [
+      event("too-early", "DIAPER", "2026-08-22T23:59:59+09:00"),
+      event("week-start", "DIAPER", "2026-08-23T00:00:00+09:00"),
+      event("before-midnight", "DIAPER", "2026-08-28T23:59:59+09:00"),
+      event("b", "DIAPER", "2026-08-29T00:00:00+09:00"),
+      event("a", "DIAPER", "2026-08-29T00:00:00+09:00"),
+      event("urine", "DIAPER", "2026-08-29T08:00:00+09:00"),
+      event("missing-detail", "DIAPER", "2026-08-29T09:00:00+09:00"),
+      { ...event("other-baby", "DIAPER", "2026-08-29T09:00:00+09:00"), babyId: "other" },
+      { ...event("deleted", "DIAPER", "2026-08-29T09:00:00+09:00"), deletedAt: "2026-08-29T09:01:00+09:00" },
+      event("now", "DIAPER", "2026-08-29T12:00:00+09:00"),
+      event("future", "DIAPER", "2026-08-29T13:00:00+09:00"),
+    ];
+    const diaperDetails = events.filter(({ id }) => id !== "missing-detail").map(({ id }) => ({
+      eventId: id, hasStool: id !== "urine", hasUrine: id === "urine" || id === "a",
+      stoolAmount: null, stoolColor: null, stoolConsistency: null, urineAmount: null,
+    }));
+    const result = createAnalysisVisualization({ ...empty, events, diaperDetails }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.days.map((day) => day.stoolMarks.map(({ eventId }) => eventId)))
+      .toEqual([["week-start"], [], [], [], [], ["before-midnight"], ["a", "b"]]);
+    expect(result.days.at(-1)?.stoolMarks[0]).toEqual({
+      eventId: "a", at: Date.parse("2026-08-29T00:00:00+09:00"), hasStool: true, hasUrine: true,
+    });
+    expect(result.diaperMarks.map(({ eventId }) => eventId)).toContain("urine");
+  });
+
   it("credits whole nights to their end date and naps to their start date while keeping the graph split", () => {
     const result = createAnalysisVisualization({ ...empty, events: [
       event("night", "SLEEP", "2026-08-28T19:30:00+09:00", "2026-08-29T06:30:00+09:00"),
