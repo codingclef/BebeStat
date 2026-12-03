@@ -13,6 +13,8 @@ import { formatHoursMinutes, formatSleepDuration, TOKYO_DAY_MS, tokyoDayStart } 
 import { sleepKindLabel } from "@/lib/sleep-kind";
 import { ChevronIcon } from "./Icons";
 
+const patternHours = Array.from({ length: 9 }, (_, index) => index * 3);
+
 const copy = {
   ko: {
     today: "오늘", recent24: "최근 24시간", sevenDays: "7일",
@@ -28,9 +30,9 @@ const copy = {
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.", awakeSamples: "깨어 있던 구간", feedingSamples: "수유 간격",
     sleepByKind: "낮잠·밤잠", sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", nextDay: "다음 날", now: "현재",
-    dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각",
+    dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각", stoolRecords: "대변 기록",
     previousFeedingStart: "이전 수유 시작", previousFeedingGap: "이전 수유와의 간격", feedingGapHelp: "이전 수유 시작부터 이번 수유 시작까지의 시간이에요.",
-    patternDescription: "도쿄 시각 기준 7일 기록. 세로 막대는 수면, 가로선은 수유 시작입니다. 날짜 선택에서 각 기록을 확인할 수 있어요.",
+    patternDescription: "도쿄 시각 기준 7일 기록. 눈금은 3시간 간격이에요. 세로 막대는 수면, 짧은 가로선은 수유 시작, 스티커는 대변 기록이에요. 날짜를 고르면 각 기록을 확인할 수 있어요.",
   },
   ja: {
     today: "今日", recent24: "直近24時間", sevenDays: "7日",
@@ -46,9 +48,9 @@ const copy = {
     gapIncomplete: "この間に記録漏れの印があります。", gapEmptyDay: "この間に授乳記録のない日があります。", sameStart: "開始時刻が同じです。",
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。", awakeSamples: "起きていた区間", feedingSamples: "授乳間隔",
     sleepByKind: "昼寝・夜の睡眠", sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", nextDay: "翌日", now: "現在",
-    dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻",
+    dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻", stoolRecords: "うんちの記録",
     previousFeedingStart: "前回の授乳開始", previousFeedingGap: "前回からの間隔", feedingGapHelp: "前回の授乳を始めてから、今回の授乳を始めるまでの時間です。",
-    patternDescription: "東京時間での7日間の記録。縦棒は睡眠、横線は授乳開始です。日付を選ぶと記録の詳細を確認できます。",
+    patternDescription: "東京時間での7日間の記録。目盛りは3時間間隔です。縦棒は睡眠、短い横線は授乳開始、ステッカーはうんちの記録です。日付を選ぶと記録の詳細を確認できます。",
   },
 } as const;
 
@@ -147,6 +149,10 @@ function dayStatus(day: AnalysisDay, locale: Locale) {
   return null;
 }
 
+function hasPatternRecords(day: AnalysisDay) {
+  return day.sleep?.records.length || day.sleepBands.length || day.feedings.length || day.stoolMarks.length;
+}
+
 function formatGap(seconds: number, locale: Locale) {
   return seconds > 0 && seconds < 60 ? copy[locale].lessThanMinute : formatHoursMinutes(Math.round(seconds / 60) * 60, locale);
 }
@@ -200,32 +206,36 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
     </section>
     <label className="pattern-picker">{t.patternDate}<span className="inset-select"><select aria-controls="pattern-detail" value={selected.key} onChange={(event) => setSelectedKey(event.target.value === today.key ? null : event.target.value)}>
       {days.map((day) => {
-        const status = dayStatus(day, locale) ?? (!day.sleep?.records.length && !day.sleepBands.length && !day.feedings.length ? t.noRecords : null);
+        const status = dayStatus(day, locale) ?? (hasPatternRecords(day) ? null : t.noRecords);
         return <option key={day.key} value={day.key}>{formatDate(day.start, locale)} ({weekday(day, locale)}){status && ` · ${status}`}</option>;
       })}
     </select><ChevronIcon /></span></label>
     <div className="pattern-chart" role="img" aria-label={t.patternDescription}>
-      <div className="pattern-hours" aria-hidden="true">{["00", "06", "12", "18", "24"].map((hour, index) => <span key={hour} style={{ top: `${index * 25}%` }}>{hour}</span>)}</div>
-      <div className="pattern-columns" aria-hidden="true">{days.map((day) => {
-        const offset = (at: number) => `${percent(at, day.start, day.start + TOKYO_DAY_MS)}%`;
-        const position = (start: number, end: number) => ({ top: offset(start), height: offset(day.start + end - start) });
-        const hasRecords = day.sleep?.records.length || day.sleepBands.length || day.feedings.length;
-        const status = day.isIncomplete ? t.missingDay : day.isPreApp && !hasRecords ? "—" : weekday(day, locale);
-        const active = day.key === selected.key ? " selected" : "";
-        return <div className={`pattern-column${active}`} key={day.key} data-date={day.key}>
-          <div className={`pattern-day${day.isIncomplete ? " incomplete" : ""}`}><strong>{Number(day.key.slice(-2))}</strong><small>{status}</small></div>
-          <div className="pattern-track">
-            {day.sleepBands.map((band) => <i className={`pattern-sleep${band.ongoing ? " ongoing" : ""}`} key={band.eventId} style={position(band.start, band.end)} />)}
-            {day.incompleteRanges.map((range, index) => <i className="pattern-incomplete" key={index} style={position(range.start, range.end)} />)}
-            {day.feedings.map((feeding) => <i className="pattern-feeding" key={feeding.eventId} style={{ "--feed-top": offset(feeding.at) } as CSSProperties} />)}
-            {day.isToday && <i className="pattern-future" style={{ top: offset(day.end) }} />}
-          </div>
-        </div>;
-      })}</div>
+      <div className="pattern-hours" aria-hidden="true">{patternHours.map((hour) => <span key={hour} style={{ top: `${percent(hour, 0, 24)}%` }}>{String(hour).padStart(2, "0")}</span>)}</div>
+      <div className="pattern-columns" aria-hidden="true">
+        <div className="pattern-guides">{patternHours.map((hour) => <i key={hour} className={hour % 6 === 0 ? "" : "minor"} style={{ top: `${percent(hour, 0, 24)}%` }} />)}</div>
+        {days.map((day) => {
+          const offset = (at: number) => `${percent(at, day.start, day.start + TOKYO_DAY_MS)}%`;
+          const position = (start: number, end: number) => ({ top: offset(start), height: offset(day.start + end - start) });
+          const status = day.isIncomplete ? t.missingDay : day.isPreApp && !hasPatternRecords(day) ? "—" : weekday(day, locale);
+          const active = day.key === selected.key ? " selected" : "";
+          return <div className={`pattern-column${active}`} key={day.key} data-date={day.key}>
+            <div className={`pattern-day${day.isIncomplete ? " incomplete" : ""}`}><strong>{Number(day.key.slice(-2))}</strong><small>{status}</small></div>
+            <div className="pattern-track">
+              {day.sleepBands.map((band) => <i className={`pattern-sleep${band.ongoing ? " ongoing" : ""}`} key={band.eventId} style={position(band.start, band.end)} />)}
+              {day.incompleteRanges.map((range, index) => <i className="pattern-incomplete" key={index} style={position(range.start, range.end)} />)}
+              {day.feedings.map((feeding) => <i className="pattern-feeding" key={feeding.eventId} style={{ "--feed-top": offset(feeding.at) } as CSSProperties} />)}
+              {day.stoolMarks.map((mark) => <i className="pattern-stool" key={mark.eventId} style={{ "--stool-top": offset(mark.at) } as CSSProperties} />)}
+              {day.isToday && <i className="pattern-future" style={{ top: offset(day.end) }} />}
+            </div>
+          </div>;
+        })}
+      </div>
     </div>
     <div className="pattern-legend">
       <span><i className="pattern-sleep" aria-hidden="true" />{t.recordedSleep}</span>
       <span><i className="pattern-feeding" aria-hidden="true" />{t.feedingStart}</span>
+      <span><i className="pattern-stool" aria-hidden="true" />{t.stool}</span>
       <span><i className="pattern-incomplete" aria-hidden="true" />{t.incompleteRange}</span>
       <span><i className="pattern-future" aria-hidden="true" />{t.future}</span>
     </div>
@@ -280,6 +290,15 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
           return <li key={eventId}>{editable ? <button className="pattern-record pattern-feeding-record" type="button" onClick={() => onEditEvent(eventId)}>{content}</button> : <div className="pattern-record pattern-feeding-record">{content}</div>}</li>;
         })}</ul>
       </> : <p>{t.noFeeding}</p>}
+      {selected.stoolMarks.length > 0 && <>
+        <h4>{t.stoolRecords}</h4>
+        <ul aria-label={t.stoolRecords}>{selected.stoolMarks.map(({ eventId, at, hasUrine }) => <li key={eventId}>
+          <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
+            <span><strong>{formatClock(at, locale)}</strong><small>{hasUrine ? `${t.urine} + ${t.stool}` : t.stool}</small></span>
+            <b aria-hidden="true">›</b>
+          </button>
+        </li>)}</ul>
+      </>}
     </section>
   </section>;
 }
