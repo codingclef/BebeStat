@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import type { Baby, CareSnapshot, Locale } from "@/lib/domain";
 import {
   createAnalysisVisualization,
@@ -20,36 +20,40 @@ const copy = {
     today: "오늘", recent24: "최근 24시간", sevenDays: "7일",
     flow: "오늘의 흐름", rollingFlow: "최근 24시간의 흐름", tapDetail: "기록을 누르면 상세보기",
     feeding: "수유", sleep: "수면", diaper: "기저귀", breast: "모유", bottle: "젖병", formula: "분유", expressedMilk: "유축 모유", stoolIncluded: "대변 포함",
-    recordedSleep: "기록된 수면", urine: "소변", stool: "대변", average: "완료일 평균",
+    recordedSleep: "기록된 수면", urine: "소변", stool: "대변",
     inProgress: "진행 중", incomplete: "기록 누락 표시", beforeUse: "앱 사용 전", appStartDay: "앱 사용 시작일",
-    weeklyPattern: "주간 생활 패턴", weeklyAverage: "7일 평균", sleepTime: "수면 시간", awake: "깨어 있는 시간", feedingGap: "수유 간격",
-    awakeHelp: "한 번 깬 뒤 다시 잠들기까지의 평균이에요.", recordsHelp: "기록을 빠뜨리면 간격이 길게 계산될 수 있어요.",
-    patternDate: "상세 날짜", feedingStart: "수유 시작", future: "현재 이후", incompleteRange: "누락 구간", missingDay: "누락",
+    weeklyPattern: "주간 생활 패턴", weeklyAverage: "7일 평균", openAverage: "7일 평균 상세보기", awake: "깨어 있는 시간", feedingGap: "수유 간격",
+    close: "닫기", tokyoTime: "도쿄 시각", sleepAverage: "기록된 수면의 하루 평균", dailyTotal: "하루 합계", dailyCount: "하루 횟수", perNap: "한 번당 시간", times: "회", entries: "건",
+    awakeHelp: "깬 뒤 다시 잠들기까지", recordsHelp: "기록을 빠뜨리면 간격이 길게 계산될 수 있어요.",
+    averageScope: "오늘은 평균에서 제외해요.", averageMethod: "집계 기준 보기", averageDays: "앱 사용 전, 앱을 시작한 날의 부분 기록, 누락 표시가 있는 날은 평균에서 제외해요. 분류가 다르게 겹친 수면이 있는 날은 낮잠·밤잠 평균에서 제외해요.", napMethod: "겹치는 낮잠은 한 번으로 세어요.",
+    patternDate: "날짜 변경", feedingStart: "수유 시작", future: "현재 이후", incompleteRange: "누락 구간", missingDay: "누락",
     noRecords: "기록 없음", noSleep: "수면 기록 없음", noFeeding: "수유 기록 없음", noPrevious: "앞선 수유 기록 없음",
     duringSleep: "수면 진행 중", duringFeeding: "수유 진행 중", previousDay: "전날", lessThanMinute: "1분 미만",
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.",
-    sleepByKind: "낮잠·밤잠", sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", nextDay: "다음 날", now: "현재",
+    sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", sleepChartOnly: "차트에만 표시", sleepOnAnotherDay: "차트에는 수면 막대가 있지만, 이 날짜에 합산되는 수면은 없어요.", now: "현재",
     dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각", stoolRecords: "대변 기록",
-    previousFeedingStart: "이전 수유 시작", previousFeedingGap: "이전 수유와의 간격", feedingGapHelp: "이전 수유 시작부터 이번 수유 시작까지의 시간이에요.",
+    previousFeedingGap: "이전 수유와의 간격",
     patternDescription: "도쿄 시각 기준 7일 기록. 눈금은 3시간 간격이에요. 세로 막대는 수면, 짧은 가로선은 수유 시작, 스티커는 대변 기록이에요. 날짜를 고르면 각 기록을 확인할 수 있어요.",
   },
   ja: {
     today: "今日", recent24: "直近24時間", sevenDays: "7日",
     flow: "今日の流れ", rollingFlow: "直近24時間の流れ", tapDetail: "記録を押すと詳細を表示",
     feeding: "授乳", sleep: "睡眠", diaper: "おむつ", breast: "母乳", bottle: "哺乳びん", formula: "ミルク", expressedMilk: "搾母乳", stoolIncluded: "うんちを含む",
-    recordedSleep: "記録された睡眠", urine: "おしっこ", stool: "うんち", average: "完了日の平均",
+    recordedSleep: "記録された睡眠", urine: "おしっこ", stool: "うんち",
     inProgress: "進行中", incomplete: "記録漏れの印", beforeUse: "利用開始前", appStartDay: "利用開始日",
-    weeklyPattern: "週間生活パターン", weeklyAverage: "7日間の平均", sleepTime: "睡眠時間", awake: "起きている時間", feedingGap: "授乳間隔",
-    awakeHelp: "起きてから次に眠るまでの平均です。", recordsHelp: "記録漏れがあると、間隔が長く計算されることがあります。",
-    patternDate: "詳細の日付", feedingStart: "授乳開始", future: "現在より後", incompleteRange: "記録漏れの範囲", missingDay: "漏れ",
+    weeklyPattern: "週間生活パターン", weeklyAverage: "7日間の平均", openAverage: "7日間の平均を見る", awake: "起きている時間", feedingGap: "授乳間隔",
+    close: "閉じる", tokyoTime: "東京時間", sleepAverage: "記録された睡眠の1日平均", dailyTotal: "1日の合計", dailyCount: "1日の回数", perNap: "1回あたりの時間", times: "回", entries: "件",
+    awakeHelp: "起きてから次に眠るまで", recordsHelp: "記録漏れがあると、間隔が長く計算されることがあります。",
+    averageScope: "今日は平均から除きます。", averageMethod: "集計方法を見る", averageDays: "利用開始前、利用を開始した日の一部の記録、記録漏れの印がある日は平均から除きます。異なる分類の睡眠が重なった日は、昼寝・夜の睡眠の平均から除きます。", napMethod: "重なった昼寝は1回として数えます。",
+    patternDate: "日付を変更", feedingStart: "授乳開始", future: "現在より後", incompleteRange: "記録漏れの範囲", missingDay: "漏れ",
     noRecords: "記録なし", noSleep: "睡眠記録なし", noFeeding: "授乳記録なし", noPrevious: "前の授乳記録なし",
     duringSleep: "睡眠中", duringFeeding: "授乳中", previousDay: "前日", lessThanMinute: "1分未満",
     gapIncomplete: "この間に記録漏れの印があります。", gapEmptyDay: "この間に授乳記録のない日があります。", sameStart: "開始時刻が同じです。",
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。",
-    sleepByKind: "昼寝・夜の睡眠", sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", nextDay: "翌日", now: "現在",
+    sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", sleepChartOnly: "グラフのみに表示", sleepOnAnotherDay: "グラフに睡眠の帯がありますが、この日の合計に入る睡眠はありません。", now: "現在",
     dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻", stoolRecords: "うんちの記録",
-    previousFeedingStart: "前回の授乳開始", previousFeedingGap: "前回からの間隔", feedingGapHelp: "前回の授乳を始めてから、今回の授乳を始めるまでの時間です。",
+    previousFeedingGap: "前回からの間隔",
     patternDescription: "東京時間での7日間の記録。目盛りは3時間間隔です。縦棒は睡眠、短い横線は授乳開始、ステッカーはうんちの記録です。日付を選ぶと記録の詳細を確認できます。",
   },
 } as const;
@@ -157,13 +161,88 @@ function formatGap(seconds: number, locale: Locale) {
   return seconds > 0 && seconds < 60 ? copy[locale].lessThanMinute : formatHoursMinutes(Math.round(seconds / 60) * 60, locale);
 }
 
-function sleepClock(at: number, day: number, locale: Locale) {
-  const offset = tokyoDayStart(at) - day;
-  const clock = formatClock(at, locale);
-  if (offset === 0) return clock;
-  if (offset === -TOKYO_DAY_MS) return `${copy[locale].previousDay} ${clock}`;
-  if (offset === TOKYO_DAY_MS) return `${copy[locale].nextDay} ${clock}`;
-  return formatDate(at, locale, true);
+const shortTokyoDate = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric" });
+
+function sleepPeriod(start: number, end: number, ongoing: boolean, locale: Locale) {
+  const showDates = tokyoDayStart(start) !== tokyoDayStart(end);
+  const point = (at: number) => `${showDates ? `${shortTokyoDate.format(at)} ` : ""}${formatClock(at, locale)}`;
+  return `${point(start)} ~ ${ongoing ? copy[locale].now : point(end)}`;
+}
+
+function WeeklyCareAverages({ locale, range, averages }: { locale: Locale; range: string; averages: WeeklyAverages }) {
+  const t = copy[locale];
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ identifier: number; x: number; y: number } | null>(null);
+  const classified = averages.classifiedSleep;
+  const dailyNaps = classified ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(classified.napCount / classified.count) : null;
+  const duration = (seconds?: number) => seconds === undefined ? "—" : formatGap(seconds, locale);
+  const perNap = classified?.napCount ? classified.napSeconds * classified.count / classified.napCount : undefined;
+
+  function finishSwipe(event: TouchEvent<HTMLDivElement>) {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start || event.touches.length) return;
+    const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === start.identifier);
+    if (touch && touch.clientY - start.y >= 64 && touch.clientY - start.y > Math.abs(touch.clientX - start.x)) {
+      dialogRef.current?.close();
+    }
+  }
+
+  return <>
+    <button ref={openerRef} type="button" className="pattern-average-trigger" aria-haspopup="dialog" onClick={(event) => {
+      event.currentTarget.focus({ preventScroll: true });
+      dialogRef.current?.showModal();
+      if (bodyRef.current) bodyRef.current.scrollTop = 0;
+    }}>{t.openAverage}<ChevronIcon /></button>
+    <dialog ref={dialogRef} className="pattern-average-sheet" aria-modal="true" aria-labelledby="pattern-average-title" onClose={() => {
+      swipe.current = null;
+      openerRef.current?.focus({ preventScroll: true });
+    }}>
+      <header className="pattern-average-header">
+        <div className="pattern-average-drag" onTouchStart={(event) => {
+          const touch = event.touches[0];
+          swipe.current = event.touches.length === 1 ? { identifier: touch.identifier, x: touch.clientX, y: touch.clientY } : null;
+        }} onTouchEnd={finishSwipe} onTouchCancel={() => { swipe.current = null; }}>
+          <h3 id="pattern-average-title">{t.weeklyAverage}</h3><p>{range} · {t.tokyoTime}</p>
+        </div>
+        <button type="button" onClick={() => dialogRef.current?.close()}>{t.close}</button>
+      </header>
+      <div ref={bodyRef} className="pattern-average-body">
+        <p>{t.averageScope}</p>
+        <section className="pattern-average-group">
+          <div className="pattern-average-value"><h4>{t.sleep}</h4><strong>{duration(averages.sleep?.seconds)}</strong></div>
+          <p>{averages.sleep ? t.sleepAverage : t.noSleepSample}</p>
+          <section className="pattern-average-kind">
+            <h5>{sleepKindLabel("NAP", locale)}</h5>
+            <dl>
+              <div className="pattern-average-value"><dt>{t.dailyTotal}</dt><dd>{duration(classified?.napSeconds)}</dd></div>
+              <div className="pattern-average-value"><dt>{t.dailyCount}</dt><dd>{dailyNaps === null ? "—" : `${dailyNaps}${t.times}`}</dd></div>
+              <div className="pattern-average-value"><dt>{t.perNap}</dt><dd>{duration(perNap)}</dd></div>
+            </dl>
+          </section>
+          <section className="pattern-average-kind">
+            <h5>{sleepKindLabel("NIGHT", locale)}</h5>
+            <dl><div className="pattern-average-value"><dt>{t.dailyTotal}</dt><dd>{duration(classified?.nightSeconds)}</dd></div></dl>
+          </section>
+          {averages.sleep && !classified && <p>{t.noSleepKinds}</p>}
+        </section>
+        <section className="pattern-average-group">
+          <div className="pattern-average-value"><h4>{t.awake}</h4><strong>{duration(averages.awake?.seconds)}</strong></div>
+          <p>{averages.awake ? t.awakeHelp : t.noGapSample}</p>
+        </section>
+        <section className="pattern-average-group">
+          <div className="pattern-average-value"><h4>{t.feedingGap}</h4><strong>{duration(averages.feeding?.seconds)}</strong></div>
+          {!averages.feeding && <p>{t.noGapSample}</p>}
+        </section>
+        <details className="pattern-average-method">
+          <summary>{t.averageMethod}<ChevronIcon /></summary>
+          <p>{t.averageDays}</p><p>{t.sleepByKindHelp} {t.napMethod}</p><p>{t.recordsHelp}</p>
+        </details>
+      </div>
+    </dialog>
+  </>;
 }
 
 export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
@@ -182,32 +261,16 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
   const selectedStatus = selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale);
   const sleep = selected.sleep;
   const hasClassifiedSleep = sleep && sleep.napSeconds + sleep.nightSeconds > 0;
-  const summary = [
-    { label: t.sleepTime, value: averages.sleep, empty: t.noSleepSample },
-    { label: t.awake, value: averages.awake, empty: t.noGapSample },
-    { label: t.feedingGap, value: averages.feeding, empty: t.noGapSample },
-  ];
+  const ongoingSleep = sleep?.records.find((record) => record.ongoing);
+  const sleepTotal = sleep && (sleep.seconds > 0 || sleep.records.some((record) => !record.ongoing))
+    ? formatHoursMinutes(sleep.seconds, locale) : null;
+  const sleepStatus = ongoingSleep ? t.duringSleep : selected.sleepBands.length ? t.sleepChartOnly : t.noRecords;
+  const weekRange = `${formatDate(first.start, locale)} – ${formatDate(today.start, locale)}`;
+  const dateLabel = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" }).format(selected.start);
 
   return <section className="weekly-pattern" aria-labelledby="weekly-pattern-title">
-    <div className="analysis-section-heading"><h2 id="weekly-pattern-title">{t.weeklyPattern}</h2><span>{formatDate(first.start, locale)} – {formatDate(today.start, locale)}</span></div>
-    <section className="pattern-averages" aria-labelledby="pattern-averages-title">
-      <div className="trend-title"><h3 id="pattern-averages-title">{t.weeklyAverage}</h3><span>{t.average}</span></div>
-      <dl>{summary.map(({ label, value, empty }) => <div key={label}>
-        <dt>{label}</dt><dd><strong>{value ? formatGap(value.seconds, locale) : "—"}</strong>{!value && <small>{empty}</small>}</dd>
-      </div>)}</dl>
-      <div className="pattern-classified-sleep">
-        <strong>{t.sleepByKind}</strong>
-        {averages.classifiedSleep ? <span>{sleepKindLabel("NAP", locale)} {formatGap(averages.classifiedSleep.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(averages.classifiedSleep.nightSeconds, locale)}</span> : <small>{t.noSleepKinds}</small>}
-      </div>
-      <p>{t.sleepByKindHelp}</p>
-      <p>{t.awakeHelp} {t.recordsHelp}</p>
-    </section>
-    <label className="pattern-picker">{t.patternDate}<span className="inset-select"><select aria-controls="pattern-detail" value={selected.key} onChange={(event) => setSelectedKey(event.target.value === today.key ? null : event.target.value)}>
-      {days.map((day) => {
-        const status = dayStatus(day, locale) ?? (hasPatternRecords(day) ? null : t.noRecords);
-        return <option key={day.key} value={day.key}>{formatDate(day.start, locale)} ({weekday(day, locale)}){status && ` · ${status}`}</option>;
-      })}
-    </select><ChevronIcon /></span></label>
+    <div className="analysis-section-heading"><h2 id="weekly-pattern-title">{t.weeklyPattern}</h2><span>{weekRange}</span></div>
+    <WeeklyCareAverages locale={locale} range={weekRange} averages={averages} />
     <div className="pattern-chart" role="img" aria-label={t.patternDescription}>
       <div className="pattern-hours" aria-hidden="true">{patternHours.map((hour) => <span key={hour} style={{ top: `${percent(hour, 0, 24)}%` }}>{String(hour).padStart(2, "0")}</span>)}</div>
       <div className="pattern-columns" aria-hidden="true">
@@ -237,66 +300,85 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       <span><i className="pattern-incomplete" aria-hidden="true" />{t.incompleteRange}</span>
       <span><i className="pattern-future" aria-hidden="true" />{t.future}</span>
     </div>
-    <section id="pattern-detail" className="pattern-detail" aria-labelledby="pattern-detail-title" aria-describedby="pattern-detail-date">
-      <div className="trend-title">
-        <h3 id="pattern-detail-title">{t.dailyRecords}</h3>
-        <span id="pattern-detail-date">
-          {formatDate(selected.start, locale)} ({weekday(selected, locale)})
-          {selectedStatus && ` · ${selectedStatus}`}
-        </span>
-      </div>
-      <div className="pattern-sleep-heading">
-        <h4>{t.sleepRecords}</h4>
-        {sleep && sleep.seconds > 0 && <strong>{t.sleepTotal} {formatHoursMinutes(sleep.seconds, locale)}</strong>}
-      </div>
-      {hasClassifiedSleep && <p className="pattern-classified-sleep"><strong>{t.sleepByKind}</strong> <span>{sleepKindLabel("NAP", locale)} {formatGap(sleep.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(sleep.nightSeconds, locale)}</span></p>}
-      {sleep?.hasOverlap && <p>{t.sleepOverlap}</p>}
-      {sleep?.hasConflict && <p>{t.sleepKindConflict}</p>}
-      {sleep?.records.length ? <ul aria-label={t.sleepRecords}>{sleep.records.map(({ eventId, start, end, kind, ongoing }) => <li key={eventId}>
-        <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
-          <span>
-            <span className="pattern-sleep-period">{sleepClock(start, selected.start, locale)}~{ongoing ? t.now : sleepClock(end, selected.start, locale)}</span>
-            <small>{ongoing ? `${t.duringSleep} · ${formatSleepDuration((end - start) / 1000, locale)}` : sleepKindLabel(kind, locale)}</small>
-          </span>
-          <b aria-hidden="true">›</b>
-        </button>
-      </li>)}</ul> : <p>{t.noSleep}</p>}
-      <h4>{t.feedingRecords}</h4>
-      {selected.feedings.length ? <>
-        <p id="pattern-feeding-help">{t.feedingGapHelp}</p>
-        <div className="pattern-feeding-columns" aria-hidden="true"><span>{t.feedingStartTime}</span><span>{t.previousFeedingGap}</span></div>
-        <ul aria-describedby="pattern-feeding-help">{selected.feedings.map(({ eventId, at, detail, ongoing, gap }) => {
-          const previous = gap && (gap.from >= selected.start ? formatClock(gap.from, locale)
-            : gap.from >= selected.start - TOKYO_DAY_MS ? `${t.previousDay} ${formatClock(gap.from, locale)}` : formatDate(gap.from, locale, true));
-          const type = detail?.method === "BREAST" ? t.breast : detail?.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk
-            : detail?.milkType === "FORMULA" ? t.formula : detail ? t.bottle : t.feeding;
-          const status = gap?.issue === "incomplete" ? t.gapIncomplete : gap?.issue === "empty-day" ? t.gapEmptyDay
-            : gap?.seconds === 0 ? t.sameStart : !gap ? t.noPrevious : null;
-          const editable = detail && !ongoing;
-          const content = <>
-            <span>
-              <span className="sr-only">{t.feedingStartTime} </span><strong>{formatClock(at, locale)}</strong>
-              <small>{type}{ongoing && ` · ${t.duringFeeding}`}</small>
-            </span>
-            <span>
-              <span className="sr-only">{t.previousFeedingGap} </span>
-              <strong>{gap ? formatGap(gap.seconds, locale) : "—"}</strong>{editable && <b aria-hidden="true">›</b>}
-              {previous && <small>{t.previousFeedingStart} {previous}</small>}
-              {status && <small>{status}</small>}
-            </span>
-          </>;
-          return <li key={eventId}>{editable ? <button className="pattern-record pattern-feeding-record" type="button" onClick={() => onEditEvent(eventId)}>{content}</button> : <div className="pattern-record pattern-feeding-record">{content}</div>}</li>;
-        })}</ul>
-      </> : <p>{t.noFeeding}</p>}
-      {selected.stoolMarks.length > 0 && <>
-        <h4>{t.stoolRecords}</h4>
-        <ul aria-label={t.stoolRecords}>{selected.stoolMarks.map(({ eventId, at, hasUrine }) => <li key={eventId}>
-          <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
-            <span><strong>{formatClock(at, locale)}</strong><small>{hasUrine ? `${t.urine} + ${t.stool}` : t.stool}</small></span>
-            <b aria-hidden="true">›</b>
-          </button>
-        </li>)}</ul>
-      </>}
+    <section id="pattern-detail" className="pattern-detail" aria-label={t.dailyRecords} aria-describedby="pattern-detail-date">
+      <header className="pattern-detail-header">
+        <div>
+          <h3>{locale === "ko" ? `${dateLabel} 기록` : `${dateLabel}の記録`}</h3>
+          <p id="pattern-detail-date">{t.tokyoTime} · 00:00–{selected.isToday ? formatClock(selected.end, locale) : "24:00"}{selectedStatus && ` · ${selectedStatus}`}</p>
+        </div>
+        <label className="pattern-picker">
+          <span aria-hidden="true">{t.patternDate}</span>
+          <select aria-label={t.patternDate} aria-controls="pattern-detail" value={selected.key} onChange={(event) => setSelectedKey(event.target.value === today.key ? null : event.target.value)}>
+            {days.map((day) => {
+              const status = dayStatus(day, locale) ?? (hasPatternRecords(day) ? null : t.noRecords);
+              return <option key={day.key} value={day.key}>{formatDate(day.start, locale)} ({weekday(day, locale)}){status && ` · ${status}`}</option>;
+            })}
+          </select><ChevronIcon />
+        </label>
+      </header>
+      <details className="pattern-category">
+        <summary>
+          <strong>{t.sleep}</strong>
+          <span>{sleepTotal ? <><span className="sr-only">{t.sleepTotal} </span>{sleepTotal}</> : sleepStatus}</span><ChevronIcon />
+          {hasClassifiedSleep && <small>{sleepKindLabel("NAP", locale)} {formatGap(sleep.napSeconds, locale)} · {sleepKindLabel("NIGHT", locale)} {formatGap(sleep.nightSeconds, locale)}</small>}
+          {ongoingSleep && <small>{sleepTotal && `${t.duringSleep} · `}{formatSleepDuration((ongoingSleep.end - ongoingSleep.start) / 1000, locale)}</small>}
+        </summary>
+        <div className="pattern-category-body">
+          {(sleep?.records.length || selected.sleepBands.length > 0) ? <p>{t.sleepByKindHelp}</p> : null}
+          {sleep?.hasOverlap && <p>{t.sleepOverlap}</p>}
+          {sleep?.hasConflict && <p>{t.sleepKindConflict}</p>}
+          {sleep?.records.length ? <ul aria-label={t.sleepRecords}>{sleep.records.map(({ eventId, start, end, kind, ongoing }) => <li key={eventId}>
+            <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
+              <span>
+                <strong>{ongoing ? t.duringSleep : sleepKindLabel(kind, locale)}</strong>
+                <small className="pattern-sleep-period">{sleepPeriod(start, end, ongoing, locale)}</small>
+              </span>
+              <strong>{ongoing ? formatSleepDuration((end - start) / 1000, locale) : formatGap((end - start) / 1000, locale)}</strong>
+              <b aria-hidden="true">›</b>
+            </button>
+          </li>)}</ul> : <p>{selected.sleepBands.length ? t.sleepOnAnotherDay : t.noSleep}</p>}
+        </div>
+      </details>
+      <details className="pattern-category">
+        <summary><strong>{t.feeding}</strong><span>{selected.feedings.length ? `${selected.feedings.length}${t.times}` : t.noRecords}</span><ChevronIcon /></summary>
+        <div className="pattern-category-body">
+          {selected.feedings.length ? <>
+            <div className="pattern-feeding-columns" aria-hidden="true"><span>{t.feedingStartTime}</span><span>{t.previousFeedingGap}</span></div>
+            <ul aria-label={t.feedingRecords}>{selected.feedings.map(({ eventId, at, detail, ongoing, gap }) => {
+              const previous = gap && gap.from < selected.start && (gap.from >= selected.start - TOKYO_DAY_MS ? `${t.previousDay} ${formatClock(gap.from, locale)}` : formatDate(gap.from, locale, true));
+              const type = detail?.method === "BREAST" ? t.breast : detail?.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk
+                : detail?.milkType === "FORMULA" ? t.formula : detail ? t.bottle : t.feeding;
+              const status = gap?.issue === "incomplete" ? t.gapIncomplete : gap?.issue === "empty-day" ? t.gapEmptyDay
+                : gap?.seconds === 0 ? t.sameStart : !gap ? t.noPrevious : null;
+              const editable = detail && !ongoing;
+              const content = <>
+                <span>
+                  <span className="sr-only">{t.feedingStartTime} </span><strong>{formatClock(at, locale)}</strong>
+                  <small>{type}{ongoing && ` · ${t.duringFeeding}`}</small>
+                </span>
+                <span>
+                  <span className="sr-only">{t.previousFeedingGap} </span>
+                  <strong>{gap ? formatGap(gap.seconds, locale) : "—"}</strong>{editable && <b aria-hidden="true">›</b>}
+                  {previous && <small>{previous}</small>}
+                  {status && <small>{status}</small>}
+                </span>
+              </>;
+              return <li key={eventId}>{editable ? <button className="pattern-record pattern-feeding-record" type="button" onClick={() => onEditEvent(eventId)}>{content}</button> : <div className="pattern-record pattern-feeding-record">{content}</div>}</li>;
+            })}</ul>
+          </> : <p>{t.noFeeding}</p>}
+        </div>
+      </details>
+      <details className="pattern-category">
+        <summary><strong>{t.stool}</strong><span>{selected.stoolMarks.length ? `${selected.stoolMarks.length}${t.entries}` : t.noRecords}</span><ChevronIcon /></summary>
+        <div className="pattern-category-body">
+          {selected.stoolMarks.length ? <ul aria-label={t.stoolRecords}>{selected.stoolMarks.map(({ eventId, at, hasUrine }) => <li key={eventId}>
+            <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
+              <span><strong>{formatClock(at, locale)}</strong><small>{hasUrine ? `${t.urine} + ${t.stool}` : t.stool}</small></span>
+              <b aria-hidden="true">›</b>
+            </button>
+          </li>)}</ul> : <p>{t.noRecords}</p>}
+        </div>
+      </details>
     </section>
   </section>;
 }
