@@ -11,6 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## Repository conventions
 
 - Write commit messages in English using concise Conventional Commit-style subjects when practical.
+- For any change to a user-visible screen, including copy, layout, or styling, create a mockup of the proposed change. Make the mockup match the app’s current UI as closely as possible outside the proposed change, using existing components, layout, and styles where applicable. Share the mockup with the requester and obtain their explicit approval before implementing the screen change.
 - Before changing sync, local storage, Supabase migrations, authentication, backup/restore, deletion, or feeding timers, read `docs/engineering/implementation-guardrails-ko.md` and the related ADRs.
 - Never introduce an unbounded retry, render/state-driven sync loop, pull-to-mutation feedback loop, destructive IndexedDB migration, or automatic conflict retry. Preserve the documented limits and their regression tests.
 - Treat `docs/product/current-v0.3-spec-ko.md` as the source of truth for shipped behavior and `docs/product/roadmap-ko.md` as unshipped work. Update them when behavior or release status changes.
