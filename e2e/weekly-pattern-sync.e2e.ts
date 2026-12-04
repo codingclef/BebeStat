@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { version } from "../package.json";
 
-test("keeps weekly pattern interactions read-only with family sync enabled", async ({ page }) => {
+test("keeps weekly pattern interactions read-only with family sync enabled", async ({ page, baseURL }) => {
   const familyId = "00000000-0000-4000-8000-000000000001";
   const userId = "00000000-0000-4000-8000-000000000002";
   const babyId = "00000000-0000-4000-8000-000000000003";
@@ -16,10 +17,11 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
     localStorage.setItem("haruwa-auth", JSON.stringify({ access_token: token, refresh_token: "fixture", expires_at: expiresAt, user: fixtureUser }));
   }, { fixtureUser: user, token: `e30.${tokenPayload}.fixture`, expiresAt: now.getTime() / 1000 + 3600 });
 
+  const appOrigin = baseURL && new URL(baseURL).origin;
   const requests: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.origin === "http://127.0.0.1:3000" && url.pathname.startsWith("/api/")) requests.push(url.pathname);
+    if (url.origin === appOrigin && url.pathname.startsWith("/api/")) requests.push(url.pathname);
   });
   await page.route("https://weekly-sync.invalid/**", async (route) => {
     const request = route.request();
@@ -83,4 +85,14 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await page.getByRole("button", { name: "오늘", exact: true }).click();
   expect(requests).toHaveLength(requestCount);
   expect(await readSyncState()).toEqual(baseline);
+
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  const settings = page.locator(".settings-screen");
+  await expect(settings).toBeVisible();
+  await expect(settings.getByText(/AI에게 묻기|병원에 보여주기/)).toHaveCount(0);
+  await expect(settings.locator('a[href="/ai-preview"]')).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "병원 모드 열기", exact: true })).toHaveCount(0);
+  const footer = settings.locator(".about-prototype");
+  await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
+  await expect(footer.getByText("가족 베타", { exact: true })).toBeVisible();
 });

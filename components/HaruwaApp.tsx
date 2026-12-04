@@ -41,11 +41,11 @@ import { DateTimeLocalField } from "./DateTimeLocalField";
 import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
-import { AnalysisView, HospitalView, OtherRecordSheet, V02EditSheet } from "./V02Views";
+import { AnalysisView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
-type View = "home" | "timer" | "timeline" | "analysis" | "development" | "hospital" | "issues" | "settings";
+type View = "home" | "timer" | "timeline" | "analysis" | "development" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
@@ -76,7 +76,7 @@ const copy = {
     timeline: "타임라인", all: "전체", feedingFilter: "수유", diaperFilter: "기저귀", sleepFilter: "수면", measurementFilter: "측정", observationFilter: "특이사항", today: "오늘", occurredAt: "발생 시각",
     startedAt: "시작 시각", endedAt: "종료 시각", inProgress: "진행 중", timeUnavailable: "시각 확인 필요",
     recordedBy: "기록한 사람", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
-    system: "시스템", light: "밝게", dark: "어둡게", prototype: "Phase 1 · 로컬 기록", localOnly: "기록은 현재 이 기기의 IndexedDB에 저장돼요. 서버 동기화는 다음 단계에서 연결합니다.",
+    system: "시스템", light: "밝게", dark: "어둡게", familyMode: "가족 베타", localMode: "로컬 모드", localOnly: "기록은 이 기기에 저장돼요.",
     undone: "실행 취소", togetherStool: "대변도 함께", togetherUrine: "소변도 함께", breastSideTitle: "어느 쪽부터 시작할까요?",
     breastSideHelp: "실제로 먼저 수유할 쪽을 선택하면 타이머가 시작돼요.", startLeft: "왼쪽부터", startRight: "오른쪽부터",
     bottleTitle: "젖병 수유", bottleHelp: "먹인 내용과 아기가 실제로 먹은 양을 기록해주세요.", milkType: "먹인 내용", formula: "분유", expressedMilk: "유축 모유", quickAmount: "빠른 선택",
@@ -92,7 +92,7 @@ const copy = {
     timeline: "タイムライン", all: "すべて", feedingFilter: "授乳", diaperFilter: "おむつ", sleepFilter: "睡眠", measurementFilter: "測定", observationFilter: "特記事項", today: "今日", occurredAt: "発生時刻",
     startedAt: "開始時刻", endedAt: "終了時刻", inProgress: "進行中", timeUnavailable: "時刻の確認が必要",
     recordedBy: "記録者", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
-    system: "システム", light: "ライト", dark: "ダーク", prototype: "Phase 1 · ローカル記録", localOnly: "記録は現在この端末のIndexedDBに保存されます。サーバー同期は次の段階で接続します。",
+    system: "システム", light: "ライト", dark: "ダーク", familyMode: "家族ベータ", localMode: "ローカルモード", localOnly: "記録はこの端末に保存されます。",
     undone: "元に戻す", togetherStool: "うんちも追加", togetherUrine: "おしっこも追加", breastSideTitle: "どちらから始めますか？",
     breastSideHelp: "最初に授乳する側を選ぶと、タイマーが始まります。", startLeft: "左から", startRight: "右から",
     bottleTitle: "哺乳びんで授乳", bottleHelp: "飲ませた内容と、実際に飲んだ量を記録してください。", milkType: "飲ませた内容", formula: "ミルク", expressedMilk: "搾母乳", quickAmount: "クイック選択",
@@ -291,7 +291,7 @@ function FeedingIntervalField({ field, label, locale, savedMinutes, revision, sa
   </div>;
 }
 
-export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, aiEnabled = false, onCreateInvite, onSignOut }: { scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; aiEnabled?: boolean; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
+export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { appVersion: string; scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
   const requestManualSync = useCallback(() => { void syncNow({ manual: true }).catch(() => undefined); }, [syncNow]);
@@ -863,8 +863,6 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
 
       {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} initialGuide={developmentInitialGuide} onBack={() => navigate(developmentReturnView)} />}
 
-      {view === "hospital" && <HospitalView baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("settings")} />}
-
       {view === "issues" && <DataIssuesView locale={locale} babies={data.snapshot.babies} issues={validationIssues} blockedCount={data.snapshot.blockedCount} onBack={() => navigate("settings")} onOpen={setEditingId} onDelete={async (eventId) => {
         await data.deleteEvent(eventId);
         showSaved(locale === "ko" ? "문제가 있던 기록을 삭제했어요" : "問題のある記録を削除しました", t.undone, () => { void data.restoreEvent(eventId); setSnackbar(null); });
@@ -917,14 +915,6 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             <div className="setting-copy"><strong>{locale === "ko" ? "성장·놀이" : "成長・あそび"}</strong><span>{locale === "ko" ? "현재 시기에 함께 해볼 수 있는 놀이와 안전 안내를 확인해요." : "今の時期に一緒にできるあそびと安全のポイントを確認できます。"}</span></div>
             <button onClick={() => openDevelopment("settings")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
           </section>
-          {remoteEnabled && aiEnabled && <section className="setting-section ai-entry-setting">
-            <div className="setting-copy"><strong>{locale === "ko" ? "AI에게 묻기" : "AIに聞く"}</strong><span>{locale === "ko" ? "일반 육아 정보나 선택한 아이의 기록에 관해 질문해요." : "一般的な育児情報や、選択した赤ちゃんの記録について質問できます。"}</span></div>
-            <a href="/ai-preview">{locale === "ko" ? "AI 대화 열기" : "AI会話を開く"}</a>
-          </section>}
-          <section className="setting-section hospital-entry-setting">
-            <div className="setting-copy"><strong>{locale === "ko" ? "병원에 보여주기" : "医療機関に見せる"}</strong><span>{locale === "ko" ? "일본어 기본 화면으로 원자료를 정리하고 CSV·PDF로 저장해요." : "日本語を基本に記録をまとめ、CSV・PDFで保存できます。"}</span></div>
-            <button onClick={() => navigate("hospital")}>{locale === "ko" ? "병원 모드 열기" : "病院モードを開く"}</button>
-          </section>
           <section className="setting-section backup-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "기기 암호화 백업" : "端末の暗号化バックアップ"}</strong><span>{backupTimeLabel(lastBackupAt, locale)}</span></div>
             <a href="/rescue">{locale === "ko" ? "백업 파일 만들기" : "バックアップを作成"}</a>
@@ -960,11 +950,15 @@ export function HaruwaApp({ scopeId = LOCAL_SCOPE_ID, actorId = null, familyReco
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype"><span>{remoteEnabled ? (locale === "ko" ? "v0.4.0 beta 1 · 가족 베타" : "v0.4.0 beta 1・家族ベータ") : t.prototype}</span><strong>{remoteEnabled ? "HARUWA 0.4.0-beta.1" : "HARUWA 0.4.0-beta.1-local"}</strong><p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p></section>
+          <section className="about-prototype">
+            <span>{remoteEnabled ? t.familyMode : t.localMode}</span>
+            <strong>HARUWA {appVersion}</strong>
+            <p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p>
+          </section>
         </div>
       )}
 
-      {view !== "timer" && view !== "hospital" && view !== "development" && view !== "issues" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
+      {view !== "timer" && view !== "development" && view !== "issues" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
 
       {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}

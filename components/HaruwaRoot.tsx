@@ -111,7 +111,7 @@ function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }:
   );
 }
 
-export function HaruwaRoot({ aiEnabled = false }: { aiEnabled?: boolean }) {
+export function HaruwaRoot({ appVersion }: { appVersion: string }) {
   const configured = isSupabaseConfigured();
   const client = getSupabaseClient();
   const [locale, setLocale] = useState<Locale>("ko");
@@ -310,12 +310,12 @@ export function HaruwaRoot({ aiEnabled = false }: { aiEnabled?: boolean }) {
     return result as InviteResponse;
   }
 
-  if (!configured) return <HaruwaApp aiEnabled={aiEnabled} />;
+  if (!configured) return <HaruwaApp appVersion={appVersion} />;
   if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   if (!session && !offlineActor) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
   if (needsInvite && session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   const actorId = session?.user.id ?? offlineActor?.userId ?? null;
   const authEmail = session?.user.email ?? offlineActor?.email ?? "";
-  return <HaruwaApp scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} aiEnabled={aiEnabled} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
+  return <HaruwaApp appVersion={appVersion} scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
 }

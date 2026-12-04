@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { version } from "../package.json";
 
 async function configureDevice(page: Page, locale: "ko" | "ja" = "ko", theme: "light" | "dark" = "light") {
   await page.addInitScript(({ localeValue, themeValue }) => {
@@ -826,10 +827,6 @@ test("shows sleep start and end across midnight with hour and minute durations",
   await page.getByRole("button", { name: "7일", exact: true }).click();
   await expect(page.getByRole("region", { name: "날짜별 기록" }).locator("summary").first()).toContainText("수면 합계 1시간 36분");
   await page.getByRole("button", { name: "더보기", exact: true }).click();
-  await page.getByRole("button", { name: "병원 모드 열기", exact: true }).click();
-  await expect(page.locator(".hospital-facts")).toContainText("1時間36分");
-  await expect(page.locator(".hospital-timeline")).toContainText("夜の睡眠 1時間36分");
-  await page.getByRole("button", { name: "戻る", exact: true }).click();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
   await page.getByRole("button", { name: "履歴", exact: true }).click();
   await expect(sleep.locator(".record-summary")).toContainText("1時間36分");
@@ -1232,12 +1229,6 @@ test("credits automatic night sleep to its wake date and allows an override only
   await expect(summary).toContainText("11시간 0분");
   await summary.click();
   await expect(page.locator(".record-sleep .record-expansion dd")).toContainText(["19:30", "오늘 06:30"]);
-
-  await page.getByRole("button", { name: "더보기", exact: true }).click();
-  await page.getByRole("button", { name: "병원 모드 열기", exact: true }).click();
-  await page.getByRole("button", { name: "한국어", exact: true }).click();
-  await expect(page.locator(".hospital-timeline")).toContainText("밤잠 11시간 0분");
-  await page.getByRole("button", { name: "뒤로", exact: true }).click();
 
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await page.getByRole("button", { name: "7일", exact: true }).click();
@@ -1684,25 +1675,28 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await assertNoHorizontalOverflow(page);
 });
 
-test("uses concise Japanese urine and stool labels only in hospital mode", async ({ page }) => {
-  await configureDevice(page);
-  await onboard(page);
-
-  await page.getByRole("button", { name: "소변", exact: true }).click();
-  await page.getByRole("button", { name: "대변도 함께", exact: true }).click();
-  await page.getByRole("button", { name: "더보기", exact: true }).click();
-  await page.getByRole("button", { name: "병원 모드 열기", exact: true }).click();
-
-  await expect(page.getByText("尿 / 便", { exact: true })).toBeVisible();
-  await expect(page.locator(".hospital-facts")).toContainText("1 / 1");
-  await expect(page.locator(".hospital-timeline")).toContainText("尿 + 便");
-  await expect(page.locator(".hospital-screen")).not.toContainText(/排尿|排便/);
-});
-
 for (const appearance of [
   { locale: "ko" as const, theme: "light" as const },
   { locale: "ja" as const, theme: "dark" as const },
 ]) {
+  test(`hides deferred menus and shows the app version in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
+    const korean = appearance.locale === "ko";
+    await configureDevice(page, appearance.locale, appearance.theme);
+    await onboard(page, appearance.locale);
+    const navigation = page.getByRole("navigation", { name: korean ? "주 메뉴" : "メインメニュー" });
+    await navigation.getByRole("button", { name: korean ? "더보기" : "その他", exact: true }).click();
+
+    const settings = page.locator(".settings-screen");
+    await expect(settings).toBeVisible();
+    await expect(settings.getByText(/AI에게 묻기|AIに聞く|병원에 보여주기|医療機関に見せる/)).toHaveCount(0);
+    await expect(settings.locator('a[href="/ai-preview"]')).toHaveCount(0);
+    await expect(settings.getByRole("button", { name: /병원 모드 열기|病院モードを開く/ })).toHaveCount(0);
+    const footer = settings.locator(".about-prototype");
+    await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
+    await expect(footer.getByText(korean ? "로컬 모드" : "ローカルモード", { exact: true })).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+  });
+
   test(`shows reviewed age-based play guides without mobile overflow in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
     const now = new Date("2026-12-02T08:00:00+09:00");
     await page.clock.setFixedTime(now);
