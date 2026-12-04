@@ -33,6 +33,7 @@ const copy = {
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.",
     sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", sleepChartOnly: "차트에만 표시", sleepOnAnotherDay: "차트에는 수면 막대가 있지만, 이 날짜에 합산되는 수면은 없어요.", now: "현재",
+    sleepChartSpans: "이 날짜의 차트에만 표시된 수면 구간",
     dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각", stoolRecords: "대변 기록",
     previousFeedingGap: "이전 수유와의 간격",
     patternDescription: "도쿄 시각 기준 7일 기록. 눈금은 3시간 간격이에요. 세로 막대는 수면, 짧은 가로선은 수유 시작, 스티커는 대변 기록이에요. 날짜를 고르면 각 기록을 확인할 수 있어요.",
@@ -54,6 +55,7 @@ const copy = {
     gapIncomplete: "この間に記録漏れの印があります。", gapEmptyDay: "この間に授乳記録のない日があります。", sameStart: "開始時刻が同じです。",
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。",
     sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", sleepChartOnly: "グラフのみに表示", sleepOnAnotherDay: "グラフに睡眠の帯がありますが、この日の合計に入る睡眠はありません。", now: "現在",
+    sleepChartSpans: "この日のグラフのみに表示される睡眠時間帯",
     dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻", stoolRecords: "うんちの記録",
     previousFeedingGap: "前回からの間隔",
     patternDescription: "東京時間での7日間の記録。目盛りは3時間間隔です。縦棒は睡眠、短い横線は授乳開始、ステッカーはうんちの記録です。日付を選ぶと記録の詳細を確認できます。",
@@ -173,6 +175,7 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
     </div>
     <div className="flow-legend" aria-hidden="true"><span><i className="legend-breast" />{t.breast}</span><span><i className="legend-bottle" />{t.bottle}</span><span><i className="legend-sleep" />{t.sleep}</span>
       {sleepEntries.some(({ band }) => band.ongoing) && <span><i className="legend-sleep ongoing" />{t.duringSleep}</span>}
+      <span><i className="legend-urine" />{t.urine}</span>
       <span><i className="legend-stool" />{t.stoolIncluded}</span>
     </div>
     {sleepEntries.length > 0 && <details className="flow-sleep-records" ref={sleepListRef}>
@@ -301,6 +304,8 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
 
   const selectedStatus = selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale);
   const sleep = selected.sleep;
+  const sleepRecordIds = new Set(sleep?.records.map(({ eventId }) => eventId));
+  const chartOnlySleepBands = selected.sleepBands.filter(({ eventId }) => !sleepRecordIds.has(eventId));
   const hasClassifiedSleep = sleep && sleep.napSeconds + sleep.nightSeconds > 0;
   const ongoingSleep = sleep?.records.find((record) => record.ongoing);
   const sleepTotal = sleep && (sleep.seconds > 0 || sleep.records.some((record) => !record.ongoing))
@@ -336,6 +341,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
     </div>
     <div className="pattern-legend">
       <span><i className="pattern-sleep" aria-hidden="true" />{t.recordedSleep}</span>
+      {days.some((day) => day.sleepBands.some(({ ongoing }) => ongoing)) && <span><i className="pattern-sleep ongoing" aria-hidden="true" />{t.duringSleep}</span>}
       <span><i className="pattern-feeding" aria-hidden="true" />{t.feedingStart}</span>
       <span><i className="pattern-stool" aria-hidden="true" />{t.stool}</span>
       <span><i className="pattern-incomplete" aria-hidden="true" />{t.incompleteRange}</span>
@@ -378,6 +384,16 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
               <b aria-hidden="true">›</b>
             </button>
           </li>)}</ul> : <p>{selected.sleepBands.length ? t.sleepOnAnotherDay : t.noSleep}</p>}
+          {chartOnlySleepBands.length > 0 && <>
+            <p>{t.sleepChartSpans}</p>
+            <ul aria-label={t.sleepChartSpans}>{chartOnlySleepBands.map(({ eventId, start, end, ongoing }) => {
+              const withSeconds = end - start < 60_000;
+              const endTime = end === selected.start + TOKYO_DAY_MS ? "24:00" : formatClock(end, locale, withSeconds);
+              return <li key={eventId} className="pattern-sleep-segment">
+                {formatClock(start, locale, withSeconds)} ~ {endTime}{ongoing && ` · ${t.duringSleep}`}
+              </li>;
+            })}</ul>
+          </>}
         </div>
       </details>
       <details className="pattern-category">

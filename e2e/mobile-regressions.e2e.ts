@@ -1185,6 +1185,7 @@ test("credits automatic night sleep to its wake date and allows an override only
   await page.clock.setFixedTime(new Date("2026-11-25T12:00:00+09:00"));
   await configureDevice(page, "ko", "dark");
   await onboard(page);
+  await expect(page.locator(".bottom-nav")).toHaveCSS("background-color", "rgb(24, 26, 30)");
   await page.clock.setFixedTime(new Date("2026-12-01T19:30:22+09:00"));
 
   await page.getByRole("button", { name: "수면 시작", exact: true }).click();
@@ -1215,7 +1216,14 @@ test("credits automatic night sleep to its wake date and allows an override only
   await details.locator("summary").getByText("수면", { exact: true }).click();
   await expect(details).toContainText("12/1 19:30 ~ 현재");
   await expect(details.getByText(/수면 합계/)).toHaveCount(0);
-  await expect(page.locator(".pattern-track .pattern-sleep.ongoing")).toHaveCount(2);
+  const ongoingBars = page.locator(".pattern-track .pattern-sleep.ongoing");
+  await expect(ongoingBars).toHaveCount(2);
+  await expect(ongoingBars.first()).toHaveCSS("background-color", "rgb(216, 203, 243)");
+  await expect(ongoingBars.first()).toHaveCSS("border-top-width", "0px");
+  await expect(ongoingBars.first()).toHaveCSS("background-image", /repeating-linear-gradient/);
+  await page.getByRole("combobox", { name: "날짜 변경" }).selectOption("2026-12-01");
+  const chartSleep = details.getByRole("list", { name: "이 날짜의 차트에만 표시된 수면 구간" });
+  await expect(chartSleep).toHaveText("19:30 ~ 24:00 · 수면 진행 중");
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await page.clock.setFixedTime(new Date("2026-12-02T06:30:22+09:00"));
   const banner = page.locator(".active-sleep-banner");
@@ -1246,6 +1254,7 @@ test("credits automatic night sleep to its wake date and allows an override only
   await date.selectOption("2026-12-01");
   await expect(details.locator("summary").first()).toContainText("차트에만 표시");
   await expect(details.getByText("차트에는 수면 막대가 있지만, 이 날짜에 합산되는 수면은 없어요.")).toBeVisible();
+  await expect(chartSleep).toHaveText("19:30 ~ 24:00");
   await expect(page.locator('.pattern-column[data-date="2026-12-01"] .pattern-sleep')).toHaveCount(1);
   await date.selectOption("2026-12-02");
   await interval.click();
@@ -1488,6 +1497,9 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await page.clock.setFixedTime(new Date("2026-08-20T12:00:00+09:00"));
   await configureDevice(page);
   await onboard(page);
+  await expect(page.locator(".bottom-nav")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.getByRole("button", { name: "모유 시작", exact: true })).toHaveCSS("background-color", "rgb(221, 238, 201)");
+  await expect(page.getByRole("button", { name: "소변", exact: true })).toHaveCSS("background-color", "rgb(255, 240, 188)");
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open("haruwa-local");
     open.onerror = () => reject(open.error);
@@ -1506,8 +1518,10 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
           return id;
         };
         add("SLEEP", "24T12:00", "24T12:00");
+        add("SLEEP", "25T12:00", "25T12:00");
         add("SLEEP", "25T23:00", "26T05:00");
         add("SLEEP", "26T08:00", "26T10:00");
+        add("SLEEP", "26T08:55", "26T09:05");
         add("SLEEP", "28T21:00", "29T06:00");
         for (const at of ["26T06:00", "26T09:00", "28T23:40", "29T02:10"]) {
           const eventId = add("FEEDING", at);
@@ -1538,7 +1552,10 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
     if (/\/(api|rest\/v1|auth\/v1)\//.test(new URL(request.url()).pathname)) apiRequests.push(request.url());
   });
   await page.getByRole("button", { name: "분석", exact: true }).click();
-  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const sevenDays = page.getByRole("button", { name: "7일", exact: true });
+  await sevenDays.click();
+  await expect(sevenDays).toHaveAttribute("aria-pressed", "true");
+  await expect(sevenDays).toHaveCSS("box-shadow", /inset/);
   const weekly = page.getByRole("region", { name: "주간 생활 패턴" });
   const openAverage = weekly.getByRole("button", { name: "7일 평균 상세보기", exact: true });
   const average = weekly.getByRole("dialog", { name: "7일 평균", exact: true });
@@ -1578,6 +1595,8 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(weekly.locator(".pattern-track .pattern-incomplete")).toHaveCount(2);
   const todayTrack = weekly.locator('.pattern-column[data-date="2026-08-29"] .pattern-track');
   await expect(todayTrack.locator(".pattern-sleep")).toHaveCount(1);
+  await expect(todayTrack.locator(".pattern-sleep")).toHaveCSS("background-color", "rgb(216, 203, 243)");
+  await expect(todayTrack.locator(".pattern-sleep")).toHaveCSS("border-top-width", "0px");
   await expect(todayTrack.locator(".pattern-feeding")).toHaveCount(1);
   const date = weekly.getByRole("combobox", { name: "날짜 변경" });
   await expect(date).toHaveValue("2026-08-29");
@@ -1605,6 +1624,9 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await date.selectOption("2026-08-24");
   await expect(details.locator("summary").first()).toContainText("수면 합계 0분");
   await expect(details.getByRole("button", { name: /낮잠.*12:00 ~ 12:00/ })).toBeVisible();
+  await date.selectOption("2026-08-25");
+  await expect(details.getByRole("button", { name: /낮잠.*12:00 ~ 12:00/ })).toBeVisible();
+  await expect(details.getByRole("list", { name: "이 날짜의 차트에만 표시된 수면 구간" })).toHaveText("23:00 ~ 24:00");
   await date.selectOption("2026-08-27");
   await expect(weekly.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-27");
   await expect(weekly.locator("#pattern-detail")).toContainText("수면 기록 없음");
@@ -1626,6 +1648,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(overlappingTrack.locator(".pattern-feeding")).toHaveCount(2);
   const stoolMarkers = overlappingTrack.locator(".pattern-stool");
   await expect(stoolMarkers).toHaveCount(2);
+  await expect(stoolMarkers.first()).toHaveCSS("background-image", /data:image\/png;base64/);
   for (const fontSize of ["16px", "32px"]) {
     await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, fontSize);
     const placement = await overlappingTrack.evaluate((track) => {

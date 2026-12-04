@@ -347,7 +347,7 @@ export function HaruwaPrototype() {
           <span>하루의 작은 기록이<br />안심이 되도록.</span>
         </div>
         <div className="prototype-key">
-          <span><i className="key-dot key-sage" />한 손 기록</span>
+          <span><i className="key-dot key-primary" />한 손 기록</span>
           <span><i className="key-dot key-sun" />따뜻한 피드백</span>
           <span><i className="key-dot key-ink" />야간 집중</span>
         </div>
