@@ -29,6 +29,13 @@ export type FlowSleepBand = {
   kind: SleepKind | null;
 };
 
+type TimelineSleepBand = FlowSleepBand & {
+  originalStart: number;
+  originalEnd: number | null;
+  hasOverlap: boolean;
+  duplicateIndex: number | null;
+};
+
 type ClassifiedSleep = { napSeconds: number; nightSeconds: number; napCount: number };
 type DailySleep = ClassifiedSleep & {
   records: FlowSleepBand[];
@@ -79,7 +86,7 @@ export type AnalysisVisualization = {
   metrics: RecordedMetrics;
   feedingMarks: FlowFeedingMark[];
   diaperMarks: FlowDiaperMark[];
-  sleepBands: FlowSleepBand[];
+  sleepBands: TimelineSleepBand[];
   days: AnalysisDay[];
   weeklyAverages: WeeklyAverages | null;
 };
@@ -121,6 +128,31 @@ function clipRange<T extends { start: number; end: number }>(range: T, from: num
   const start = Math.max(range.start, from);
   const end = Math.min(range.end, to);
   return end > start ? [{ ...range, start, end }] : [];
+}
+
+function timelineSleepBands(records: FlowSleepBand[], originalEnds: Map<string, number | null>, from: number, to: number): TimelineSleepBand[] {
+  const bands = records.flatMap((record) => clipRange({
+    ...record, originalStart: record.start, originalEnd: originalEnds.get(record.eventId) ?? null,
+  }, from, to));
+  // The list can distinguish original times down to the displayed second.
+  const intervalKey = ({ originalStart, originalEnd }: typeof bands[number]) =>
+    `${Math.floor(originalStart / 1000)}:${originalEnd === null ? "" : Math.floor(originalEnd / 1000)}`;
+  const counts = new Map<string, number>();
+  for (const band of bands) {
+    const key = intervalKey(band);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  const ordinals = new Map<string, number>();
+  let previousEnd = -Infinity;
+  return bands.map((band, index) => {
+    const hasOverlap = band.start < previousEnd || (bands[index + 1]?.start ?? Infinity) < band.end;
+    previousEnd = Math.max(previousEnd, band.end);
+    const key = intervalKey(band);
+    const duplicateIndex = (counts.get(key) ?? 0) > 1 ? (ordinals.get(key) ?? 0) + 1 : null;
+    if (duplicateIndex !== null) ordinals.set(key, duplicateIndex);
+    return { ...band, hasOverlap, duplicateIndex };
+  });
 }
 
 function sampleAverage(samples: number[]) {
@@ -320,6 +352,7 @@ export function createAnalysisVisualization(
     return [{ eventId: event.id, at: Date.parse(event.occurredAt), hasUrine: detail.hasUrine, hasStool: detail.hasStool }];
   });
 
+  const originalSleepEnds = new Map<string, number | null>();
   const sleepRecords = liveEvents.flatMap((event): FlowSleepBand[] => {
     if (event.eventType !== "SLEEP") return [];
     const start = Date.parse(event.occurredAt);
@@ -329,6 +362,7 @@ export function createAnalysisVisualization(
     // Weekly overlap groups can begin before the first displayed date.
     if (range !== "SEVEN_DAYS" && end < window.from) return [];
     const kind = rawEnd <= now ? completedSleepKind(event) : null;
+    originalSleepEnds.set(event.id, event.endedAt ? rawEnd : null);
     return [{ eventId: event.id, start, end, ongoing: !event.endedAt, kind }];
   }).sort((left, right) => left.start - right.start || left.eventId.localeCompare(right.eventId));
 
@@ -341,7 +375,7 @@ export function createAnalysisVisualization(
     metrics: week ? { ...metrics, sleepSeconds: week.totalSleepSeconds } : metrics,
     feedingMarks,
     diaperMarks,
-    sleepBands: sleepRecords.flatMap((band) => clipRange(band, window.from, window.to)),
+    sleepBands: timelineSleepBands(sleepRecords, originalSleepEnds, window.from, window.to),
     days: week?.days ?? [],
     weeklyAverages: week?.averages ?? null,
   };

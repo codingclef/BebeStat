@@ -19,6 +19,7 @@ const copy = {
   ko: {
     today: "오늘", recent24: "최근 24시간", sevenDays: "7일",
     flow: "오늘의 흐름", rollingFlow: "최근 24시간의 흐름", tapDetail: "기록을 누르면 상세보기",
+    shortSleepHelp: "짧은 수면은 아래 목록에서 확인", overlappingSleep: "겹치는 수면 기록",
     feeding: "수유", sleep: "수면", diaper: "기저귀", breast: "모유", bottle: "젖병", formula: "분유", expressedMilk: "유축 모유", stoolIncluded: "대변 포함",
     recordedSleep: "기록된 수면", urine: "소변", stool: "대변",
     inProgress: "진행 중", incomplete: "기록 누락 표시", beforeUse: "앱 사용 전", appStartDay: "앱 사용 시작일",
@@ -39,6 +40,7 @@ const copy = {
   ja: {
     today: "今日", recent24: "直近24時間", sevenDays: "7日",
     flow: "今日の流れ", rollingFlow: "直近24時間の流れ", tapDetail: "記録を押すと詳細を表示",
+    shortSleepHelp: "短い睡眠は下の一覧で確認", overlappingSleep: "重なっている睡眠記録",
     feeding: "授乳", sleep: "睡眠", diaper: "おむつ", breast: "母乳", bottle: "哺乳びん", formula: "ミルク", expressedMilk: "搾母乳", stoolIncluded: "うんちを含む",
     recordedSleep: "記録された睡眠", urine: "おしっこ", stool: "うんち",
     inProgress: "進行中", incomplete: "記録漏れの印", beforeUse: "利用開始前", appStartDay: "利用開始日",
@@ -67,9 +69,10 @@ function formatDate(timestamp: number, locale: Locale, withTime = false) {
   }).format(new Date(timestamp));
 }
 
-function formatClock(timestamp: number, locale: Locale) {
+function formatClock(timestamp: number, locale: Locale, withSeconds = false) {
   return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "ja-JP", {
     timeZone: "Asia/Tokyo", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    second: withSeconds ? "2-digit" : undefined,
   }).format(new Date(timestamp));
 }
 
@@ -102,14 +105,28 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
   onEditEvent: (eventId: string) => void;
 }) {
   const t = copy[locale];
+  const sleepListRef = useRef<HTMLDetailsElement>(null);
+  const sleepEntries = visualization.sleepBands.map((band) => {
+    const end = band.originalEnd;
+    const withSeconds = band.hasOverlap || (end !== null && end - band.originalStart < 60_000);
+    const start = `${shortTokyoDate.format(band.originalStart)} ${formatClock(band.originalStart, locale, withSeconds)}`;
+    const endDate = end !== null && tokyoDayStart(end) !== tokyoDayStart(band.originalStart) ? `${shortTokyoDate.format(end)} ` : "";
+    const period = end === null ? start : `${start} ~ ${endDate}${formatClock(end, locale, withSeconds)}`;
+    const overlap = band.hasOverlap ? t.overlappingSleep : null;
+    const recordStatus = band.duplicateIndex === null ? overlap : `${overlap ?? t.sleepRecords} ${band.duplicateIndex}`;
+    const status = [band.ongoing ? t.duringSleep : null, recordStatus].filter(Boolean).join(" · ");
+    return { band, period, status };
+  });
   const axisLabels = Array.from({ length: 5 }, (_, index) => {
     if (visualization.range === "TODAY") return index === 4 ? "24" : String(index * 6).padStart(2, "0");
     return formatClock(visualization.axisFrom + index * ((visualization.axisTo - visualization.axisFrom) / 4), locale);
   });
   const rowLabel = visualization.range === "TODAY" ? t.flow : t.rollingFlow;
   return <section className="analysis-flow" aria-labelledby="analysis-flow-title">
-    <div className="analysis-section-heading"><h2 id="analysis-flow-title">{rowLabel}</h2><span>{t.tapDetail}</span></div>
-    <div className="flow-axis" aria-hidden="true"><i />{axisLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}</div>
+    <div className="analysis-section-heading"><h2 id="analysis-flow-title">{rowLabel}</h2><span>{sleepEntries.length ? t.shortSleepHelp : t.tapDetail}</span></div>
+    <div className="flow-axis" aria-hidden="true"><div className="flow-axis-track">
+      {axisLabels.map((label, index) => <span key={index} style={{ left: `${index * 25}%` }}>{label}</span>)}
+    </div></div>
     <div className="flow-row">
       <strong>{t.feeding}</strong><div className="flow-track">
         {visualization.feedingMarks.map((mark) => <button
@@ -123,10 +140,23 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
     </div>
     <div className="flow-row">
       <strong>{t.sleep}</strong><div className="flow-track">
-        {visualization.sleepBands.map((band) => {
+        {sleepEntries.map(({ band, period, status }) => {
           const left = percent(band.start, visualization.axisFrom, visualization.axisTo);
           const right = percent(band.end, visualization.axisFrom, visualization.axisTo);
-          return <button key={band.eventId} className={`flow-sleep-band${band.ongoing ? " ongoing" : ""}`} style={{ "--left": `${left}%`, "--width": `${Math.max(1, right - left)}%` } as CSSProperties} aria-label={`${t.sleep} · ${formatClock(band.start, locale)}–${formatClock(band.end, locale)}`} onClick={() => onEditEvent(band.eventId)} />;
+          return <div key={band.eventId} className="flow-sleep-band" style={{ left: `${left}%`, right: `${100 - right}%` }}>
+            <span aria-hidden="true" className={`flow-sleep-paint${band.ongoing ? " ongoing" : ""}`} />
+            <button type="button" className="flow-sleep-target" aria-label={[t.sleep, period, status].filter(Boolean).join(" · ")} onClick={() => {
+              if (!band.hasOverlap) {
+                onEditEvent(band.eventId);
+                return;
+              }
+              const list = sleepListRef.current;
+              if (list) {
+                list.open = true;
+                list.querySelector("summary")?.focus();
+              }
+            }} />
+          </div>;
         })}
       </div>
     </div>
@@ -141,7 +171,18 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
         />)}
       </div>
     </div>
-    <div className="flow-legend" aria-hidden="true"><span><i className="legend-breast" />{t.breast}</span><span><i className="legend-bottle" />{t.bottle}</span><span><i className="legend-sleep" />{t.sleep}</span><span><i className="legend-stool" />{t.stoolIncluded}</span></div>
+    <div className="flow-legend" aria-hidden="true"><span><i className="legend-breast" />{t.breast}</span><span><i className="legend-bottle" />{t.bottle}</span><span><i className="legend-sleep" />{t.sleep}</span>
+      {sleepEntries.some(({ band }) => band.ongoing) && <span><i className="legend-sleep ongoing" />{t.duringSleep}</span>}
+      <span><i className="legend-stool" />{t.stoolIncluded}</span>
+    </div>
+    {sleepEntries.length > 0 && <details className="flow-sleep-records" ref={sleepListRef}>
+      <summary>{t.sleepRecords} {sleepEntries.length}{t.entries}<ChevronIcon /></summary>
+      <ul>{sleepEntries.map(({ band, period, status }) => <li key={band.eventId}>
+        <button type="button" onClick={() => onEditEvent(band.eventId)}>
+          <span>{period}{status && <small>{status}</small>}</span><ChevronIcon />
+        </button>
+      </li>)}</ul>
+    </details>}
   </section>;
 }
 

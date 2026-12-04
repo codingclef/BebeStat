@@ -62,8 +62,33 @@ describe("analysis visualization", () => {
       events: [event("sleep", "SLEEP", "2026-08-28T14:30:00.000Z", "2026-08-28T16:30:00.000Z")],
     };
     const result = createAnalysisVisualization(snapshot, baby, "TODAY", now);
-    expect(result.sleepBands).toEqual([{ eventId: "sleep", start: Date.parse("2026-08-28T15:00:00.000Z"), end: Date.parse("2026-08-28T16:30:00.000Z"), ongoing: false, kind: "NIGHT" }]);
+    expect(result.sleepBands).toEqual([{
+      eventId: "sleep", start: Date.parse("2026-08-28T15:00:00.000Z"), end: Date.parse("2026-08-28T16:30:00.000Z"), ongoing: false, kind: "NIGHT",
+      originalStart: Date.parse("2026-08-28T14:30:00.000Z"), originalEnd: Date.parse("2026-08-28T16:30:00.000Z"), hasOverlap: false, duplicateIndex: null,
+    }]);
     expect(result.metrics.sleepSeconds).toBe(5_400);
+  });
+
+  it.each(["TODAY", "LAST_24_HOURS"] as const)("distinguishes overlapping, identical and touching sleep records in %s", (range) => {
+    const now = Date.parse("2026-08-29T12:01:00+09:00");
+    const at = (clock: string) => `2026-08-29T${clock}:00+09:00`;
+    const snapshot = { ...empty, events: [
+      event("outer", "SLEEP", at("00:00"), at("07:30")),
+      event("nested-b", "SLEEP", at("05:00"), at("05:02")),
+      event("nested-a", "SLEEP", at("05:00"), at("05:02")),
+      event("same-displayed-second", "SLEEP", "2026-08-29T05:00:00.500+09:00", "2026-08-29T05:02:00.800+09:00"),
+      event("inside", "SLEEP", at("06:00"), at("07:00")),
+      event("touching", "SLEEP", at("07:30"), at("09:00")),
+      event("short", "SLEEP", at("09:01"), at("09:02")),
+      event("finished", "SLEEP", at("11:58"), at("12:01")),
+      event("ongoing", "SLEEP", at("11:58")),
+    ] };
+    const { sleepBands } = createAnalysisVisualization(snapshot, baby, range, now);
+    expect(sleepBands.map(({ eventId, hasOverlap, duplicateIndex }) => [eventId, hasOverlap, duplicateIndex])).toEqual([
+      ["outer", true, null], ["nested-a", true, 1], ["nested-b", true, 2], ["same-displayed-second", true, 3], ["inside", true, null],
+      ["touching", false, null], ["short", false, null], ["finished", true, null], ["ongoing", true, null],
+    ]);
+    expect(sleepBands.at(-1)).toMatchObject({ end: now, originalEnd: null, ongoing: true });
   });
 
   it("builds seven Tokyo calendar buckets and keeps today in progress", () => {
