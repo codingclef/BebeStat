@@ -27,7 +27,7 @@ const copy = {
     close: "닫기", tokyoTime: "도쿄 시각", sleepAverage: "기록된 수면의 하루 평균", dailyTotal: "하루 합계", dailyCount: "하루 횟수", perNap: "한 번당 시간", times: "회", entries: "건",
     awakeHelp: "깬 뒤 다시 잠들기까지", recordsHelp: "기록을 빠뜨리면 간격이 길게 계산될 수 있어요.",
     averageScope: "오늘은 평균에서 제외해요.", averageMethod: "집계 기준 보기", averageDays: "앱 사용 전, 앱을 시작한 날의 부분 기록, 누락 표시가 있는 날은 평균에서 제외해요. 분류가 다르게 겹친 수면이 있는 날은 낮잠·밤잠 평균에서 제외해요.", napMethod: "겹치는 낮잠은 한 번으로 세어요.",
-    patternDate: "날짜 변경", feedingStart: "수유 시작", future: "현재 이후", incompleteRange: "누락 구간", missingDay: "누락",
+    patternDate: "날짜 변경", feedingStart: "수유", future: "현재 이후", incompleteRange: "누락 구간", missingDay: "누락",
     noRecords: "기록 없음", noSleep: "수면 기록 없음", noFeeding: "수유 기록 없음", noPrevious: "앞선 수유 기록 없음",
     duringSleep: "수면 진행 중", duringFeeding: "수유 진행 중", previousDay: "전날", lessThanMinute: "1분 미만",
     gapIncomplete: "사이에 기록 누락 표시가 있어요.", gapEmptyDay: "사이에 수유 기록이 없는 날이 있어요.", sameStart: "시작 시각이 같아요.",
