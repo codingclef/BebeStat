@@ -820,7 +820,9 @@ test("shows sleep start and end across midnight with hour and minute durations",
 
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
-  await expect(page.getByRole("button", { name: "수면 · 23:30–01:06", exact: true })).toBeVisible();
+  const flowSleepRecords = page.locator(".flow-sleep-records");
+  await flowSleepRecords.locator("summary").click();
+  await expect(flowSleepRecords.getByRole("button", { name: "12/1 23:30 ~ 12/2 01:06", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "7일", exact: true }).click();
   await expect(page.getByRole("region", { name: "날짜별 기록" }).locator("summary").first()).toContainText("수면 합계 1시간 36분");
   await page.getByRole("button", { name: "더보기", exact: true }).click();
@@ -980,6 +982,133 @@ test("shows analysis ranges without summary and trend charts and saves weight th
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await expect(page.getByRole("button", { name: "7일", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /체중 변화/ })).toHaveCount(0);
+});
+
+test("draws exact sleep spans and opens short or overlapping records from the flow list", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.clock.setFixedTime(new Date("2026-12-04T12:01:00+09:00"));
+  await configureDevice(page);
+  await onboard(page);
+  const analysisTab = page.getByRole("button", { name: "분석", exact: true });
+  await analysisTab.click();
+  const summary = page.locator(".flow-sleep-records > summary");
+  await expect(summary).toHaveCount(0);
+
+  const at = (stamp: string) => Date.parse(`2026-12-${stamp}+09:00`);
+  const rollingFrom = at("03T12:01:00");
+  const todayFrom = at("04T00:00:00");
+  const now = at("04T12:01:00");
+  const times = [
+    [at("03T13:30:00"), at("03T15:10:00")],
+    [at("03T15:40:00"), at("03T16:40:00")],
+    [at("03T20:00:00"), at("04T07:40:00")],
+    [at("03T21:12:00"), at("03T21:22:00")],
+    [at("03T21:12:00"), at("03T21:22:00")],
+    [at("03T21:12:35"), at("03T21:22:35")],
+    [at("04T09:35:00"), at("04T10:55:00")],
+    [at("04T11:59:25"), at("04T11:59:45")],
+    [at("04T12:00:20"), null],
+  ] as const;
+  await page.evaluate(({ times, rollingFrom, now }) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open("haruwa-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(["babies", "careEvents", "feedingDetails", "diaperDetails"], "readwrite");
+      const babies = tx.objectStore("babies").getAll();
+      babies.onsuccess = () => {
+        const [baby] = babies.result;
+        const add = (index: number, eventType: string, start: number, end: number | null = null, note: string | null = null) => {
+          const id = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
+          const occurredAt = new Date(start).toISOString();
+          const endedAt = end === null ? null : new Date(end).toISOString();
+          tx.objectStore("careEvents").add({ id, scopeId: baby.scopeId, babyId: baby.id, eventType, occurredAt, endedAt,
+            note, version: 1, createdAt: occurredAt, updatedAt: endedAt ?? occurredAt, deletedAt: null });
+          return id;
+        };
+        times.forEach(([start, end], index) => add(index, "SLEEP", start, end, index === 4 ? "두 번째로 저장한 기록" : null));
+        const feeding = add(20, "FEEDING", rollingFrom, rollingFrom + 60_000);
+        tx.objectStore("feedingDetails").add({ eventId: feeding, method: "BOTTLE", milkType: "FORMULA", offeredMl: 60, consumedMl: 60,
+          amountKnown: true, durationSeconds: 60 });
+        const diaper = add(21, "DIAPER", now - 1_000);
+        tx.objectStore("diaperDetails").add({ eventId: diaper, hasUrine: true, hasStool: false,
+          urineAmount: null, stoolAmount: null, stoolColor: null, stoolConsistency: null });
+      };
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  }), { times, rollingFrom, now });
+  await page.reload();
+  await analysisTab.click();
+  await expect(summary).toHaveText("수면 기록 4건");
+
+  const verifyGeometry = async (from: number) => {
+    const plots = await page.locator(".analysis-flow").evaluate((chart) => {
+      const sleep = chart.querySelector(".flow-sleep-band")!.parentElement!.getBoundingClientRect();
+      const axis = [...chart.querySelectorAll(".flow-axis-track span")].map((tick, i, ticks) => {
+        const { left, right, width } = tick.getBoundingClientRect();
+        return i === 0 ? left : i === ticks.length - 1 ? right : left + width / 2;
+      });
+      const bands = [...chart.querySelectorAll(".flow-sleep-paint")].map((band) => {
+        const { left, right } = band.getBoundingClientRect();
+        return { left, right, clip: getComputedStyle(band).overflowX };
+      });
+      return { left: sleep.left, width: sleep.width, right: sleep.right, axis, bands };
+    });
+    const x = (timestamp: number) => plots.left + plots.width * (timestamp - from) / 86_400_000;
+    const pixelTolerance = 0.5;
+    plots.axis.forEach((tick, i) => expect(Math.abs(tick - x(from + i * 21_600_000))).toBeLessThan(pixelTolerance));
+    const visible = times.filter(([, end]) => (end ?? now) > from);
+    expect(plots.bands).toHaveLength(visible.length);
+    visible.forEach(([start, end], i) => {
+      const band = plots.bands[i];
+      expect(Math.abs(band.left - x(Math.max(start, from)))).toBeLessThan(pixelTolerance);
+      expect(Math.abs(band.right - x(end ?? now))).toBeLessThan(pixelTolerance);
+      expect(band.clip).toBe("clip");
+    });
+    const ongoing = plots.bands.at(-1)!;
+    expect(ongoing.right - ongoing.left).toBeLessThan(1);
+    if (from === rollingFrom) {
+      expect(plots.bands[0].right).toBeLessThan(plots.bands[1].left);
+      expect(Math.abs(ongoing.right - plots.right)).toBeLessThan(pixelTolerance);
+    }
+    await assertNoHorizontalOverflow(page);
+  };
+  await verifyGeometry(todayFrom);
+
+  const editor = page.getByRole("dialog", { name: "기록 수정" });
+  const wideTarget = page.getByRole("button", { name: /^수면 · 12\/3 20:00/ });
+  await expect(page.locator(".flow-sleep-target:visible")).toHaveCount(1);
+  expect(Math.round((await wideTarget.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  expect(Math.round((await summary.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  await wideTarget.click();
+  await expect(editor).toBeVisible();
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(wideTarget).toBeFocused();
+
+  await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
+  await expect(summary).toHaveText("수면 기록 9건");
+  await verifyGeometry(rollingFrom);
+  await expect(page.getByRole("button", { name: "분유 · 12:01" })).toBeVisible();
+  const diaperTarget = page.getByRole("button", { name: "기저귀 · 소변 · 12:00" });
+  await diaperTarget.click();
+  await expect(editor).toBeVisible();
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(diaperTarget).toBeFocused();
+  const narrowOverlap = (await page.locator(".flow-sleep-paint").nth(4).boundingBox())!;
+  await page.mouse.click(narrowOverlap.x + narrowOverlap.width / 2, narrowOverlap.y + narrowOverlap.height / 2);
+  await expect(editor).toBeHidden();
+  await expect(summary).toBeFocused();
+  await expect(page.getByRole("button", { name: "12/4 11:59:25 ~ 11:59:45", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "12/3 21:12:35 ~ 21:22:35 겹치는 수면 기록", exact: true })).toBeVisible();
+  const duplicate = page.getByRole("button", { name: /겹치는 수면 기록 2$/ });
+  expect(Math.round((await duplicate.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
+  await duplicate.press("Enter");
+  await expect(editor.getByLabel("메모 · 선택")).toHaveValue("두 번째로 저장한 기록");
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(duplicate).toBeFocused();
+  await page.getByRole("button", { name: "오늘", exact: true }).click();
+  await expect(page.locator(".flow-sleep-records")).not.toHaveAttribute("open", "");
 });
 
 test("keeps Japanese dark analysis charts readable without mobile overflow", async ({ page }) => {

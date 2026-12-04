@@ -39,12 +39,19 @@ export function useEntrySheetBehavior(open: boolean) {
 
   useEffect(() => {
     if (open) return;
-    const rememberOpener = (event: PointerEvent) => {
+    const rememberOpener = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
       openerRef.current = event.target.closest<HTMLElement>("button, a[href], [role='button']");
     };
+    const rememberKeyboardOpener = (event: MouseEvent) => {
+      if (event.detail === 0) rememberOpener(event);
+    };
     document.addEventListener("pointerdown", rememberOpener, true);
-    return () => document.removeEventListener("pointerdown", rememberOpener, true);
+    document.addEventListener("click", rememberKeyboardOpener, true);
+    return () => {
+      document.removeEventListener("pointerdown", rememberOpener, true);
+      document.removeEventListener("click", rememberKeyboardOpener, true);
+    };
   }, [open]);
 
   useEffect(() => {
