@@ -67,10 +67,15 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await page.getByRole("button", { name: "7일", exact: true }).click();
   await expect(page.locator("#pattern-detail")).toContainText("수면 합계 31분");
-  await page.getByRole("combobox", { name: "상세 날짜" }).selectOption("2026-08-28");
+  await page.getByRole("combobox", { name: "날짜 변경" }).selectOption("2026-08-28");
   await expect(page.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-28");
   await expect(page.locator("#pattern-detail")).toContainText("수면 합계 7시간 10분");
-  await expect(page.locator("#pattern-detail")).toContainText("전날 23:20~06:30");
+  await page.locator("#pattern-detail summary").getByText("수면", { exact: true }).click();
+  await expect(page.getByText("8/27 23:20 ~ 8/28 06:30", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "7일 평균 상세보기", exact: true }).click();
+  const average = page.getByRole("dialog", { name: "7일 평균", exact: true });
+  await expect(average.getByText("7시간 10분", { exact: true }).first()).toBeVisible();
+  await average.getByRole("button", { name: "닫기", exact: true }).click();
   const futureOverlay = page.locator(".pattern-track .pattern-future");
   const initialCutoff = await futureOverlay.getAttribute("style");
   await page.clock.runFor(1500);

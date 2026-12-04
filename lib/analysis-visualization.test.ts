@@ -128,7 +128,20 @@ describe("analysis visualization", () => {
     expect(result.days.at(-1)?.sleep).toMatchObject({ seconds: 43200, napSeconds: 3600, nightSeconds: 39600, hasConflict: false });
     expect(result.days.at(-1)?.sleep?.records.map(({ eventId }) => eventId)).toEqual(["night", "duplicate", "unclassified"]);
     expect(result.days.at(-1)?.metrics.sleepSeconds).toBe(30600);
-    expect(result.weeklyAverages?.classifiedSleep).toEqual({ napSeconds: 7200, nightSeconds: 0, count: 1 });
+    expect(result.weeklyAverages?.classifiedSleep).toEqual({ napSeconds: 7200, nightSeconds: 0, napCount: 1, count: 1 });
+  });
+
+  it("counts each eligible merged nap once and includes a night-only day in the daily average", () => {
+    const result = createAnalysisVisualization({ ...empty, events: [
+      event("nap", "SLEEP", "2026-08-26T09:00:00+09:00", "2026-08-26T10:00:00+09:00"),
+      event("overlap", "SLEEP", "2026-08-26T09:40:00+09:00", "2026-08-26T11:00:00+09:00"),
+      event("touching", "SLEEP", "2026-08-26T11:00:00+09:00", "2026-08-26T11:30:00+09:00"),
+      event("zero", "SLEEP", "2026-08-26T16:00:00+09:00", "2026-08-26T16:00:00+09:00"),
+      event("night", "SLEEP", "2026-08-27T20:00:00+09:00", "2026-08-28T06:00:00+09:00"),
+      event("today", "SLEEP", "2026-08-29T09:00:00+09:00", "2026-08-29T10:00:00+09:00"),
+    ] }, baby, "SEVEN_DAYS", weekNow);
+
+    expect(result.weeklyAverages?.classifiedSleep).toEqual({ napSeconds: 4500, nightSeconds: 18_000, napCount: 2, count: 2 });
   });
 
   it("keeps raw conflicts visible and excludes sleep that intersects a missing prior evening from averages", () => {

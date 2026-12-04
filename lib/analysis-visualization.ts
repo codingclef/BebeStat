@@ -29,7 +29,7 @@ export type FlowSleepBand = {
   kind: SleepKind | null;
 };
 
-type ClassifiedSleep = { napSeconds: number; nightSeconds: number };
+type ClassifiedSleep = { napSeconds: number; nightSeconds: number; napCount: number };
 type DailySleep = ClassifiedSleep & {
   records: FlowSleepBand[];
   seconds: number;
@@ -133,7 +133,7 @@ function sleepByDay(sleepRecords: FlowSleepBand[], from: number, today: number, 
   const getDay = (day: number) => {
     const existing = totals.get(day);
     if (existing) return existing;
-    const sleep: DailySleep = { records: [], seconds: 0, napSeconds: 0, nightSeconds: 0, hasOverlap: false, hasConflict: false, hasIncomplete: false };
+    const sleep: DailySleep = { records: [], seconds: 0, napSeconds: 0, nightSeconds: 0, napCount: 0, hasOverlap: false, hasConflict: false, hasIncomplete: false };
     totals.set(day, sleep);
     return sleep;
   };
@@ -163,7 +163,10 @@ function sleepByDay(sleepRecords: FlowSleepBand[], from: number, today: number, 
       const total = getDay(owner);
       const seconds = (end - start) / 1000;
       total.seconds += seconds;
-      if (kind === "NAP") total.napSeconds += seconds;
+      if (kind === "NAP") {
+        total.napSeconds += seconds;
+        total.napCount++;
+      }
       if (kind === "NIGHT") total.nightSeconds += seconds;
       total.hasIncomplete ||= crossesIncomplete(start, end);
     }
@@ -277,6 +280,7 @@ function createWeek(
     classifiedSleep: classifiedCount ? {
       napSeconds: classifiedSamples.reduce((sum, item) => sum + item.napSeconds, 0) / classifiedCount,
       nightSeconds: classifiedSamples.reduce((sum, item) => sum + item.nightSeconds, 0) / classifiedCount,
+      napCount: classifiedSamples.reduce((sum, item) => sum + item.napCount, 0),
       count: classifiedCount,
     } : null,
   };
