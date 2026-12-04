@@ -1702,7 +1702,7 @@ for (const appearance of [
   { locale: "ko" as const, theme: "light" as const },
   { locale: "ja" as const, theme: "dark" as const },
 ]) {
-  test(`hides deferred menus and shows the app version in ${appearance.locale}/${appearance.theme}`, async ({ page }) => {
+  test(`hides deferred menus and opens version history offline in ${appearance.locale}/${appearance.theme}`, async ({ page, context }) => {
     const korean = appearance.locale === "ko";
     await configureDevice(page, appearance.locale, appearance.theme);
     await onboard(page, appearance.locale);
@@ -1717,6 +1717,27 @@ for (const appearance of [
     const footer = settings.locator(".about-prototype");
     await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
     await expect(footer.getByText(korean ? "로컬 모드" : "ローカルモード", { exact: true })).toBeVisible();
+
+    const historyLabel = korean ? "업데이트 내역" : "更新履歴";
+    const versionButton = footer.getByRole("button", { name: `HARUWA ${version} ${historyLabel}`, exact: true });
+    await context.setOffline(true);
+    await versionButton.click();
+    const history = page.getByRole("dialog", { name: historyLabel, exact: true });
+    const versions = history.getByRole("heading", { level: 3 });
+    await expect(versions.first()).toHaveText(`v${version}`);
+    await expect(history.getByRole("heading", { name: "v0.3.13", exact: true })).toBeVisible();
+    await expect(history.getByText(korean ? /파스텔 색상/ : /パステルカラー/)).toBeVisible();
+    await versions.last().scrollIntoViewIfNeeded();
+    const close = history.getByRole("button", { name: korean ? "닫기" : "閉じる", exact: true });
+    await expect(close).toBeInViewport();
+    await close.click();
+    await expect(history).toHaveCount(0);
+    await expect(versionButton).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(history).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(history).toHaveCount(0);
+    await expect(versionButton).toBeFocused();
     await assertNoHorizontalOverflow(page);
   });
 
