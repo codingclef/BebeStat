@@ -10,6 +10,7 @@ import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib
 import { findRecordingIncompleteRange, recordingIncompleteEventRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
+import { releaseNotes } from "@/lib/release-notes";
 import type { DevelopmentGuide } from "@/lib/development-guides";
 import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinutes, MAX_FEEDING_INTERVAL_HOURS, nextFeedingEstimate, type FeedingIntervals, type NextFeedingEstimate } from "@/lib/next-feeding";
 import { familyRecorderLabel } from "@/lib/family-recorder";
@@ -46,7 +47,7 @@ import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "development" | "issues" | "settings";
-type EntrySheet = "breast" | "bottle" | "baby" | "other" | null;
+type EntrySheet = "breast" | "bottle" | "baby" | "other" | "release-notes" | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
@@ -77,6 +78,7 @@ const copy = {
     startedAt: "시작 시각", endedAt: "종료 시각", inProgress: "진행 중", timeUnavailable: "시각 확인 필요",
     recordedBy: "기록한 사람", close: "닫기", preferences: "앱 설정", language: "표시 언어", theme: "화면 테마",
     system: "시스템", light: "밝게", dark: "어둡게", familyMode: "가족 베타", localMode: "로컬 모드", localOnly: "기록은 이 기기에 저장돼요.",
+    releaseNotes: "업데이트 내역",
     undone: "실행 취소", togetherStool: "대변도 함께", togetherUrine: "소변도 함께", breastSideTitle: "어느 쪽부터 시작할까요?",
     breastSideHelp: "실제로 먼저 수유할 쪽을 선택하면 타이머가 시작돼요.", startLeft: "왼쪽부터", startRight: "오른쪽부터",
     bottleTitle: "젖병 수유", bottleHelp: "먹인 내용과 아기가 실제로 먹은 양을 기록해주세요.", milkType: "먹인 내용", formula: "분유", expressedMilk: "유축 모유", quickAmount: "빠른 선택",
@@ -93,6 +95,7 @@ const copy = {
     startedAt: "開始時刻", endedAt: "終了時刻", inProgress: "進行中", timeUnavailable: "時刻の確認が必要",
     recordedBy: "記録者", close: "閉じる", preferences: "アプリ設定", language: "表示言語", theme: "画面テーマ",
     system: "システム", light: "ライト", dark: "ダーク", familyMode: "家族ベータ", localMode: "ローカルモード", localOnly: "記録はこの端末に保存されます。",
+    releaseNotes: "更新履歴",
     undone: "元に戻す", togetherStool: "うんちも追加", togetherUrine: "おしっこも追加", breastSideTitle: "どちらから始めますか？",
     breastSideHelp: "最初に授乳する側を選ぶと、タイマーが始まります。", startLeft: "左から", startRight: "右から",
     bottleTitle: "哺乳びんで授乳", bottleHelp: "飲ませた内容と、実際に飲んだ量を記録してください。", milkType: "飲ませた内容", formula: "ミルク", expressedMilk: "搾母乳", quickAmount: "クイック選択",
@@ -953,7 +956,10 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
           </section>}
           <section className="about-prototype">
             <span>{remoteEnabled ? t.familyMode : t.localMode}</span>
-            <strong>HARUWA {appVersion}</strong>
+            <button className="release-notes-trigger" type="button" aria-haspopup="dialog" onClick={() => setEntrySheet("release-notes")}>
+              <strong>HARUWA {appVersion}</strong>
+              <span>{t.releaseNotes}<ChevronIcon /></span>
+            </button>
             <p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p>
           </section>
         </div>
@@ -961,8 +967,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
 
       {view !== "timer" && view !== "development" && view !== "issues" && <nav className="bottom-nav" aria-label={locale === "ko" ? "주 메뉴" : "メインメニュー"}><button className={view === "home" ? "active" : ""} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button><button className={view === "timeline" ? "active" : ""} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button><button className="nav-record" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{t.record}</span></button><button className={view === "analysis" ? "active" : ""} onClick={() => navigate("analysis")}><TimelineIcon /><span>{t.analysis}</span></button><button className={view === "settings" ? "active" : ""} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button></nav>}
 
-      {entrySheet && entrySheet !== "other" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
+      {entrySheet && entrySheet !== "other" && entrySheet !== "release-notes" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}
+      {entrySheet === "release-notes" && <ReleaseNotesSheet locale={locale} onClose={() => setEntrySheet(null)} />}
 
       {editingId && (() => {
         const recent = data.snapshot.events.find((item) => item.id === editingId);
@@ -1086,7 +1093,29 @@ function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly
   );
 }
 
-function EntrySheetView({ type, locale, bottleAmount, setBottleAmount, bottleUnknown, setBottleUnknown, bottleMilkType, setBottleMilkType, bottleDurationMinutes, setBottleDurationMinutes, bottleDurationSeconds, setBottleDurationSeconds, canSaveBottle, onSaveBottle, onStartTimer, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onCreateBaby, onClose }: { type: Exclude<EntrySheet, null>; locale: Locale; bottleAmount: string; setBottleAmount: (value: string) => void; bottleUnknown: boolean; setBottleUnknown: (value: boolean) => void; bottleMilkType: MilkType | null; setBottleMilkType: (value: MilkType) => void; bottleDurationMinutes: string; setBottleDurationMinutes: (value: string) => void; bottleDurationSeconds: string; setBottleDurationSeconds: (value: string) => void; canSaveBottle: boolean; onSaveBottle: () => void; onStartTimer: (side: "LEFT" | "RIGHT") => void; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onCreateBaby: () => void; onClose: () => void }) {
+function ReleaseNotesSheet({ locale, onClose }: { locale: Locale; onClose: () => void }) {
+  const t = copy[locale];
+  return (
+    <div className="entry-backdrop" onMouseDown={onClose}>
+      <section className="entry-sheet release-notes-sheet" role="dialog" aria-modal="true" aria-labelledby="release-notes-title" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
+        <header>
+          <h2 id="release-notes-title">{t.releaseNotes}</h2>
+          <button className="entry-close" type="button" onClick={onClose}>{t.close}</button>
+        </header>
+        <div className="release-notes-list" tabIndex={0}>
+          {releaseNotes.map(({ version, changes }) => (
+            <section key={version}>
+              <h3>v{version}</h3>
+              <ul>{changes.map((change) => <li key={change.ko}>{change[locale]}</li>)}</ul>
+            </section>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function EntrySheetView({ type, locale, bottleAmount, setBottleAmount, bottleUnknown, setBottleUnknown, bottleMilkType, setBottleMilkType, bottleDurationMinutes, setBottleDurationMinutes, bottleDurationSeconds, setBottleDurationSeconds, canSaveBottle, onSaveBottle, onStartTimer, babyName, setBabyName, birthDate, setBirthDate, birthTime, setBirthTime, onCreateBaby, onClose }: { type: Exclude<EntrySheet, "other" | "release-notes" | null>; locale: Locale; bottleAmount: string; setBottleAmount: (value: string) => void; bottleUnknown: boolean; setBottleUnknown: (value: boolean) => void; bottleMilkType: MilkType | null; setBottleMilkType: (value: MilkType) => void; bottleDurationMinutes: string; setBottleDurationMinutes: (value: string) => void; bottleDurationSeconds: string; setBottleDurationSeconds: (value: string) => void; canSaveBottle: boolean; onSaveBottle: () => void; onStartTimer: (side: "LEFT" | "RIGHT") => void; babyName: string; setBabyName: (value: string) => void; birthDate: string; setBirthDate: (value: string) => void; birthTime: string; setBirthTime: (value: string) => void; onCreateBaby: () => void; onClose: () => void }) {
   const t = copy[locale];
   const [maxBirthDate] = useState(() => localDateKey(new Date()));
   const title = type === "breast" ? t.breastSideTitle : type === "bottle" ? t.bottleTitle : t.addBaby;

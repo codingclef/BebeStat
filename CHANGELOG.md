@@ -1,5 +1,7 @@
 # Changelog
 
+The app's Korean and Japanese release notes live in [`lib/release-notes.ts`](lib/release-notes.ts). When bumping the production app version, add the new version at the top with concise user-visible changes in both languages.
+
 ## 0.3.3 — 2026-08-30
 
 - Allow accepted parents to request a new OTP after their one-time invitation is consumed.
