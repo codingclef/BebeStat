@@ -3565,9 +3565,7 @@ button.sync-status {
 .quality-window span { color: var(--ink-secondary); font-size: 0.66rem; line-height: 1.55; }
 .quality-window.active { border-color: var(--sun); background: var(--sun-soft); }
 .quality-section button,
-.hospital-entry-setting > button,
 .development-entry-setting > button,
-.ai-entry-setting > a,
 .backup-entry-setting > a {
   display: inline-grid;
   place-items: center;

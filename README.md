@@ -26,7 +26,6 @@ HARUWA(하루와 / ハルワ)는 일본에서 생활하는 한국인 부모가 �
 - 빈 owner 가족에서 백업 내용을 아이별 기록 수로 미리 확인하고 선택 복원하는 암호화 backup 복구
 - 수면 시작·종료·수정, 체중·체온·특이사항 원자료 기록
 - 기록 누락·동기화 상태를 포함한 데이터 품질과 개인 24시간 baseline 비교
-- 일본어 기본 병원 모드, CSV 내보내기와 인쇄/PDF 저장
 - 현재 월령에 맞는 한국어·일본어 성장·놀이 카드와 출처·안전 안내
 - 최근 120일 bounded 화면 snapshot, 삭제 없는 타임라인 구간 조회와 browser 영구 저장 요청
 - CSP 등 browser 보안 header, modal focus 격리와 한국어·일본어 document 언어
@@ -70,7 +69,7 @@ Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `HARUWA_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `HARUWA_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
 
-v0.4 AI는 모든 flag가 기본 비활성인 fail-closed 기능이다. 내부 검증은 `HARUWA_AI_PROVIDER=mock`, 초대된 부모 2명 production beta는 [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)에 따라 `HARUWA_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `HARUWA_AI_UI_PREVIEW_ENABLED=true`일 때만 열리며 실제 provider를 켜면 두 부모가 `family-beta-v2` 동의에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
+AI flag는 기본 비활성이다. 내부 검증은 `HARUWA_AI_PROVIDER=mock`을 사용한다. [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)의 부모 2인 가족 beta를 활성화하는 환경은 `HARUWA_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `HARUWA_AI_UI_PREVIEW_ENABLED=true`일 때만 직접 열 수 있으며, 실제 provider를 켜면 두 부모가 `family-beta-v2`에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
 
 가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
 
@@ -80,5 +79,5 @@ v0.4 AI는 모든 flag가 기본 비활성인 fail-closed 기능이다. 내부 �
 - Supabase 환경 변수가 없는 개발·배포 환경은 기존 local-only 모드로 안전하게 동작합니다.
 - 원격 프로젝트에 migration을 적용하기 전에는 인증·원격 복구가 활성화되지 않습니다.
 - 소유권 이전, Realtime, 공개 서비스 운영 기능은 아직 제공하지 않습니다.
-- v0.4 AI는 초대된 가족 2인 beta에서만 제공하며, feature flag가 없거나 provider가 잘못되면 닫힙니다. 의료인이 검수한 증상별 Safety Card는 아직 제공하지 않습니다.
+- `더보기`의 `AI에게 묻기`와 `병원에 보여주기` 메뉴 제공은 [보류 중](docs/product/roadmap-ko.md)입니다.
 - 주요 대상 기기는 iPhone 17과 Galaxy Z Flip7입니다.

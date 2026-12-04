@@ -1,6 +1,6 @@
 # HARUWA 제품 로드맵
 
-> 갱신일: 2026-09-07
+> 갱신일: 2026-12-04
 > 현재 production 사양: [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)
 
 이 문서는 아직 제공하지 않는 기능만 관리한다. 구현과 production 배포가 끝난 기능은 현재 사양으로 옮긴다.
@@ -16,7 +16,6 @@
 
 - Realtime을 변경 알림으로 검토하되 누락 복구 pull은 유지
 - Realtime 도입 뒤 30초 polling의 유지·완화·대체를 실제 부하로 결정
-- 병원용 일본어 문구를 실사용 검토 후 다듬기
 - 충분한 실제 기록이 모인 뒤 개인 baseline 문구와 지표별 기준을 재검토
 
 ## v0.3 후속 안정화
@@ -28,9 +27,14 @@
 - 재태기간을 실제로 입력할 필요가 확인되면 DB 변경 전 교정 연령 정책과 의료진 검수부터 확정
 - 콘텐츠 규모와 갱신 빈도가 커질 때만 서명된 read-only 원격 manifest 또는 CMS 검토
 
+## 병원 모드 재개
+
+- `더보기 → 병원에 보여주기` 제공을 보류한다. 기존 화면은 24시간·48시간·7일 범위의 기록을 일본어 또는 한국어로 요약하고 CSV·PDF 출력을 지원한다. 자유 메모는 선택 시에만 포함한다.
+- 재개 시 병원용 일본어 문구와 방금 저장한 기록의 반영 여부를 검토한다.
+
 ## v0.4 AI 대화
 
-구현 상태: OpenAI Responses adapter, DB 비용 상한과 합성 평가 44건을 완료했고 초대된 부모 2명 전용 production 가족 beta를 활성화한다. 의료 검수 전 예외 범위는 [`ADR 0022`](../decisions/0022-family-beta-ai-activation-without-medical-review.md)에 고정한다.
+제공 상태: `더보기 → AI에게 묻기` 메뉴 제공을 보류하고 앱은 v0.3 계열을 유지한다. OpenAI Responses adapter, DB 비용 상한과 합성 평가 44건은 구현했다. 서버 플래그로 열 수 있는 미리보기와 가족 beta의 활성화 조건은 [현재 사양](current-v0.3-spec-ko.md#9-ai-메뉴-보류와-미리보기)과 [`ADR 0022`](../decisions/0022-family-beta-ai-activation-without-medical-review.md)를 따른다.
 
 - ChatGPT와 유사한 일반 대화 화면
 - 질문 주제가 아니라 개인 기록 사용 여부를 `일반 정보로 답변 / {아이 이름}에게 맞춰 답변`으로 명확히 선택
