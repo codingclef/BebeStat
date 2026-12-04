@@ -301,6 +301,42 @@ describe("CareRepository", () => {
     expect(await db.localMutations.where("entityId").equals(observationId).count()).toBe(1);
   });
 
+  it("updates an open sleep's start and preserves a finish when the edit omits the end", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startSleep(baby.id, "2026-08-25T00:00:00.000Z");
+    const change = { eventId, babyId: baby.id, occurredAt: "2026-08-24T23:45:00.000Z", note: null };
+    await repository.updateEvent(change);
+    expect(await db.careEvents.get(eventId)).toMatchObject({ occurredAt: change.occurredAt, endedAt: null });
+
+    const endedAt = "2026-08-25T00:30:00.000Z";
+    await repository.finishSleep(eventId, endedAt);
+    const laterEdit = { ...change, occurredAt: "2026-08-24T23:40:00.000Z" };
+    await repository.updateEvent(laterEdit);
+    await expect(repository.updateEvent({ ...laterEdit, endedAt: null })).rejects.toThrow("Completed sleep requires an end time");
+    expect(await db.careEvents.get(eventId)).toMatchObject({ occurredAt: laterEdit.occurredAt, endedAt, version: 4 });
+    expect(await db.localMutations.where("entityId").equals(eventId).count()).toBe(4);
+  });
+
+  it("keeps a recently backdated open sleep finishable outside the snapshot history", async () => {
+    const baby = await createBaby();
+    const eventId = await repository.startSleep(baby.id);
+    const occurredAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    await repository.updateEvent({ eventId, babyId: baby.id, occurredAt, note: null });
+    const open = (await db.careEvents.get(eventId))!;
+    await db.careEvents.bulkPut([
+      { ...open, id: crypto.randomUUID(), scopeId: "another-family" },
+      { ...open, id: crypto.randomUUID(), deletedAt: open.updatedAt },
+      { ...open, id: crypto.randomUUID(), updatedAt: occurredAt },
+    ]);
+    expect((await repository.snapshot(1)).events.map((event) => event.id)).toEqual([eventId]);
+
+    await repository.finishSleep(eventId);
+    expect((await repository.snapshot(1)).events).toEqual([]);
+    expect((await repository.timelineSnapshot(baby.id, Date.parse(occurredAt), "SLEEP")).events).toContainEqual(
+      expect.objectContaining({ id: eventId, occurredAt, endedAt: expect.any(String) }),
+    );
+  });
+
   it("rejects out-of-range measurements before writing local data or mutations", async () => {
     const baby = await createBaby();
     await db.localMutations.clear();

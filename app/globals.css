@@ -3277,6 +3277,9 @@ button.sync-status {
   outline-offset: 3px;
 }
 
+.datetime-input-frame:has(input[aria-invalid="true"]) { border-color: var(--danger); }
+.form-error.datetime-input-error { margin: 0; }
+
 .datetime-input-value {
   display: flex;
   width: 100%;
@@ -3619,7 +3622,10 @@ button.sync-status {
 .other-record-sheet .sheet-form,
 .v02-edit-sheet .edit-form { display: grid; gap: var(--space-sm); }
 .other-record-sheet .sheet-form label,
-.v02-edit-sheet .edit-form label { display: grid; min-width: 0; gap: var(--space-xs); color: var(--ink-secondary); font-size: 0.7rem; font-weight: 700; }
+.v02-edit-sheet .edit-form :is(label, .sleep-end-status) { display: grid; min-width: 0; gap: var(--space-xs); color: var(--ink-secondary); font-size: 0.7rem; font-weight: 700; }
+
+.sleep-end-status .datetime-input-frame { border-color: var(--line); }
+.sleep-end-status .datetime-input-value { color: var(--ink-secondary); }
 .other-record-sheet select,
 .other-record-sheet textarea,
 .v02-edit-sheet select,

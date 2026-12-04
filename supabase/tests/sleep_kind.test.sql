@@ -21,6 +21,8 @@ declare
   v_event_id uuid := gen_random_uuid();
   v_started_at timestamptz := now() - interval '12 hours';
   v_ended_at timestamptz := now() - interval '1 hour';
+  v_corrected_start timestamptz := v_started_at - interval '15 minutes';
+  v_corrected_end timestamptz := v_ended_at + interval '5 minutes';
   v_open jsonb := jsonb_build_object('id', v_event_id, 'babyId', '93939393-9393-4393-8393-939393939393',
     'eventType', 'SLEEP', 'occurredAt', v_started_at, 'createdAt', v_started_at, 'updatedAt', v_started_at);
   v_finish jsonb := v_open || jsonb_build_object('endedAt', v_ended_at, 'updatedAt', v_ended_at);
@@ -71,6 +73,27 @@ begin
   exception when invalid_parameter_value then null;
   end;
 
+  v_result := public.sync_care_event_v2(v_base || jsonb_build_object('editId', gen_random_uuid(),
+    'event', v_open || jsonb_build_object('occurredAt', v_corrected_start, 'updatedAt', now() - interval '4 minutes')));
+  if v_result ->> '_syncOutcome' is distinct from 'APPLIED'
+    or (v_result ->> 'occurred_at')::timestamptz is distinct from v_corrected_start
+    or (v_result ->> 'ended_at')::timestamptz is distinct from v_ended_at
+  then raise exception 'an open-copy start correction lost the synced end: %', v_result; end if;
+
+  v_result := public.sync_care_sleep_event(v_base || jsonb_build_object('editId', gen_random_uuid(),
+    'event', v_open || jsonb_build_object('occurredAt', v_corrected_end, 'updatedAt', now() - interval '3 minutes'),
+    'sleepKindEdit', v_label || jsonb_build_object('kind', 'NAP', 'id', gen_random_uuid(), 'editedAt', now() - interval '3 minutes', 'only', false)));
+  if v_result ->> '_syncOutcome' is distinct from 'APPLIED'
+    or (v_result ->> 'occurred_at')::timestamptz is distinct from v_corrected_start
+    or (v_result ->> 'ended_at')::timestamptz is distinct from v_ended_at
+    or v_result ->> 'sleep_kind' is distinct from 'NAP'
+  then raise exception 'invalid open-copy start changed the saved interval or lost the category: %', v_result; end if;
+
+  v_result := public.sync_care_event_v2(v_base || jsonb_build_object('editId', gen_random_uuid(),
+    'event', v_finish || jsonb_build_object('occurredAt', v_corrected_start, 'endedAt', v_corrected_end, 'updatedAt', now() - interval '2 minutes')));
+  if (v_result ->> 'ended_at')::timestamptz is distinct from v_corrected_end
+  then raise exception 'explicit end correction was lost: %', v_result; end if;
+
   perform set_config('request.jwt.claim.sub', '94949494-9494-4494-8494-949494949494', true);
   begin
     perform public.sync_care_sleep_event(v_base || jsonb_build_object('sleepKindEdit', v_label));
@@ -80,15 +103,16 @@ begin
   perform set_config('request.jwt.claim.sub', '91919191-9191-4191-8191-919191919191', true);
 
   v_result := public.sync_care_event_v2(v_base || jsonb_build_object(
-    'event', v_finish || jsonb_build_object('deletedAt', now(), 'updatedAt', now()), 'editId', gen_random_uuid()));
+    'event', v_open || jsonb_build_object('endedAt', null, 'deletedAt', now(), 'updatedAt', now()), 'editId', gen_random_uuid()));
   v_result := public.sync_care_sleep_event(v_base || jsonb_build_object('sleepKindEdit',
     v_label || jsonb_build_object('id', gen_random_uuid(), 'editedAt', now())));
-  if v_result ->> 'deleted_at' is null or v_result ->> 'sleep_kind' is not null
+  if v_result ->> 'deleted_at' is null or v_result ->> 'sleep_kind' is distinct from 'NAP'
+    or (v_result ->> 'ended_at')::timestamptz is distinct from v_corrected_end
   then raise exception 'category edit changed a tombstoned sleep: %', v_result; end if;
 end;
 $$;
 
 reset role;
-select pass('sleep category stays independent of legacy interval edits and cursor');
+select pass('sleep edits preserve a synced end, independent classification, and cursor ordering');
 select * from finish();
 rollback;

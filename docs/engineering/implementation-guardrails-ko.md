@@ -28,7 +28,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 5. pending mutation이 있는 remote entity는 덮어쓰지 않고 cursor도 그 row 너머로 이동하지 않는다.
 6. 로그아웃은 pending mutation을 확인하고, 동기화 완료 후 해당 family scope의 로컬 건강 데이터를 제거한다.
 7. IndexedDB schema migration은 forward-only transaction으로 작성한다. 실패했다고 DB를 초기화하거나 기존 table을 통째로 지우지 않는다.
-8. 기본 화면 snapshot은 기간 상한을 둔다. 오래된 원자료는 삭제하지 않고 compound index를 사용한 명시적 구간 조회로만 추가한다.
+8. 기본 화면 snapshot은 기간 상한을 둔다. 오래된 원자료는 삭제하지 않고 compound index로 명시적으로 조회한다. 시작 시각을 기간 밖으로 옮긴 진행 중 수면은 같은 기간의 수정 시각 인덱스에서 찾아 홈에서 종료할 수 있게 한다.
 9. 지원하는 browser에서는 `navigator.storage.persist()`를 한 번 요청하되 거절·미지원이 기록 실패가 되어서는 안 된다.
 10. 측정값 range validation은 UI, repository, 백업 복원, sync 전송, DB constraint에 같은 기준으로 적용한다. 어느 한 경로도 IndexedDB 직접 입력을 신뢰하지 않는다.
 11. 지원하는 모든 care event는 repository 저장 전 입력 검증과 sync 직전 공통 bundle 검증을 거친다. 확인 화면은 그 공통 판정 결과의 기록 종류·시각·현재값·이유를 표시하며 별도 원격 조회나 sync trigger를 만들지 않는다.
@@ -90,6 +90,7 @@ Supabase 장애 당시 구형 `VERSION_CONFLICT`를 재시도 가능한 오류�
 9. 복원 UI는 raw payload를 노출하지 않고, 현재 family에서 archive되지 않은 아이에 속하며 완결된 형식만 복원 가능하게 한다.
 10. `sync_care_event_v2` 같은 확장 wrapper는 기존 LWW core를 한 번만 호출하고 `APPLIED`일 때만 상세 table을 변경한다. wrapper 자기 호출, trigger 기반 재호출, stale/duplicate 상세 재적용은 금지한다.
 11. 수면 분류는 독립 수정 시각과 ID로 판정한다. 분류만 수정할 때 기록의 시작·종료·삭제 상태나 원래 LWW 시각을 바꾸지 않는다. 시간 수정과 분류가 한 group에 있으면 한 RPC에서 각각 판정한다. ([ADR 0025](../decisions/0025-explicit-sleep-classification.md))
+12. 진행 중 수면의 수정 화면은 저장 입력에서 종료 시각을 생략한다. 서버에 종료가 저장된 뒤 열린 사본이 LWW에서 이겨도 실제 종료를 보존한다. 요청한 시작이 그 종료보다 늦으면 저장된 시작도 유지한다. 이 예외는 기존 RPC의 승인·재시도 규칙을 사용한다. ([ADR 0027](../decisions/0027-preserve-completed-sleep-end.md))
 
 revision history 필수 회귀 테스트:
 
