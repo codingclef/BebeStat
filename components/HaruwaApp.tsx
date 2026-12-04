@@ -156,7 +156,8 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
   if (event.eventType === "DIAPER") {
     const detail = maps.diapers.get(event.id);
     const parts = [detail?.hasUrine ? copy[locale].urine : null, detail?.hasStool ? copy[locale].stool : null].filter(Boolean);
-    return { kind: "diaper" as const, title: locale === "ko" ? "기저귀" : "おむつ", detail: parts.join(" + ") };
+    const diaperTone = detail?.hasStool ? "stool" : detail?.hasUrine ? "urine" : undefined;
+    return { kind: "diaper" as const, title: locale === "ko" ? "기저귀" : "おむつ", detail: parts.join(" + "), diaperTone };
   }
   const feeding = maps.feeding.get(event.id);
   if (feeding?.method === "BOTTLE") {
@@ -762,9 +763,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
               </div>
             </div>
             <div className="metric-row">
-              <div><strong>{metrics.feeding}</strong><span>{t.feeding}</span></div>
-              <div><strong>{metrics.urine}</strong><span>{t.urine}</span></div>
-              <div><strong>{metrics.stool}</strong><span>{t.stool}</span></div>
+              <div className="record-feeding"><strong>{metrics.feeding}</strong><span>{t.feeding}</span></div>
+              <div data-diaper="urine"><strong>{metrics.urine}</strong><span>{t.urine}</span></div>
+              <div data-diaper="stool"><strong>{metrics.stool}</strong><span>{t.stool}</span></div>
             </div>
           </section>
 
@@ -778,10 +779,10 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             <p className="eyebrow" id="quick-title">{t.quick} · {activeBaby.displayName}</p>
             <div className="quick-grid">
               <button className="quick-action quick-primary" onClick={() => activeTimer ? openTimer() : setEntrySheet("breast")}><ClockIcon /><span>{activeTimer ? t.breastContinue : t.breastStart}</span></button>
-              <button className="quick-action" onClick={openBottleEntry}><BottleIcon /><span>{t.bottle}</span></button>
-              <button className="quick-action" onClick={() => void quickDiaper("urine")}><DropIcon /><span>{t.urine}</span></button>
-              <button className="quick-action" onClick={() => void quickDiaper("stool")}><DiaperIcon /><span>{t.stool}</span></button>
-              <button className={`quick-action${activeSleep ? " quick-sleeping" : ""}`} onClick={() => void toggleSleep().catch(() => undefined)}><MoonIcon /><span>{activeSleep ? (locale === "ko" ? "수면 종료" : "睡眠終了") : (locale === "ko" ? "수면 시작" : "睡眠開始")}</span></button>
+              <button className="quick-action record-bottle" onClick={openBottleEntry}><BottleIcon /><span>{t.bottle}</span></button>
+              <button className="quick-action" data-diaper="urine" onClick={() => void quickDiaper("urine")}><DropIcon /><span>{t.urine}</span></button>
+              <button className="quick-action" data-diaper="stool" onClick={() => void quickDiaper("stool")}><DiaperIcon /><span>{t.stool}</span></button>
+              <button className={`quick-action record-sleep${activeSleep ? " quick-sleeping" : ""}`} onClick={() => void toggleSleep().catch(() => undefined)}><MoonIcon /><span>{activeSleep ? (locale === "ko" ? "수면 종료" : "睡眠終了") : (locale === "ko" ? "수면 시작" : "睡眠開始")}</span></button>
               <button className="quick-action" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{locale === "ko" ? "다른 기록" : "その他"}</span></button>
             </div>
           </section>
@@ -995,7 +996,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
 function AppShell({ theme, children }: { theme: Theme; children: React.ReactNode }) {
   return (
     <main className="prototype-root" data-theme={theme}>
-      <aside className="brand-rail" aria-label="HARUWA"><div className="brand-lockup"><Image src="/icon.svg" alt="" width="64" height="64" priority /><div><strong>HARUWA</strong><span>하루와 · ハルワ</span></div></div><div className="brand-statement"><p>Quiet care,<br />one record at a time.</p><span>하루의 작은 기록이<br />안심이 되도록.</span></div><div className="prototype-key"><span><i className="key-dot key-sage" />한 손 기록</span><span><i className="key-dot key-sun" />기기 우선 저장</span><span><i className="key-dot key-ink" />야간 집중</span></div></aside>
+      <aside className="brand-rail" aria-label="HARUWA"><div className="brand-lockup"><Image src="/icon.svg" alt="" width="64" height="64" priority /><div><strong>HARUWA</strong><span>하루와 · ハルワ</span></div></div><div className="brand-statement"><p>Quiet care,<br />one record at a time.</p><span>하루의 작은 기록이<br />안심이 되도록.</span></div><div className="prototype-key"><span><i className="key-dot key-primary" />한 손 기록</span><span><i className="key-dot key-sun" />기기 우선 저장</span><span><i className="key-dot key-ink" />야간 집중</span></div></aside>
       <section className="app-frame" aria-label="HARUWA 앱">{children}</section>
     </main>
   );
@@ -1066,7 +1067,7 @@ function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly
           }
         }
         return (
-          <article className={`record-row record-${display.kind}`} key={event.id}>
+          <article className={`record-row record-${display.kind}`} data-diaper={display.diaperTone} key={event.id}>
             <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : <PlusIcon />}</span><time dateTime={occurredAt}>{summaryTime}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
             <div className="record-expansion" data-open={isExpanded} inert={!isExpanded}>
               <div>
