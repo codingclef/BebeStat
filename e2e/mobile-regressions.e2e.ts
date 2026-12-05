@@ -1820,12 +1820,14 @@ for (const appearance of [
     await expect(settings.getByText(/AI에게 묻기|AIに聞く|병원에 보여주기|医療機関に見せる/)).toHaveCount(0);
     await expect(settings.locator('a[href="/ai-preview"]')).toHaveCount(0);
     await expect(settings.getByRole("button", { name: /병원 모드 열기|病院モードを開く/ })).toHaveCount(0);
-    const footer = settings.locator(".about-prototype");
+    const footer = settings.locator(".version-footer");
+    const modeLabel = korean ? "로컬 모드" : "ローカルモード";
     await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
-    await expect(footer.getByText(korean ? "로컬 모드" : "ローカルモード", { exact: true })).toBeVisible();
+    await expect(footer.getByText(modeLabel, { exact: true })).toBeVisible();
+    await expect(footer.locator("p")).toHaveText(korean ? "기록은 이 기기에 저장돼요." : "記録はこの端末に保存されます。");
 
     const historyLabel = korean ? "업데이트 내역" : "更新履歴";
-    const versionButton = footer.getByRole("button", { name: `HARUWA ${version} ${historyLabel}`, exact: true });
+    const versionButton = footer.getByRole("button", { name: `HARUWA ${version} ${modeLabel} ${historyLabel}`, exact: true });
     await context.setOffline(true);
     await versionButton.click();
     const history = page.getByRole("dialog", { name: historyLabel, exact: true });

@@ -1512,7 +1512,8 @@ button.sync-status {
   font-size: 0.92rem;
 }
 
-.setting-copy span {
+.setting-copy span,
+.version-footer > p {
   color: var(--ink-secondary);
   font-size: 0.72rem;
   line-height: 1.5;
@@ -2076,14 +2077,25 @@ button.sync-status {
   line-height: 1.55;
 }
 
+.version-footer {
+  display: grid;
+  gap: var(--space-xs);
+  padding-block: var(--space-xs);
+}
+
+.version-footer > p {
+  margin: 0;
+}
+
 .release-notes-trigger {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-content: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2xs) var(--space-xs);
   min-height: 44px;
-  padding: var(--space-2xs) 0;
+  padding: 0;
   border: 0;
   color: var(--ink);
   background: transparent;
@@ -2091,15 +2103,32 @@ button.sync-status {
   cursor: pointer;
 }
 
-.release-notes-trigger span {
+.version-identity {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-xs);
+  font-size: 0.92rem;
+}
+
+.version-mode {
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.release-notes-label {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2xs);
+  margin-inline-start: auto;
   color: var(--primary-strong);
   font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
-.release-notes-trigger svg {
+.release-notes-label svg {
   width: 1rem;
   height: 1rem;
   rotate: -90deg;
