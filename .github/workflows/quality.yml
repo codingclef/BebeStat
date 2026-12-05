@@ -13,6 +13,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  change-scope:
+    name: Classify PR changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs-only: ${{ steps.paths.outputs.docs-only }}
+      full-stack: ${{ steps.paths.outputs.full-stack }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - id: paths
+        shell: bash
+        run: |
+          # Compare the same merged tree that the PR jobs test to its base.
+          git rev-parse --verify HEAD^2 >/dev/null
+          paths=$(mktemp)
+          git diff --no-renames --name-only -z HEAD^1 HEAD -- > "$paths"
+          [[ -s "$paths" ]] || exit 0
+
+          docs_only=true
+          full_stack=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              AGENTS.md|README.md|docs/*.md) ;;
+              supabase/*) docs_only=false; full_stack=true ;;
+              *) docs_only=false ;;
+            esac
+          done < "$paths"
+          printf 'docs-only=%s\nfull-stack=%s\n' "$docs_only" "$full_stack" >> "$GITHUB_OUTPUT"
+
   code-quality:
     name: Code quality
     runs-on: ubuntu-latest
@@ -31,29 +63,53 @@ jobs:
 
   database-security:
     name: Database security
+    needs: change-scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       HARUWA_SMTP_PASSWORD: local-test-placeholder
+      DOCS_ONLY: ${{ needs.change-scope.result == 'success' && needs.change-scope.outputs.docs-only == 'true' }}
+      FULL_SUPABASE_STACK: ${{ needs.change-scope.result != 'success' || needs.change-scope.outputs.full-stack != 'false' }}
     steps:
+      - if: env.DOCS_ONLY == 'true'
+        run: echo 'Documentation-only PR. No database tests needed.'
       - uses: actions/checkout@v7
+        if: env.DOCS_ONLY != 'true'
       - uses: supabase/setup-cli@v3
+        if: env.DOCS_ONLY != 'true'
         with:
           version: 2.122.0 # shortcut: supports [inbucket], upgrade after migrating to [local_smtp]
       - run: supabase start
+        if: env.DOCS_ONLY != 'true' && env.FULL_SUPABASE_STACK == 'true'
+      - run: supabase db start
+        if: env.DOCS_ONLY != 'true' && env.FULL_SUPABASE_STACK != 'true'
       - run: supabase test db --local
+        if: env.DOCS_ONLY != 'true'
 
   mobile-regressions:
     name: Mobile regressions
+    needs: change-scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      DOCS_ONLY: ${{ needs.change-scope.result == 'success' && needs.change-scope.outputs.docs-only == 'true' }}
     steps:
+      - if: env.DOCS_ONLY == 'true'
+        run: echo 'Documentation-only PR. No browser tests needed.'
       - uses: actions/checkout@v7
+        if: env.DOCS_ONLY != 'true'
       - uses: actions/setup-node@v7
+        if: env.DOCS_ONLY != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: env.DOCS_ONLY != 'true'
       - run: npx playwright install --with-deps chromium webkit
+        if: env.DOCS_ONLY != 'true'
       - run: npm run test:e2e
+        if: env.DOCS_ONLY != 'true'
       - run: npm run test:e2e:sync
+        if: env.DOCS_ONLY != 'true'
