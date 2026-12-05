@@ -652,7 +652,7 @@ test("updates document language, permits zoom, and contains modal focus", async 
 
   await expect(page.locator("html")).toHaveAttribute("lang", "ja-JP");
   const viewport = await page.locator('meta[name="viewport"]').getAttribute("content");
-  expect(viewport ?? "").not.toContain("maximum-scale");
+  expect(viewport ?? "").not.toMatch(/maximum-scale|user-scalable/);
 
   const openButton = page.getByRole("button", { name: "記録", exact: true });
   await openButton.focus();
@@ -666,6 +666,30 @@ test("updates document language, permits zoom, and contains modal focus", async 
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('.entry-sheet[role="dialog"]')))).toBe(true);
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
   await expect(openButton).toBeFocused();
+});
+
+test("locks the existing viewport only in the installed mobile app", async ({ page, browserName }) => {
+  await page.addInitScript((ios) => {
+    if (ios) {
+      Object.defineProperty(navigator, "standalone", { value: true });
+    } else {
+      const matchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query) => query === "(display-mode: standalone) and (pointer: coarse)"
+        ? matchMedia("all")
+        : matchMedia(query);
+    }
+  }, browserName === "webkit");
+  await configureDevice(page);
+  await onboard(page);
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+
+  const viewport = page.locator('meta[name="viewport"]');
+  await expect(viewport).toHaveCount(1);
+  await expect(viewport).toHaveAttribute("content", [
+    "width=device-width", "initial-scale=1", "viewport-fit=cover",
+    "minimum-scale=1", "maximum-scale=1", "user-scalable=no",
+  ].join(", "));
 });
 
 test("groups records by the actual local calendar date", async ({ page }) => {
