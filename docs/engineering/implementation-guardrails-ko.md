@@ -162,7 +162,7 @@ revision history 필수 회귀 테스트:
 - iOS만 수정하고 끝내지 않는다. iPhone 17과 Galaxy Z Flip7의 portrait, PWA, 큰 글꼴, Flip flex mode를 함께 확인한다.
 - 가로 스크롤, safe-area 과다 여백, hinge 부근 핵심 정보 배치, native date/time input 잘림을 확인한다.
 - 주요 touch target은 최소 44×44 CSS px를 유지한다.
-- 문서 `lang`은 선택 언어와 같아야 하고 `maximum-scale=1`처럼 browser 확대를 막지 않는다.
+- 문서 `lang`은 선택 언어와 같아야 한다. Safari·Chrome 브라우저 탭의 확대를 유지하고, 모바일 홈 화면 앱에서만 뷰포트 배율을 1로 제한한다.
 - modal sheet는 뒤 화면을 inert/aria-hidden 처리하고 keyboard focus를 내부에 가둔 뒤 닫을 때 이전 control로 복원한다.
 - 빠른 기록이 사용자가 선택하지 않은 값이나 임의의 기본값을 저장하면 안 된다.
 - 여러 의미를 공유하는 입력(예: 젖병 수유의 분유/유축 모유)은 저장 전에 명시적으로 선택할 수 있어야 한다. 타임라인·수정·분석·병원·revision·backup 화면은 같은 domain 값을 사용하고 화면마다 이름을 추측하지 않는다.

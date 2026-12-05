@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { ServiceWorkerRegistration } from "@/components/ServiceWorkerRegistration";
 import "./globals.css";
 
@@ -33,7 +34,17 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ko">
-      <body>{children}<ServiceWorkerRegistration /></body>
+      <body>
+        {children}
+        <ServiceWorkerRegistration />
+        {/* Let React hydrate the original viewport before changing its content. */}
+        <Script id="installed-app-viewport" strategy="afterInteractive">{`
+          if (navigator.standalone === true || window.matchMedia("(display-mode: standalone) and (pointer: coarse)").matches) {
+            const viewport = document.querySelector('meta[name="viewport"]');
+            if (viewport) viewport.content += ", minimum-scale=1, maximum-scale=1, user-scalable=no";
+          }
+        `}</Script>
+      </body>
     </html>
   );
 }
