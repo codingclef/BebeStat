@@ -63,9 +63,11 @@ npm run db:test
 
 최초 clone에서는 `npm run hooks:install`로 저장소의 pre-push hook을 활성화한다. 이 hook은 `main` 직접 push 전에 typecheck·lint·단위 테스트·production build·모바일 회귀 검사를 실행한다.
 
-GitHub PR은 `Code quality`와 `Mobile regressions` 검사를 모두 통과한 뒤 `main`에 병합한다. 현재 비공개 GitHub Free 저장소는 서버의 required-check 기능을 사용할 수 없어 로컬 hook과 PR 확인으로 보완한다. 모바일 검사는 local-only production build 서버에서 iPhone 크기의 WebKit과 Galaxy Z Flip 접힘 크기의 Chromium을 실행하므로 Supabase에 요청을 보내지 않는다. 실제 Safari/Chrome picker와 물리적 hinge는 변경 화면 실기기 확인표로 보완한다.
+GitHub PR은 `Code quality`, `Database security`, `Mobile regressions` 검사를 통과한 뒤 `main`에 병합한다. 루트의 `AGENTS.md`, `README.md`, `docs/` 아래 Markdown만 바뀐 PR에서는 `Code quality`를 실행하고 나머지 두 검사에 문서 전용 판정 사유를 기록한다. `main` push에서는 전체 검사를 실행한다. 현재 비공개 GitHub Free 저장소는 서버의 required-check 기능을 사용할 수 없어 로컬 hook과 PR 확인으로 보완한다.
 
-Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬 `npm run db:test`를 모두 통과해야 한다. `Production health`는 6시간마다 앱 shell을 확인하고, `HARUWA_SUPABASE_URL`과 `HARUWA_SUPABASE_PUBLISHABLE_KEY` repository secret이 있으면 Auth/Data API도 확인한다. 운영 확인 절차는 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따른다.
+모바일 CI는 두 워커로 iPhone 크기의 WebKit과 Galaxy Z Flip 접힘 크기의 Chromium에서 같은 테스트를 실행한다. 기본 E2E는 local-only production build를 사용하고, 가족 동기화 검사는 별도 build에서 모의 Supabase 응답을 사용한다. 실제 Safari/Chrome picker와 물리적 hinge는 변경 화면 실기기 확인표로 보완한다.
+
+Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬 `npm run db:test`를 모두 통과해야 한다. DB CI는 `supabase/` 변경을 포함한 PR과 `main` push에서 전체 Supabase 스택을 시작한다. 그 외 테스트 대상 PR은 `supabase db start`로 PostgreSQL을 시작하고 같은 SQL 테스트를 실행한다. `Production health`는 6시간마다 앱 shell을 확인하고, `HARUWA_SUPABASE_URL`과 `HARUWA_SUPABASE_PUBLISHABLE_KEY` repository secret이 있으면 Auth/Data API도 확인한다. 운영 확인 절차는 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따른다.
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `HARUWA_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `HARUWA_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
 
