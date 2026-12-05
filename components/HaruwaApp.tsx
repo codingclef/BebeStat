@@ -11,7 +11,6 @@ import { findRecordingIncompleteRange, recordingIncompleteEventRange, RECORDING_
 import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import { releaseNotes } from "@/lib/release-notes";
-import type { DevelopmentGuide } from "@/lib/development-guides";
 import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinutes, MAX_FEEDING_INTERVAL_HOURS, nextFeedingEstimate, type FeedingIntervals, type NextFeedingEstimate } from "@/lib/next-feeding";
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
@@ -40,7 +39,8 @@ import {
 import { BackupRestorePanel } from "./BackupRestorePanel";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { DataIssuesView } from "./DataIssuesView";
-import { DevelopmentGuidesView, DevelopmentTipCard } from "./DevelopmentGuidesView";
+import { DevelopmentGuidesView } from "./DevelopmentGuidesView";
+import { OutfitCard } from "./OutfitCard";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
@@ -339,8 +339,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
   const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
-  const [developmentReturnView, setDevelopmentReturnView] = useState<"home" | "settings">("home");
-  const [developmentInitialGuide, setDevelopmentInitialGuide] = useState<DevelopmentGuide | null>(null);
   const notificationLinkHandledRef = useRef(false);
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
@@ -560,12 +558,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
       return;
     }
     setFeedingIntervalErrors((errors) => ({ ...errors, [field]: false }));
-  }
-
-  function openDevelopment(returnView: "home" | "settings", initialGuide: DevelopmentGuide | null = null) {
-    setDevelopmentReturnView(returnView);
-    setDevelopmentInitialGuide(initialGuide);
-    setView("development");
   }
 
   function openBabyEntry() {
@@ -790,7 +782,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             </div>
           </section>
 
-          <DevelopmentTipCard baby={activeBaby} locale={locale} now={tick} onOpen={(guide) => openDevelopment("home", guide)} />
+          <OutfitCard baby={activeBaby} locale={locale} now={tick} />
 
           <section className="recent-section" aria-labelledby="recent-title">
             <div className="section-heading"><p className="eyebrow" id="recent-title">{t.recent}</p><button onClick={() => navigate("timeline")}>{t.seeAll}</button></div>
@@ -865,7 +857,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
       }} />}
 
 
-      {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} initialGuide={developmentInitialGuide} onBack={() => navigate(developmentReturnView)} />}
+      {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} initialGuide={null} onBack={() => navigate("settings")} />}
 
       {view === "issues" && <DataIssuesView locale={locale} babies={data.snapshot.babies} issues={validationIssues} blockedCount={data.snapshot.blockedCount} onBack={() => navigate("settings")} onOpen={setEditingId} onDelete={async (eventId) => {
         await data.deleteEvent(eventId);
@@ -917,7 +909,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
           </section>
           <section className="setting-section development-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "성장·놀이" : "成長・あそび"}</strong><span>{locale === "ko" ? "현재 시기에 함께 해볼 수 있는 놀이와 안전 안내를 확인해요." : "今の時期に一緒にできるあそびと安全のポイントを確認できます。"}</span></div>
-            <button onClick={() => openDevelopment("settings")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
+            <button onClick={() => navigate("development")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
           </section>
           <section className="setting-section backup-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "기기 암호화 백업" : "端末の暗号化バックアップ"}</strong><span>{backupTimeLabel(lastBackupAt, locale)}</span></div>

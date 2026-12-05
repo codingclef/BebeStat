@@ -1,0 +1,38 @@
+.section { padding-top: var(--space-xl); }
+.card { padding: var(--space-md); border: 1px solid var(--line); border-radius: 1.15rem; background: var(--surface-raised); }
+.card h2 { margin: 0 0 var(--space-sm); font-family: var(--font-soft); font-size: 1rem; line-height: 1.4; letter-spacing: -.035em; }
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xs); padding: var(--space-2xs); border: 1px solid var(--line); background: var(--surface-soft); border-radius: 999px; }
+.tabs button { min-height: 2.75rem; padding: 0 var(--space-2xs); border: 0; border-radius: 999px; background: transparent; color: var(--ink-secondary); font-weight: 700; font-size: .78rem; cursor: pointer; }
+.tabs button[aria-selected="true"] { color: var(--on-primary); background: var(--primary); box-shadow: inset 0 0 0 1px var(--primary-mark); }
+.panel { margin-top: var(--space-sm); }
+.temperature { display: flex; justify-content: space-between; align-items: center; gap: var(--space-xs); min-height: 3rem; font-size: .76rem; font-weight: 700; color: var(--ink-secondary); }
+.temperature small { display: block; font-size: .68rem; }
+.stepper { display: grid; grid-template-columns: 2.75rem minmax(3.2rem, auto) 2.75rem; align-items: center; text-align: center; }
+.stepper button, .actions button, .places button, .areaButton { min-height: 2.75rem; padding: 0 var(--space-xs); border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); color: var(--primary-strong); font-weight: 700; cursor: pointer; }
+.stepper button { font-size: 1.15rem; line-height: 1; }
+.card button:disabled { opacity: .5; cursor: default; }
+.stepper output, .weather strong { font-variant-numeric: tabular-nums; font-size: 1.1rem; color: var(--ink); }
+.weather { display: flex; align-items: center; gap: var(--space-xs); overflow-wrap: anywhere; }
+.weather svg { flex: none; width: 1.4rem; height: 1.4rem; color: var(--sun-ink); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-xs); }
+.actions button, .places button, .areaButton { font-size: .75rem; }
+.areaButton { flex: none; }
+.actions .primary { color: var(--on-primary); background: var(--primary); border-color: var(--primary-mark); }
+.actions input { flex: 1; min-width: 8rem; min-height: 2.75rem; padding: 0 var(--space-xs); border: 1px solid var(--line-strong); border-radius: .7rem; background: var(--surface); color: var(--ink); font-size: 1rem; }
+.places { display: grid; gap: var(--space-2xs); margin: var(--space-xs) 0 0; padding: 0; list-style: none; }
+.places button { width: 100%; text-align: start; overflow-wrap: anywhere; }
+.items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xs); margin: var(--space-sm) 0 0; padding: var(--space-sm) 0 0; border-top: 1px solid var(--line); text-align: center; }
+.items[data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.items dt, .category { color: var(--ink-secondary); font-size: .68rem; line-height: 1.45; }
+.items dd, .extra li { display: grid; justify-items: center; align-content: start; gap: var(--space-2xs); margin: var(--space-2xs) 0 0; color: var(--ink); font-size: .8rem; font-weight: 700; line-height: 1.42; word-break: keep-all; overflow-wrap: anywhere; }
+.art { display: grid; place-items: center; width: min(4.5rem, 100%); aspect-ratio: 1; background-repeat: no-repeat; color: var(--ink-faint); font-size: 1.15rem; }
+.items[data-columns="4"] .art { width: min(4.125rem, 100%); }
+.extra { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-sm); margin: var(--space-xs) 0 0; padding: var(--space-xs) 0 0; border-top: 1px solid var(--line); list-style: none; }
+.extra li { width: 5rem; text-align: center; font-size: .73rem; }
+.extra .art { width: 2.75rem; }
+.note { margin: var(--space-sm) 0 0; color: var(--ink-secondary); font-size: .73rem; line-height: 1.55; word-break: keep-all; }
+.credit { display: inline-block; padding-block: var(--space-xs); color: var(--primary-strong); font-size: .68rem; }
+@container (max-width: 350px) {
+  .card { padding: var(--space-sm); }
+  .items[data-columns="4"] .art { width: min(3.5rem, 100%); }
+}

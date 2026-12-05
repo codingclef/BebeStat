@@ -4,11 +4,9 @@ import {
   DEVELOPMENT_CONTENT_VERSION,
   DEVELOPMENT_GUIDES,
   babyCalendarAgeDays,
-  developmentGuideDismissalKey,
   developmentGuidesForStage,
   developmentSource,
   developmentStageForAge,
-  homeDevelopmentGuide,
 } from "./development-guides";
 
 function baby(birthDate: string): Baby {
@@ -64,17 +62,6 @@ describe("age-based development guides", () => {
         expect(guide.nextReviewAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       }
     }
-  });
-
-  it("rotates the home guide daily and skips device-dismissed content", () => {
-    const child = baby("2026-08-22");
-    const today = new Date(2026, 7, 29, 12);
-    const tomorrow = new Date(2026, 7, 30, 12);
-    const guide = homeDevelopmentGuide(child, today)!;
-
-    expect(homeDevelopmentGuide(child, tomorrow)?.id).not.toBe(guide.id);
-    expect(homeDevelopmentGuide(child, today, [developmentGuideDismissalKey(guide)])?.id).not.toBe(guide.id);
-    expect(homeDevelopmentGuide(child, today, developmentGuidesForStage("NEWBORN").map(developmentGuideDismissalKey))).toBeNull();
   });
 
   it("keeps awake supervision, back-to-sleep, and clinician guidance on every tummy-time guide", () => {

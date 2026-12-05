@@ -1,4 +1,4 @@
-const CACHE_NAME = "haruwa-app-shell-v2";
+const CACHE_NAME = "haruwa-app-shell-v3";
 const APP_SHELL = [
   "/",
   "/rescue",
@@ -7,6 +7,11 @@ const APP_SHELL = [
   "/icon-192.png",
   "/icon-512.png",
   "/apple-touch-icon-v1.png",
+  "/outfits/clothes-v1.webp",
+  "/outfits/layers-v1.webp",
+  "/outfits/extras-v1.webp",
+  "/outfits/socks-hats-v1.webp",
+  "/outfits/winter-v1.webp",
 ];
 
 async function cacheResponse(cache, request) {

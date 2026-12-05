@@ -6,7 +6,6 @@ export type ThemePreference = "system" | Theme;
 
 export const LOCALE_STORAGE_KEY = "haruwa-locale";
 export const THEME_STORAGE_KEY = "haruwa-theme";
-export const DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY = "haruwa-dismissed-development-guides-daily-v1";
 export const FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
   breastMilkMinutes: "haruwa-next-feeding-breast-minutes-v2",
   formulaMinutes: "haruwa-next-feeding-formula-minutes-v2",
@@ -91,20 +90,6 @@ export async function updateFeedingInterval(storage: StorageReader & StorageWrit
     // shortcut: browsers without Web Locks use last-write-wins, add an IndexedDB fallback if these become supported targets.
     update();
   }
-}
-
-export function readDismissedDevelopmentGuides(storage: StorageReader, dateKey: string) {
-  try {
-    const value: unknown = JSON.parse(storage.getItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY) ?? "null");
-    if (!value || typeof value !== "object" || !("date" in value) || !("keys" in value) || value.date !== dateKey || !Array.isArray(value.keys)) return [];
-    return [...new Set(value.keys.filter((item): item is string => typeof item === "string"))].slice(-100);
-  } catch {
-    return [];
-  }
-}
-
-export function saveDismissedDevelopmentGuides(storage: StorageWriter, dateKey: string, keys: readonly string[]) {
-  storage.setItem(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY, JSON.stringify({ date: dateKey, keys: [...new Set(keys)].slice(-100) }));
 }
 
 export function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): Theme {
