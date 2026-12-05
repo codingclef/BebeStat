@@ -1513,12 +1513,16 @@ test("dismisses the weekly average sheet from its title and scrolls its body ind
   await drag(handle, 0, 90, "touchend", 2);
   await drag(body, 0, 90);
   await expect(sheet).toBeVisible();
+  expect(await scrollY()).toBe(backgroundY);
+
+  // Resizing the root font can reflow the page before the wheel input.
   await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
   const bodyBox = (await body.boundingBox())!;
   await page.mouse.move(bodyBox.x + bodyBox.width / 2, bodyBox.y + bodyBox.height / 2);
+  const wheelStart = await body.evaluate((element) => ({ backgroundY: window.scrollY, bodyY: element.scrollTop }));
   await page.mouse.wheel(0, 250);
-  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  expect(await scrollY()).toBe(backgroundY);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(wheelStart.bodyY);
+  expect(await scrollY()).toBe(wheelStart.backgroundY);
   await expect(close).toBeVisible();
   await assertNoHorizontalOverflow(page);
   await page.keyboard.press("Escape");
