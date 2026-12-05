@@ -4310,97 +4310,6 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 .hospital-actions button:first-child { color: var(--primary-strong); background: var(--surface); }
 
 /* v0.3: reviewed age-based development and play guides */
-.home-guide-section {
-  display: grid;
-  gap: var(--space-xs);
-  padding-top: var(--space-xl);
-}
-
-.home-guide-card {
-  position: relative;
-  display: grid;
-  width: 100%;
-  min-height: 9.5rem;
-  gap: var(--space-xs);
-  overflow: hidden;
-  padding: var(--space-lg);
-  border: 1px solid color-mix(in oklab, var(--guide-ink) 32%, var(--guide-fill));
-  border-radius: 1.15rem;
-  color: var(--ink);
-  background: var(--guide-fill);
-  text-align: start;
-  cursor: pointer;
-  isolation: isolate;
-}
-
-.home-guide-card::after {
-  position: absolute;
-  z-index: -1;
-  top: -2.5rem;
-  right: -2rem;
-  width: 8rem;
-  height: 8rem;
-  border-radius: 50%;
-  background: color-mix(in oklab, var(--guide-fill) 87%, var(--guide-ink));
-  content: "";
-}
-
-.home-guide-card:active {
-  transform: scale(0.99);
-}
-
-.home-guide-kicker,
-.home-guide-link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  color: var(--guide-ink);
-  font-size: 0.67rem;
-  font-weight: 800;
-}
-
-.home-guide-kicker svg {
-  width: 1rem;
-  height: 1rem;
-}
-
-.home-guide-card > strong {
-  max-width: 19rem;
-  font-family: var(--font-soft);
-  font-size: 1rem;
-  line-height: 1.35;
-  letter-spacing: -0.025em;
-}
-
-.home-guide-card > small {
-  max-width: 28rem;
-  color: var(--ink-secondary);
-  font-size: 0.68rem;
-  line-height: 1.55;
-}
-
-.home-guide-link {
-  margin-top: var(--space-2xs);
-}
-
-.home-guide-link svg {
-  width: 0.9rem;
-  height: 0.9rem;
-  transform: rotate(-90deg);
-}
-
-.home-guide-dismiss {
-  min-height: 2.75rem;
-  justify-self: end;
-  padding: 0 var(--space-xs);
-  border: 0;
-  color: var(--ink-faint);
-  background: transparent;
-  font-size: 0.64rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
 .development-screen {
   display: grid;
   min-width: 0;
@@ -4659,11 +4568,6 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 }
 
 @container (max-width: 350px) {
-  .home-guide-card {
-    min-height: 9rem;
-    padding: var(--space-md);
-  }
-
   .development-guide summary {
     min-height: 7rem;
   }

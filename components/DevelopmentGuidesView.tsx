@@ -2,22 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Baby, Locale } from "@/lib/domain";
-import { readDismissedDevelopmentGuides, saveDismissedDevelopmentGuides } from "@/lib/device-preferences";
 import {
   DEVELOPMENT_CONTENT_VERSION,
   DEVELOPMENT_STAGES,
   babyCalendarAgeDays,
-  developmentGuideDismissalKey,
   developmentGuidesForStage,
   developmentSource,
   developmentStageForAge,
-  homeDevelopmentGuide,
   type DevelopmentGuide,
   type DevelopmentGuideCategory,
   type DevelopmentStageId,
 } from "@/lib/development-guides";
-import { babyAgeLabel, localDateKey } from "@/lib/time";
-import { ArrowLeftIcon, ChevronIcon, SproutIcon } from "./Icons";
+import { babyAgeLabel } from "@/lib/time";
+import { ArrowLeftIcon, ChevronIcon } from "./Icons";
 
 const categoryLabels: Record<DevelopmentGuideCategory, Record<Locale, string>> = {
   CONNECTION: { ko: "교감", ja: "ふれあい" },
@@ -25,35 +22,6 @@ const categoryLabels: Record<DevelopmentGuideCategory, Record<Locale, string>> =
   MOVEMENT: { ko: "몸 움직임", ja: "からだ" },
   PLAY: { ko: "놀이", ja: "あそび" },
 };
-
-export function DevelopmentTipCard({ baby, locale, now, onOpen }: { baby: Baby; locale: Locale; now: number; onOpen: (guide: DevelopmentGuide) => void }) {
-  const today = localDateKey(now);
-  const [dismissals, setDismissals] = useState<{ date: string; keys: string[] }>(() => {
-    if (typeof window === "undefined") return { date: today, keys: [] };
-    const currentVersionPrefix = `${DEVELOPMENT_CONTENT_VERSION}:`;
-    return { date: today, keys: readDismissedDevelopmentGuides(window.localStorage, today).filter((key) => key.startsWith(currentVersionPrefix)) };
-  });
-  const dismissedGuideKeys = dismissals.date === today ? dismissals.keys : [];
-  const guide = homeDevelopmentGuide(baby, now, dismissedGuideKeys);
-  if (!guide) return null;
-  const text = guide.copy[locale];
-
-  function dismissGuide() {
-    const next = [...dismissedGuideKeys, developmentGuideDismissalKey(guide!)];
-    setDismissals({ date: today, keys: next });
-    saveDismissedDevelopmentGuides(window.localStorage, today, next);
-  }
-
-  return <section className="home-guide-section" aria-labelledby="home-guide-title">
-    <button className="home-guide-card" type="button" onClick={() => onOpen(guide)}>
-      <span className="home-guide-kicker"><SproutIcon />{locale === "ko" ? "지금 함께 해볼까요?" : "今、一緒にやってみませんか？"}</span>
-      <strong id="home-guide-title">{text.title}</strong>
-      <small>{text.summary}</small>
-      <span className="home-guide-link">{locale === "ko" ? "방법과 안전 안내 보기" : "方法と安全のポイントを見る"}<ChevronIcon /></span>
-    </button>
-    <button className="home-guide-dismiss" type="button" onClick={dismissGuide}>{locale === "ko" ? "오늘은 이 내용 그만 보기" : "今日はこの内容を表示しない"}</button>
-  </section>;
-}
 
 export function DevelopmentGuidesView({ baby, locale, now, initialGuide, onBack }: { baby: Baby; locale: Locale; now: number; initialGuide: DevelopmentGuide | null; onBack: () => void }) {
   const ageDays = babyCalendarAgeDays(baby, now);

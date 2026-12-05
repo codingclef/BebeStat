@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
-  DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY,
   FEEDING_INTERVAL_STORAGE_KEYS,
   LEGACY_FEEDING_INTERVAL_STORAGE_KEYS,
   LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   parseLocale,
   parseThemePreference,
-  readDismissedDevelopmentGuides,
   readDevicePreferences,
   readFeedingIntervals,
   resolveInitialLocale,
   resolveTheme,
   saveLocale,
-  saveDismissedDevelopmentGuides,
   saveThemePreference,
   updateFeedingInterval,
 } from "./device-preferences";
@@ -111,20 +108,5 @@ describe("device preferences", () => {
     expect(resolveInitialLocale("ko", ["ja-JP"])).toBe("ko");
     expect(resolveInitialLocale(null, ["ja-JP", "en-US"])).toBe("ja");
     expect(resolveInitialLocale(null, ["en-US"])).toBe("ko");
-  });
-
-  it("keeps today's dismissed development guides device-local, expiring, unique, and bounded", () => {
-    const values = new Map<string, string>();
-    const storage = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => values.set(key, value),
-    };
-
-    saveDismissedDevelopmentGuides(storage, "2026-09-04", ["v1:guide-a", "v1:guide-a", ...Array.from({ length: 105 }, (_, index) => `v1:${index}`)]);
-
-    expect(readDismissedDevelopmentGuides(storage, "2026-09-04")).toHaveLength(100);
-    expect(readDismissedDevelopmentGuides(storage, "2026-09-05")).toEqual([]);
-    values.set(DISMISSED_DEVELOPMENT_GUIDES_STORAGE_KEY, "not-json");
-    expect(readDismissedDevelopmentGuides(storage, "2026-09-04")).toEqual([]);
   });
 });

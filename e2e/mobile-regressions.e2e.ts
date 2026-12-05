@@ -90,28 +90,70 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["referrer-policy"]).toBe("no-referrer");
+  expect(headers["permissions-policy"]).toContain("geolocation=(self)");
+  expect(headers["permissions-policy"]).toContain("camera=()");
+  expect(headers["content-security-policy"]).toContain("https://api.open-meteo.com https://geocoding-api.open-meteo.com");
 });
 
-test("rotates away from a guide dismissed for today and restores it after expiry", async ({ page }) => {
+test("changes home outfit temperature independently and recommends illustrated outdoor accessories", async ({ page }) => {
+  const now = new Date("2026-12-05T10:00:00+09:00");
+  await page.clock.setFixedTime(now);
+  await page.setViewportSize({ width: 320, height: 680 });
   await configureDevice(page);
-  await onboard(page, "ko", tokyoDateInputValue());
-  const guideTitle = page.locator(".home-guide-card > strong");
-  const firstTitle = await guideTitle.innerText();
-
-  await page.getByRole("button", { name: "오늘은 이 내용 그만 보기", exact: true }).click();
-  await expect(guideTitle).not.toHaveText(firstTitle);
-  const nextTitle = await guideTitle.innerText();
-  await page.reload();
-
-  await expect(guideTitle).toHaveText(nextTitle);
-  await page.evaluate(() => {
-    const key = "haruwa-dismissed-development-guides-daily-v1";
-    const saved = JSON.parse(window.localStorage.getItem(key) ?? "null");
-    window.localStorage.setItem(key, JSON.stringify({ ...saved, date: "2000-01-01" }));
+  await page.addInitScript(() => {
+    // Keep mock API requests in the page so Playwright can route them in WebKit.
+    Object.defineProperty(navigator.serviceWorker, "register", {
+      value: () => Promise.reject(new Error("Service worker disabled for the weather fixture")),
+    });
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (_success: PositionCallback, failure: PositionErrorCallback) => failure({ code: 1 } as GeolocationPositionError),
+    });
   });
-  await page.reload();
+  let forecasts = 0;
+  await page.route("https://api.open-meteo.com/v1/forecast?*", (route) => {
+    forecasts++;
+    expect(new URL(route.request().url()).searchParams.get("latitude")).toBe("35.44");
+    return route.fulfill({ json: { current: { temperature_2m: 6, time: +now / 1000, weather_code: 61 } } });
+  });
+  await page.route("https://geocoding-api.open-meteo.com/v1/search?*", (route) => route.fulfill({
+    json: { results: [
+      { id: 1, name: "요코하마", admin1: "아오모리", latitude: 41.1, longitude: 141.2 },
+      { id: 2, name: "요코하마", admin1: "가나가와", latitude: 35.4431, longitude: 139.638 },
+    ] },
+  }));
 
-  await expect(guideTitle).toHaveText(firstTitle);
+  await onboard(page, "ko", "2026-07-05");
+  const outfit = page.getByRole("region", { name: "오늘 뭐 입힐까요?" });
+  await expect(outfit.getByText("22°C")).toBeVisible();
+  await outfit.getByRole("button", { name: "실내 온도 1도 높이기" }).click();
+  await expect(outfit.getByText("23°C")).toBeVisible();
+  await outfit.getByRole("tab", { name: "잠잘 때" }).click();
+  await expect(outfit.getByText("21°C")).toBeVisible();
+  await outfit.getByRole("button", { name: "침실 온도 1도 낮추기" }).click();
+  await expect(outfit.getByText("20°C")).toBeVisible();
+  await page.reload();
+  await expect(outfit.getByText("23°C")).toBeVisible();
+  await outfit.getByRole("tab", { name: "잠잘 때" }).click();
+  await expect(outfit.getByText("20°C")).toBeVisible();
+  await outfit.getByRole("tab", { name: "외출" }).click();
+  expect(forecasts).toBe(0);
+  await outfit.getByRole("button", { name: "현재 위치로 날씨 보기" }).click();
+  await expect(outfit.getByRole("status")).toContainText("현재 위치를 확인할 수 없어요");
+  await expect(outfit.getByRole("button", { name: "현재 위치로 날씨 보기" })).toBeEnabled();
+  await outfit.getByRole("button", { name: "지역 선택" }).click();
+  await outfit.getByRole("searchbox").fill("요코하마");
+  await outfit.getByRole("button", { name: "검색", exact: true }).click();
+  await outfit.getByRole("button", { name: "요코하마 · 가나가와" }).click();
+  await expect(outfit.getByText("6°C · 비")).toBeVisible();
+  await expect(outfit.getByRole("button", { name: "지역 변경" })).toBeFocused();
+  await expect(outfit.getByText("레그워머", { exact: true })).toBeVisible();
+  await expect(outfit.getByText("유모차 레인커버", { exact: true })).toBeVisible();
+  expect(forecasts).toBe(1);
+  await assertNoHorizontalOverflow(page);
+  await page.clock.setFixedTime(new Date(+now + 30 * 60_000));
+  await expect(outfit.getByRole("status")).toContainText("예보 시간이 지났어요");
+  await expect(outfit.getByText("6°C · 비")).toHaveCount(0);
+  expect(forecasts).toBe(1);
 });
 
 test("groups expressed breast milk under the breast milk estimate", async ({ page }) => {
@@ -562,7 +604,7 @@ test("keeps the internal AI preview isolated from record and AI APIs", async ({ 
 
 test("prepares the installed app shell and records locally while offline", async ({ page, context, browserName }) => {
   await configureDevice(page);
-  await onboard(page);
+  await onboard(page, "ko", tokyoDateInputValue());
   await page.evaluate(async () => {
     if (!("serviceWorker" in navigator)) throw new Error("Service worker is unavailable");
     await navigator.serviceWorker.ready;
@@ -577,6 +619,9 @@ test("prepares the installed app shell and records locally while offline", async
   });
   expect(cachedPaths).toContain("/");
   expect(cachedPaths.some((path) => path.startsWith("/_next/static/"))).toBe(true);
+  expect(cachedPaths).toEqual(expect.arrayContaining([
+    "/outfits/clothes-v1.webp", "/outfits/layers-v1.webp", "/outfits/extras-v1.webp", "/outfits/socks-hats-v1.webp", "/outfits/winter-v1.webp",
+  ]));
 
   // Playwright WebKit currently throws an engine-level error when a controlled
   // service-worker page is reloaded after context.setOffline(). Its cache
@@ -587,6 +632,10 @@ test("prepares the installed app shell and records locally while offline", async
   await context.setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator(".screen-home")).toBeVisible();
+  const outfit = page.getByRole("region", { name: "오늘 뭐 입힐까요?" });
+  await expect(outfit.getByText("짧은 배냇저고리")).toBeVisible();
+  await outfit.getByRole("tab", { name: "잠잘 때" }).click();
+  await expect(outfit.getByText("여섯 겹 거즈 수면조끼")).toBeVisible();
   await page.getByRole("button", { name: "소변", exact: true }).click();
   await expect(page.getByText("기기에 저장됨", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "더보기", exact: true }).click();
@@ -1807,13 +1856,12 @@ for (const appearance of [
     const cardTitle = appearance.locale === "ko" ? "가까이서 얼굴을 보며 말 걸기" : "近くで顔を見せて話しかける";
     const pageTitle = appearance.locale === "ko" ? "성장·놀이" : "成長・あそび";
     const safetyTitle = appearance.locale === "ko" ? "안전하게 해요" : "安全のポイント";
-    await expect(page.getByText(cardTitle, { exact: true })).toBeVisible();
-    await page.locator(".home-guide-dismiss").click();
-    const selectedCardTitle = await page.locator(".home-guide-card > strong").innerText();
-    await page.locator(".home-guide-card").click();
+    const menu = page.getByRole("navigation", { name: appearance.locale === "ko" ? "주 메뉴" : "メインメニュー" });
+    await menu.getByRole("button", { name: appearance.locale === "ko" ? "더보기" : "その他", exact: true }).click();
+    await page.getByRole("button", { name: appearance.locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る", exact: true }).click();
+    await page.getByText(cardTitle, { exact: true }).click();
     await expect(page.getByRole("heading", { name: pageTitle, exact: true })).toBeVisible();
-    await expect(page.locator(".development-guide[open] summary strong")).toHaveText(selectedCardTitle);
-    await expect(page.locator(".development-guide[open] summary")).toBeFocused();
+    await expect(page.locator(".development-guide[open] summary strong")).toHaveText(cardTitle);
     await expect(page.locator(".development-guide[open] .development-safety > strong")).toHaveText(safetyTitle);
     await expect(page.locator(".development-guide[open] .development-sources a").first()).toHaveAttribute("href", /^https:\/\//);
     await assertNoHorizontalOverflow(page);

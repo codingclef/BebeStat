@@ -605,18 +605,6 @@ export function developmentGuidesForStage(stageId: DevelopmentStageId) {
   return DEVELOPMENT_GUIDES.filter((guide) => guide.stageId === stageId);
 }
 
-export function developmentGuideDismissalKey(guide: DevelopmentGuide) {
-  return `${guide.contentVersion}:${guide.id}`;
-}
-
-export function homeDevelopmentGuide(baby: Baby, now: number | Date = new Date(), dismissedGuideKeys: readonly string[] = []) {
-  const ageDays = babyCalendarAgeDays(baby, now);
-  const stage = developmentStageForAge(ageDays);
-  if (!stage) return null;
-  const guides = developmentGuidesForStage(stage.id).filter((guide) => !dismissedGuideKeys.includes(developmentGuideDismissalKey(guide)));
-  return guides.length ? guides[ageDays % guides.length] : null;
-}
-
 export function developmentSource(sourceId: string) {
   return DEVELOPMENT_SOURCES.find((source) => source.id === sourceId) ?? null;
 }
