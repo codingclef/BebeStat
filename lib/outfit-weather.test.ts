@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetchOutfitWeather, findWeatherPlaces, isCurrentWeather, weatherLifetimeMs } from "./outfit-weather";
+import { fetchOutfitWeather, findCurrentWeatherPlace, findWeatherPlaces, isCurrentWeather, weatherLifetimeMs } from "./outfit-weather";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -28,4 +28,29 @@ it("returns distinguishable matching municipalities and drops invalid results", 
     { id: 3, name: "Invalid", latitude: 190, longitude: -89.6 },
   ] })));
   expect((await findWeatherPlaces("Springfield", "ja")).map((place) => place.label)).toEqual(["Springfield · Ohio", "Springfield · Illinois"]);
+});
+
+it("looks up only a coarse administrative place and handles unavailable or non-area responses", async () => {
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ features: [{ properties: {
+      type: "district", city: "東京都", name: "渋谷区", street: "Street", postcode: "123", housenumber: "45",
+    } }] }))
+    .mockResolvedValueOnce(Response.json({ features: [{ properties: { type: "district", name: "渋谷区" } }] }))
+    .mockResolvedValueOnce(Response.json({ features: [{ properties: { type: "city", name: "서울특별시" } }] }))
+    .mockResolvedValueOnce(Response.json({ features: [{ properties: { type: "house", name: "Private address", city: "Tokyo" } }] }))
+    .mockRejectedValueOnce(new Error("Offline"));
+  vi.stubGlobal("fetch", request);
+  const point = { latitude: 35.65547, longitude: 139.69721 };
+  await expect(findCurrentWeatherPlace(point)).resolves.toBe("東京都 渋谷区");
+  const [url, options] = request.mock.calls[0];
+  expect(url.origin + url.pathname).toBe("https://photon.komoot.io/reverse");
+  expect(url.searchParams.get("lat")).toBe("35.66");
+  expect(url.searchParams.get("lon")).toBe("139.70");
+  expect(url.searchParams.get("lang")).toBe("default");
+  expect(url.searchParams.getAll("layer")).toEqual(["city", "district", "county", "state"]);
+  expect(options).toMatchObject({ credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
+  await expect(findCurrentWeatherPlace(point)).resolves.toBe("渋谷区");
+  await expect(findCurrentWeatherPlace(point)).resolves.toBe("서울특별시");
+  await expect(findCurrentWeatherPlace(point)).resolves.toBeUndefined();
+  await expect(findCurrentWeatherPlace(point)).resolves.toBeUndefined();
 });

@@ -5,10 +5,14 @@ export const outfitModes = ["home", "out", "sleep"] as const;
 export type OutfitMode = typeof outfitModes[number];
 type RoomMode = Exclude<OutfitMode, "out">;
 type Sheet = "clothes" | "layers" | "extras" | "socks-hats" | "winter";
-type Garment = { label: Record<Locale, string>; sheet: Sheet; cell: number };
+type Garment = { label: Record<Locale, string> } & ({ sheet: Sheet; cell: number } | { image: string });
 
 function garment(ko: string, ja: string, sheet: Sheet, cell: number): Garment {
   return { label: { ko, ja }, sheet, cell };
+}
+
+function standalone(ko: string, ja: string, filename: string): Garment {
+  return { label: { ko, ja }, image: `/outfits/${filename}-v2.webp` };
 }
 
 export const garments = {
@@ -21,9 +25,9 @@ export const garments = {
   separateLong: garment("긴소매 상하 내의", "長袖セパレート肌着", "winter", 0),
   romper: garment("얇은 롬퍼", "薄手ロンパース", "clothes", 3),
   cover: garment("긴소매 우주복", "カバーオール", "clothes", 2),
-  thickCover: garment("도톰한 우주복", "厚手カバーオール", "winter", 3),
-  twoWay: garment("투웨이 우주복", "ツーウェイオール", "layers", 3),
-  thickTwoWay: garment("도톰한 투웨이 우주복", "厚手ツーウェイオール", "winter", 2),
+  thickCover: standalone("도톰한 우주복", "厚手カバーオール", "thick-cover"),
+  twoWay: standalone("투웨이 우주복", "ツーウェイオール", "two-way"),
+  thickTwoWay: standalone("도톰한 투웨이 우주복", "厚手ツーウェイオール", "thick-two-way"),
   top: garment("긴소매 상의", "長袖トップス", "layers", 4),
   warmTop: garment("맨투맨", "トレーナー", "layers", 4),
   shortTop: garment("반소매 상의", "半袖トップス", "extras", 13),
@@ -37,27 +41,27 @@ export const garments = {
   cardigan: garment("얇은 카디건", "薄手カーディガン", "clothes", 4),
   thickCardigan: garment("도톰한 카디건", "厚手カーディガン", "clothes", 5),
   jacket: garment("얇은 점퍼", "薄手アウター", "layers", 7),
-  padded: garment("솜 겉옷", "中綿アウター", "winter", 1),
-  snowsuit: garment("솜 방한 우주복", "中綿ジャンプスーツ", "layers", 8),
-  cape: garment("방한 케이프", "防寒ケープ", "extras", 4),
-  rainCape: garment("발수 케이프", "はっ水ケープ", "extras", 4),
+  padded: standalone("솜 겉옷", "中綿アウター", "padded"),
+  snowsuit: standalone("솜 방한 우주복", "中綿ジャンプスーツ", "snowsuit"),
+  cape: standalone("방한 케이프", "防寒ケープ", "cape"),
+  rainCape: standalone("발수 케이프", "はっ水ケープ", "cape"),
   pajama: garment("긴소매 잠옷", "長袖パジャマ", "clothes", 6),
   lightPajama: garment("얇은 반소매 잠옷", "薄手半袖パジャマ", "clothes", 7),
   thickPajama: garment("도톰한 잠옷", "厚手パジャマ", "clothes", 6),
   thinSleeper: garment("한 겹 거즈 수면조끼", "1重ガーゼスリーパー", "clothes", 8),
   gauzeSleeper: garment("여섯 겹 거즈 수면조끼", "6重ガーゼスリーパー", "clothes", 8),
-  terrySleeper: garment("타월 소재 수면조끼", "パイルスリーパー", "extras", 14),
-  fleeceSleeper: garment("플리스 수면조끼", "フリーススリーパー", "extras", 14),
-  towelBlanket: garment("타월 이불", "タオルケット", "extras", 3),
-  lightQuilt: garment("가벼운 이불", "軽い掛け布団", "extras", 15),
+  terrySleeper: standalone("타월 소재 수면조끼", "パイルスリーパー", "terry-sleeper"),
+  fleeceSleeper: standalone("플리스 수면조끼", "フリーススリーパー", "fleece-sleeper"),
+  towelBlanket: standalone("타월 이불", "タオルケット", "towel-blanket"),
+  lightQuilt: standalone("가벼운 이불", "軽い掛け布団", "light-quilt"),
   hat: garment("모자", "帽子", "socks-hats", 1),
-  mittens: garment("벙어리장갑", "ミトン", "extras", 5),
-  gloves: garment("장갑", "手袋", "extras", 6),
+  mittens: standalone("벙어리장갑", "ミトン", "mittens"),
+  gloves: standalone("장갑", "手袋", "gloves"),
   socks: garment("양말", "靴下", "socks-hats", 0),
   legWarmers: garment("레그워머", "レッグウォーマー", "extras", 7),
   coolingPad: garment("유모차 냉감 시트", "ベビーカー用保冷シート", "extras", 8),
   rainCover: garment("유모차 레인커버", "ベビーカー用レインカバー", "extras", 9),
-  umbrella: garment("보호자 우산", "保護者の傘", "extras", 10),
+  umbrella: standalone("보호자 우산", "保護者の傘", "umbrella"),
   uvCare: garment("자외선 차단용품", "UV対策用品", "extras", 11),
 } as const;
 
@@ -194,11 +198,17 @@ export function outfitAgeMonths(birthDate: string, now: number) {
   return (year - birth.getUTCFullYear()) * 12 + month - 1 - birth.getUTCMonth() - Number(day < anniversary);
 }
 
-export function outfitFor(mode: OutfitMode, months: number, temperature: number) {
+export function outfitContext(mode: OutfitMode, months: number, temperature: number) {
   if (!Number.isInteger(months) || months < 0 || months >= 36 || !Number.isFinite(temperature)) return null;
   const age = months === 0 ? 0 : months <= 3 ? 1 : months <= 6 ? 2 : months <= 11 ? 3 : 4;
   const band = bands[mode].filter((boundary) => Math.round(temperature) >= boundary).length;
-  const choices = matrices[mode][age][band];
+  return age * 5 + band;
+}
+
+export function outfitFor(mode: OutfitMode, months: number, temperature: number) {
+  const context = outfitContext(mode, months, temperature);
+  if (context === null) return null;
+  const choices = matrices[mode][Math.floor(context / 5)][context % 5];
   return choices.map((choice) => typeof choice === "string" ? [choice] : choice ?? []);
 }
 

@@ -92,7 +92,7 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["referrer-policy"]).toBe("no-referrer");
   expect(headers["permissions-policy"]).toContain("geolocation=(self)");
   expect(headers["permissions-policy"]).toContain("camera=()");
-  expect(headers["content-security-policy"]).toContain("https://api.open-meteo.com https://geocoding-api.open-meteo.com");
+  expect(headers["content-security-policy"]).toContain("https://api.open-meteo.com https://geocoding-api.open-meteo.com https://photon.komoot.io");
 });
 
 test("changes home outfit temperature independently and recommends illustrated outdoor accessories", async ({ page }) => {
@@ -110,6 +110,8 @@ test("changes home outfit temperature independently and recommends illustrated o
     });
   });
   let forecasts = 0;
+  let reverseRequests = 0;
+  await page.route("https://photon.komoot.io/**", (route) => { reverseRequests++; return route.abort(); });
   await page.route("https://api.open-meteo.com/v1/forecast?*", (route) => {
     forecasts++;
     expect(new URL(route.request().url()).searchParams.get("latitude")).toBe("35.44");
@@ -154,6 +156,130 @@ test("changes home outfit temperature independently and recommends illustrated o
   await expect(outfit.getByRole("status")).toContainText("예보 시간이 지났어요");
   await expect(outfit.getByText("6°C · 비")).toHaveCount(0);
   expect(forecasts).toBe(1);
+  expect(reverseRequests).toBe(0);
+});
+
+test("shows the authorized current region and keeps the forecast if region lookup fails", async ({ page }) => {
+  const now = new Date("2026-12-05T10:00:00+09:00");
+  await page.clock.setFixedTime(now);
+  await page.setViewportSize({ width: 320, height: 680 });
+  await configureDevice(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.serviceWorker, "register", { value: () => Promise.reject(new Error("Use page routes for the weather fixture")) });
+    let fixes = 0;
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (success: PositionCallback) => {
+        fixes++;
+        success({ coords: { latitude: fixes === 1 ? 35.65547 : 37.56512, longitude: 139.69721 }, timestamp: Date.now() } as GeolocationPosition);
+      },
+    });
+  });
+  let reverse = 0;
+  await page.route("https://photon.komoot.io/reverse?*", (route) => {
+    reverse++;
+    expect(new URL(route.request().url()).searchParams.get("lat")).toBe(reverse === 1 ? "35.66" : "37.57");
+    return reverse === 1
+      ? route.fulfill({ json: { features: [{ properties: { type: "district", name: "渋谷区", city: "東京都" } }] } })
+      : route.fulfill({ status: 503 });
+  });
+  await page.route("https://api.open-meteo.com/v1/forecast?*", (route) => route.fulfill({
+    json: { current: { temperature_2m: 6, time: (+now + (new URL(route.request().url()).searchParams.get("latitude") === "37.57" ? 30 * 60_000 : 0)) / 1000, weather_code: 0 } },
+  }));
+
+  await onboard(page, "ko", "2026-07-05");
+  const outfit = page.getByRole("region", { name: "오늘 뭐 입힐까요?" });
+  await outfit.getByRole("tab", { name: "외출" }).click();
+  expect(reverse).toBe(0);
+  await expect(outfit.getByText(/Open-Meteo와 Photon/)).toBeVisible();
+  await outfit.getByRole("button", { name: "현재 위치로 날씨 보기" }).click();
+  await expect(outfit.getByText("東京都 渋谷区 · 현재 예보")).toBeVisible();
+  await expect(outfit.getByRole("link", { name: "© OpenStreetMap" })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+  await page.clock.setFixedTime(new Date(+now + 30 * 60_000));
+  await expect(outfit.getByText(/Open-Meteo와 Photon/)).toBeVisible();
+  await outfit.getByRole("button", { name: "예보 새로고침" }).click();
+  await expect(outfit.getByText("현재 위치 · 현재 예보")).toBeVisible();
+  await expect(outfit.getByText("6°C · 맑음")).toBeVisible();
+  expect(reverse).toBe(2);
+});
+
+test("keeps outfit feedback quiet and changes a recommendation only after consent", async ({ page }) => {
+  const now = Date.parse("2026-12-05T10:00:00+09:00");
+  const dayMs = 86_400_000;
+  await page.clock.setFixedTime(now);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await configureDevice(page);
+  await onboard(page, "ko", "2026-07-05");
+  const outfit = page.getByRole("region", { name: "오늘 뭐 입힐까요?" });
+  const review = outfit.getByRole("group", { name: "후기 남기기" });
+  const cold = review.getByRole("button", { name: "추워 보였어요" });
+  const proposal = outfit.getByRole("button", { name: "추천을 조정해 볼까요?" });
+  const short = outfit.getByText("반소매 보디수트", { exact: true });
+  const long = outfit.getByText("긴소매 보디수트", { exact: true });
+  await cold.click(); // The example temperature is not evidence for a change.
+  await outfit.getByRole("button", { name: "실내 온도 1도 높이기" }).click();
+  await outfit.getByRole("button", { name: "실내 온도 1도 낮추기" }).click();
+  for (let day = 1; day <= 2; day++) {
+    await page.clock.setFixedTime(now + day * dayMs);
+    await cold.click();
+  }
+  await expect(proposal).toHaveCount(0);
+  await page.clock.setFixedTime(now + 3 * dayMs);
+  await cold.click();
+  await expect(cold).toHaveAttribute("aria-pressed", "true");
+  await expect(short).toBeVisible();
+  await expect(page.getByText(/다음부터 입는 옷을/)).toHaveCount(0);
+  await proposal.click();
+  const sheet = page.getByRole("dialog", { name: "실내 추천 조정" });
+  await expect(sheet.getByText(/다음부터 입는 옷을/)).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+  await page.keyboard.press("Escape");
+  await expect(proposal).toBeFocused();
+  await expect(short).toBeVisible();
+  await proposal.click();
+  await sheet.getByRole("button", { name: "기본 추천 유지" }).click();
+  await expect(proposal).toHaveCount(0);
+  await expect(short).toBeVisible();
+  for (let day = 3; day <= 5; day++) {
+    await page.clock.setFixedTime(now + day * dayMs);
+    await cold.click();
+  }
+  await proposal.click();
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) => name.startsWith("haruwa-outfit-feedback-v1:"));
+    if (!key) throw new Error("Missing outfit feedback fixture");
+    localStorage.removeItem(key);
+    window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
+  });
+  await sheet.getByRole("button", { name: "추천에 반영" }).click();
+  await expect(outfit.getByRole("alert")).toContainText("현재 조건이 달라졌어요");
+  await expect(outfit.getByRole("tabpanel", { name: "집에서" })).toBeFocused();
+  await expect(short).toBeVisible();
+  for (let day = 5; day <= 7; day++) {
+    await page.clock.setFixedTime(now + day * dayMs);
+    await cold.click();
+  }
+  await proposal.click();
+  await sheet.getByRole("button", { name: "추천에 반영" }).click();
+  await expect(long).toBeVisible();
+  await expect(outfit.getByRole("tabpanel", { name: "집에서" })).toBeFocused();
+  await expect(outfit.getByText(/추천 적용 중|따뜻하게 추천/)).toHaveCount(0);
+  await page.reload();
+  await expect(long).toBeVisible();
+  await outfit.getByRole("button", { name: "실내 온도 1도 높이기" }).click();
+  await outfit.getByRole("button", { name: "실내 온도 1도 높이기" }).click();
+  await expect(short).toBeVisible();
+  await outfit.getByRole("button", { name: "실내 온도 1도 낮추기" }).click();
+  await outfit.getByRole("button", { name: "실내 온도 1도 낮추기" }).click();
+  await expect(long).toBeVisible();
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  const settings = page.getByRole("region", { name: "복장 추천 설정" });
+  await expect(settings.getByText("집에서 · 따뜻하게 추천")).toBeVisible();
+  await settings.getByRole("button", { name: "기본 추천으로 되돌리기" }).click();
+  await expect(settings.getByText("기본 추천을 사용 중이에요.")).toBeVisible();
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await expect(short).toBeVisible();
+  await expect(proposal).toHaveCount(0);
 });
 
 test("groups expressed breast milk under the breast milk estimate", async ({ page }) => {
@@ -621,6 +747,9 @@ test("prepares the installed app shell and records locally while offline", async
   expect(cachedPaths.some((path) => path.startsWith("/_next/static/"))).toBe(true);
   expect(cachedPaths).toEqual(expect.arrayContaining([
     "/outfits/clothes-v1.webp", "/outfits/layers-v1.webp", "/outfits/extras-v1.webp", "/outfits/socks-hats-v1.webp", "/outfits/winter-v1.webp",
+    "/outfits/terry-sleeper-v2.webp", "/outfits/fleece-sleeper-v2.webp", "/outfits/thick-cover-v2.webp", "/outfits/padded-v2.webp",
+    "/outfits/towel-blanket-v2.webp", "/outfits/cape-v2.webp", "/outfits/mittens-v2.webp", "/outfits/umbrella-v2.webp",
+    "/outfits/light-quilt-v2.webp", "/outfits/gloves-v2.webp", "/outfits/two-way-v2.webp", "/outfits/thick-two-way-v2.webp", "/outfits/snowsuit-v2.webp",
   ]));
 
   // Playwright WebKit currently throws an engine-level error when a controlled

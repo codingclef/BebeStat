@@ -1,6 +1,7 @@
 const requestTimeoutMs = 8_000;
 export const weatherLifetimeMs = 30 * 60_000;
 export const weatherAttribution = "https://open-meteo.com/";
+export const placeAttribution = "https://www.openstreetmap.org/copyright";
 
 export type Coordinates = { latitude: number; longitude: number };
 export type WeatherPlace = Coordinates & { id: number; label: string };
@@ -21,12 +22,12 @@ function validCoordinates(point: Coordinates) {
     && Number.isFinite(point.longitude) && Math.abs(point.longitude) <= 180;
 }
 
-async function readJson(url: URL) {
+async function readJson(url: URL, timeoutMs = requestTimeoutMs) {
   const response = await fetch(url, {
     credentials: "omit",
     cache: "no-store",
     referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(requestTimeoutMs),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error("Weather request failed");
   return response.json();
@@ -42,6 +43,35 @@ export async function findWeatherPlaces(query: string, language: "ko" | "ja"): P
     const names = [place.name, place.admin1, place.country].filter((name): name is string => typeof name === "string" && !!name);
     return [{ id: place.id, label: [...new Set(names)].join(" · "), latitude: place.latitude, longitude: place.longitude }];
   }).slice(0, 6);
+}
+
+export async function findCurrentWeatherPlace(point: Coordinates): Promise<string | undefined> {
+  if (!validCoordinates(point)) return undefined;
+  const url = new URL("https://photon.komoot.io/reverse");
+  url.search = new URLSearchParams({
+    lat: point.latitude.toFixed(2),
+    lon: point.longitude.toFixed(2),
+    lang: "default",
+    limit: "1",
+    radius: "4",
+  }).toString();
+  for (const layer of ["city", "district", "county", "state"]) url.searchParams.append("layer", layer);
+
+  try {
+    const result = await readJson(url, 2_500);
+    const place = Array.isArray(result?.features) ? result.features[0]?.properties : undefined;
+    if (!place || typeof place.name !== "string") return undefined;
+    const name = place.name.trim();
+    if (!name || name.length > 80) return undefined;
+    if (place.type === "district") {
+      const city = typeof place.city === "string" ? place.city.trim() : "";
+      return city && city.length <= 80 && city !== name ? `${city} ${name}` : name;
+    }
+    if (place.type === "city" || place.type === "county" || place.type === "state") return name;
+    return undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function fetchOutfitWeather(coordinates: Coordinates): Promise<Weather> {

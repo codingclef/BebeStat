@@ -10,6 +10,7 @@ import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyI
 import { getHaruwaDatabase } from "@/lib/local-db";
 import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { disableFeedingNotifications } from "@/lib/feeding-notifications-client";
+import { clearOutfitFeedback } from "@/lib/outfit-feedback";
 import { HaruwaApp } from "./HaruwaApp";
 
 type FamilyIdentity = { familyId: string; role: FamilyRole; members: FamilyRecorder[] };
@@ -235,7 +236,10 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
   async function signOut() {
     if (!client) return;
     await disableFeedingNotifications(true).catch(() => undefined);
-    if (family) await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
+    if (family) {
+      await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
+      try { clearOutfitFeedback(window.localStorage, family.familyId); } catch { /* Device storage access can be blocked. */ }
+    }
     clearCachedFamilyIdentity(window.localStorage);
     if (session) await client.auth.signOut();
     setOfflineActor(null);
