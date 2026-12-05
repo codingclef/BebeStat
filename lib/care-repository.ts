@@ -209,10 +209,12 @@ export class CareRepository {
 
   async snapshot(historyDays = DEFAULT_SNAPSHOT_HISTORY_DAYS): Promise<CareSnapshot> {
     const cutoffIso = new Date(Date.now() - historyDays * 86_400_000).toISOString();
-    const [babies, storedState, events, syncState, pendingMutations, conflictCount] = await Promise.all([
+    const [babies, storedState, events, backdatedOpenSleeps, syncState, pendingMutations, conflictCount] = await Promise.all([
       this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
       this.db.appState.get(this.scopeId),
       this.db.careEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
+      this.db.careEvents.where("updatedAt").aboveOrEqual(cutoffIso)
+        .filter((event) => event.scopeId === this.scopeId && event.eventType === "SLEEP" && !event.endedAt && !event.deletedAt && event.occurredAt < cutoffIso).toArray(),
       this.db.syncStates.get(this.scopeId),
       this.db.localMutations.where("scopeId").equals(this.scopeId).toArray(),
       this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
@@ -227,7 +229,7 @@ export class CareRepository {
     const weightDetailRows = await this.db.measurementDetails.where("kind").equals("WEIGHT").toArray();
     weightDetailRows.forEach((detail) => alwaysIncludedIds.add(detail.eventId));
     const alwaysIncludedEvents = await this.db.careEvents.bulkGet([...alwaysIncludedIds]);
-    for (const event of alwaysIncludedEvents) {
+    for (const event of [...alwaysIncludedEvents, ...backdatedOpenSleeps]) {
       if (event && event.scopeId === this.scopeId && !event.deletedAt && !loadedIds.has(event.id)) {
         loadedIds.add(event.id);
         events.push(event);
@@ -622,6 +624,9 @@ export class CareRepository {
     await this.db.transaction("rw", [this.db.careEvents, this.db.feedingDetails, this.db.feedingSegments, this.db.diaperDetails, this.db.measurementDetails, this.db.healthObservationItems, this.db.appState, this.db.localMutations], async () => {
       const event = await this.db.careEvents.get(input.eventId);
       if (!event || event.scopeId !== this.scopeId || (event.deletedAt && !input.restoreDeleted)) throw new Error("Record not found");
+      if (event.eventType === "SLEEP" && event.endedAt && input.endedAt === null) {
+        throw new Error("Completed sleep requires an end time");
+      }
       if (input.sleepKind !== undefined && (event.eventType !== "SLEEP" || (input.sleepKind !== null && !isSleepKind(input.sleepKind)))) {
         throw new Error("Invalid sleep classification");
       }

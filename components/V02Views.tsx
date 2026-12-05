@@ -9,7 +9,7 @@ import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementVa
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 import { completedSleepKind, hasValidSleepKind, isSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
 import { RECORDING_INCOMPLETE_WINDOW_MS, type RecordingIncompleteRange } from "@/lib/recording-quality";
-import { babyAgeLabel, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
+import { babyAgeLabel, formatClock, formatDateTimeLocalLabel, formatDuration, formatSleepDuration, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { CheckIcon, MoonIcon } from "./Icons";
 import { SleepKindButtons } from "./SleepKindButtons";
@@ -113,6 +113,8 @@ export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, 
   const [original] = useState(event);
   const [sleepKindDraft, setSleepKindDraft] = useState<SleepKind | null>();
   const isSleep = original.eventType === "SLEEP";
+  const editingOpenSleep = isSleep && original.endedAt === null;
+  const endLabel = locale === "ko" ? "종료 시각" : "終了時刻";
   const originalEnd = original.endedAt ? toDateTimeLocal(original.endedAt) : "";
   const changedStart = occurredAt !== toDateTimeLocal(original.occurredAt);
   const changedEnd = endedAt !== originalEnd;
@@ -121,17 +123,24 @@ export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, 
   const sleepKindOnly = isSleep && sleepTimesUnchanged && babyId === original.babyId && cleanNote === (original.note?.trim() || null);
   const currentSleepKind = isSleepKind(event.sleepKind) ? event.sleepKind : null;
   const manualSleepKind = sleepKindDraft === undefined ? currentSleepKind : sleepKindDraft;
+  const draftEnd = endedAt ? `${endedAt}:00+09:00` : null;
   const automaticSleepKind = isSleep && allowSleepKind ? completedSleepKind({
     occurredAt: changedStart ? `${occurredAt}:00+09:00` : (sleepKindOnly ? event : original).occurredAt,
-    endedAt: changedEnd ? `${endedAt}:00+09:00` : event.endedAt,
+    endedAt: changedEnd ? draftEnd : event.endedAt,
   }) : null;
   const [value, setValue] = useState(measurement?.value.toString() ?? "");
   const [facility, setFacility] = useState(measurement?.measuredAtFacility ?? false);
   const [observation, setObservation] = useState<ObservationCode>(observationItem?.code ?? "OTHER");
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [error, setError] = useState("");
+  const [missingSleepEnd, setMissingSleepEnd] = useState(false);
 
   async function save() {
+    setError("");
+    if (isSleep && !editingOpenSleep && !endedAt) {
+      setMissingSleepEnd(true);
+      return;
+    }
     try {
       // The repository compares an explicit choice with the current record inside its write transaction.
       const repairKind = isSleep && !hasValidSleepKind(event);
@@ -145,7 +154,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, 
       const endIso = isSleep && !changedEnd ? event.endedAt : endedAt ? fromDateTimeLocal(endedAt) : null;
       const intervalEvent = event.eventType === "SLEEP" || incompleteObservation;
       if (new Date(startIso).getTime() > Date.now() + 300_000 || (endIso && new Date(endIso).getTime() > Date.now() + 300_000)) throw new Error(locale === "ko" ? "현재보다 5분 넘게 미래인 시각은 저장할 수 없어요." : "現在より5分以上先の時刻は保存できません。");
-      if (intervalEvent && (!isSleep || !sleepTimesUnchanged) && (!endIso || new Date(endIso).getTime() <= new Date(startIso).getTime())) throw new Error(locale === "ko" ? "종료 시각은 시작 시각보다 늦어야 해요." : "終了時刻は開始時刻より後にしてください。");
+      if (intervalEvent && (!isSleep || !sleepTimesUnchanged) && (endIso ? Date.parse(endIso) <= Date.parse(startIso) : !editingOpenSleep)) throw new Error(locale === "ko" ? "종료 시각은 시작 시각보다 늦어야 해요." : "終了時刻は開始時刻より後にしてください。");
       const numeric = Number(value);
       if (measurement && !isMeasurementValueValid(measurement.kind, numeric)) throw new Error(measurementValueError(measurement.kind, locale));
       await onSave({
@@ -172,7 +181,19 @@ export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, 
     <div className="edit-form">
       <label><span>{locale === "ko" ? "아이" : "赤ちゃん"}</span><select value={babyId} onChange={(change) => setBabyId(change.target.value)}>{babies.map((baby) => <option key={baby.id} value={baby.id}>{baby.displayName}</option>)}</select></label>
       <DateTimeLocalField label={event.eventType === "SLEEP" || incompleteObservation ? (locale === "ko" ? "시작 시각" : "開始時刻") : (locale === "ko" ? "발생 시각" : "発生時刻")} value={occurredAt} onChange={setOccurredAt} />
-      {(event.eventType === "SLEEP" || incompleteObservation) && <DateTimeLocalField label={locale === "ko" ? "종료 시각" : "終了時刻"} value={endedAt} onChange={setEndedAt} />}
+      {editingOpenSleep && <div className="sleep-end-status">
+        <span>{endLabel}</span>
+        <span className="datetime-input-frame"><span className="datetime-input-value">
+          {event.endedAt ? formatDateTimeLocalLabel(toDateTimeLocal(event.endedAt)) : locale === "ko" ? "진행 중" : "進行中"}
+        </span></span>
+      </div>}
+      {((isSleep && !editingOpenSleep) || incompleteObservation) && <DateTimeLocalField
+        label={endLabel}
+        value={endedAt}
+        onChange={(value) => { setEndedAt(value); setMissingSleepEnd(false); }}
+        requiredLabel={isSleep ? (locale === "ko" ? "필수" : "必須") : undefined}
+        error={missingSleepEnd ? (locale === "ko" ? "종료 시각을 입력해 주세요." : "終了時刻を入力してください。") : undefined}
+      />}
       {isSleep && allowSleepKind && <div className="sleep-kind-field">
         <span>{locale === "ko" ? "수면 분류" : "睡眠の分類"}</span>
         <SleepKindButtons locale={locale} automatic={automaticSleepKind} manual={manualSleepKind} onSelect={setSleepKindDraft} />

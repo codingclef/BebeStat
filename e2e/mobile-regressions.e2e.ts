@@ -1347,6 +1347,59 @@ test("credits automatic night sleep to its wake date and allows an override only
   await expect.poll(() => persistedKind()).toBeNull();
 });
 
+test("corrects an open sleep from the Timeline and requires an end for completed sleep", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-05T14:00:00+09:00"));
+  await configureDevice(page);
+  await onboard(page);
+  await page.getByRole("button", { name: "수면 시작", exact: true }).click();
+  await expect(page.locator(".active-sleep-banner")).toContainText("14:00 시작");
+
+  const timeline = page.getByRole("button", { name: "타임라인", exact: true });
+  const row = page.locator(".timeline-date-group .record-sleep");
+  const openEditor = async () => {
+    await row.locator(".record-summary[aria-expanded=false]").click();
+    await row.getByRole("button", { name: "기록 수정", exact: true }).click();
+  };
+  const editor = page.getByRole("dialog", { name: "수면 기록 수정" });
+  const start = editor.getByLabel("시작 시각", { exact: true });
+  const end = editor.getByLabel("종료 시각", { exact: true });
+  const save = editor.getByRole("button", { name: "수정 내용 저장", exact: true });
+  await timeline.click();
+  await openEditor();
+  await expect(editor.getByText("진행 중", { exact: true })).toBeVisible();
+  await expect(end).toHaveCount(0);
+  await start.fill("2026-12-05T13:45");
+  await save.click();
+  await expect(editor).toHaveCount(0);
+  await expect(row.locator(".record-summary")).toContainText("15:00 · 수면 중");
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await expect(page.locator(".active-sleep-banner")).toContainText("13:45 시작");
+
+  await timeline.click();
+  await openEditor();
+  const other = await page.context().newPage();
+  const wakeTime = new Date("2026-12-05T14:30:00+09:00");
+  await other.clock.setFixedTime(wakeTime);
+  await other.goto("/");
+  await other.locator(".active-sleep-banner").click();
+  await expect(other.locator(".active-sleep-banner")).toHaveCount(0);
+  await other.close();
+  await page.clock.setFixedTime(wakeTime);
+  await expect(editor.getByText("2026/12/05 14:30", { exact: true })).toBeVisible();
+  await start.fill("2026-12-05T13:40");
+  await save.click();
+  await expect(editor).toHaveCount(0);
+  await row.getByRole("button", { name: "기록 수정", exact: true }).click();
+  await expect(start).toHaveValue("2026-12-05T13:40");
+  await expect(end).toHaveValue("2026-12-05T14:30");
+  await end.fill("");
+  await save.click();
+  await expect(editor.getByRole("alert")).toHaveText("종료 시각을 입력해 주세요.");
+  await expect(end).toHaveAttribute("aria-invalid", "true");
+  await editor.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(row.getByText("14:30", { exact: true })).toBeVisible();
+});
+
 test("previews automatic sleep classification after another tab changes the interval", async ({ page }) => {
   const wakeTime = new Date("2026-12-02T00:00:22+09:00");
   await page.clock.setFixedTime(new Date("2026-12-01T19:30:22+09:00"));
