@@ -1,4 +1,4 @@
-const CACHE_NAME = "haruwa-app-shell-v3";
+const CACHE_NAME = "haruwa-app-shell-v4";
 const APP_SHELL = [
   "/",
   "/rescue",
@@ -12,6 +12,19 @@ const APP_SHELL = [
   "/outfits/extras-v1.webp",
   "/outfits/socks-hats-v1.webp",
   "/outfits/winter-v1.webp",
+  "/outfits/cape-v2.webp",
+  "/outfits/fleece-sleeper-v2.webp",
+  "/outfits/gloves-v2.webp",
+  "/outfits/light-quilt-v2.webp",
+  "/outfits/mittens-v2.webp",
+  "/outfits/padded-v2.webp",
+  "/outfits/snowsuit-v2.webp",
+  "/outfits/terry-sleeper-v2.webp",
+  "/outfits/thick-cover-v2.webp",
+  "/outfits/thick-two-way-v2.webp",
+  "/outfits/towel-blanket-v2.webp",
+  "/outfits/two-way-v2.webp",
+  "/outfits/umbrella-v2.webp",
 ];
 
 async function cacheResponse(cache, request) {

@@ -31,7 +31,20 @@
 .extra li { width: 5rem; text-align: center; font-size: .73rem; }
 .extra .art { width: 2.75rem; }
 .note { margin: var(--space-sm) 0 0; color: var(--ink-secondary); font-size: .73rem; line-height: 1.55; word-break: keep-all; }
+.credits { display: flex; flex-wrap: wrap; gap: 0 var(--space-xs); }
 .credit { display: inline-block; padding-block: var(--space-xs); color: var(--primary-strong); font-size: .68rem; }
+.feedback { margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--line); }
+.feedback p { margin: 0 0 var(--space-xs); font-size: .73rem; font-weight: 700; }
+.feedbackChoices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2xs); }
+.feedbackChoices button { min-height: 2.75rem; padding: var(--space-2xs); border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); color: var(--ink); font-size: .72rem; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; cursor: pointer; }
+.feedbackChoices button[aria-pressed="true"] { border-color: var(--primary); background: var(--surface-soft); color: var(--primary-strong); }
+.proposalLink { min-height: 2.75rem; padding: 0; border: 0; background: transparent; color: var(--primary-strong); font-size: .76rem; font-weight: 700; cursor: pointer; }
+.proposalSheet h2 { margin: var(--space-md) 3rem var(--space-xs) 0; font-size: 1.13rem; }
+.proposalSheet p { color: var(--ink-secondary); font-size: .88rem; line-height: 1.55; }
+.proposalSheet .actions { margin-top: var(--space-md); }
+.proposalSheet .actions button { flex: 1 1 auto; }
+.adjustmentSetting { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); color: var(--ink-secondary); font-size: .76rem; }
+.adjustmentSetting button { font-size: .75rem; }
 @container (max-width: 350px) {
   .card { padding: var(--space-sm); }
   .items[data-columns="4"] .art { width: min(3.5rem, 100%); }

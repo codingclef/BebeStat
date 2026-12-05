@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseWebSocketUrl = supabaseUrl?.replace(/^http/, "ws");
-const connectSources = ["'self'", supabaseUrl, supabaseWebSocketUrl, "https://api.open-meteo.com", "https://geocoding-api.open-meteo.com"].filter(Boolean).join(" ");
+const connectSources = ["'self'", supabaseUrl, supabaseWebSocketUrl, "https://api.open-meteo.com", "https://geocoding-api.open-meteo.com", "https://photon.komoot.io"].filter(Boolean).join(" ");
 const developmentScriptSource = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
 const contentSecurityPolicy = [
   "default-src 'self'",

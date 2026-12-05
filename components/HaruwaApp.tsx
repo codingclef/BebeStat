@@ -41,6 +41,7 @@ import { DateTimeLocalField } from "./DateTimeLocalField";
 import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView } from "./DevelopmentGuidesView";
 import { OutfitCard } from "./OutfitCard";
+import { OutfitFeedbackSettings, OutfitProposalSheet, type OutfitProposal } from "./OutfitFeedback";
 import { RevisionHistoryPanel } from "./RevisionHistoryPanel";
 import { AnalysisView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
@@ -318,6 +319,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   const [timelineWindow, setTimelineWindow] = useState({ key: "", days: 7 });
   const [expandedRecord, setExpandedRecord] = useState<string | null>(null);
   const [entrySheet, setEntrySheet] = useState<EntrySheet>(null);
+  const [outfitProposal, setOutfitProposal] = useState<OutfitProposal | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState<Snackbar | null>(null);
   const [bottleAmount, setBottleAmount] = useState("");
@@ -342,9 +344,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   const notificationLinkHandledRef = useRef(false);
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
-  useEntrySheetBehavior(entrySheet !== null || editingId !== null);
-
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
+  const currentOutfitProposal = view === "home" && outfitProposal?.scopeId === scopeId && outfitProposal.babyId === activeBaby?.id ? outfitProposal : null;
+  useEntrySheetBehavior(entrySheet !== null || editingId !== null || currentOutfitProposal !== null);
   const timelineWindowKey = `${activeBaby?.id ?? "none"}:${filter}`;
   const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
   const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
@@ -660,6 +662,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     if (next === "home" && activeTimerId) window.sessionStorage.setItem(TIMER_HOME_STORAGE_KEY, activeTimerId);
     setView(next);
     setExpandedRecord(null);
+    setOutfitProposal(null);
   }
 
   async function signOut() {
@@ -782,7 +785,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             </div>
           </section>
 
-          <OutfitCard baby={activeBaby} locale={locale} now={tick} />
+          <OutfitCard key={`${scopeId}:${activeBaby.id}`} baby={activeBaby} locale={locale} now={tick} scopeId={scopeId} onProposal={setOutfitProposal} />
 
           <section className="recent-section" aria-labelledby="recent-title">
             <div className="section-heading"><p className="eyebrow" id="recent-title">{t.recent}</p><button onClick={() => navigate("timeline")}>{t.seeAll}</button></div>
@@ -911,6 +914,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             <div className="setting-copy"><strong>{locale === "ko" ? "성장·놀이" : "成長・あそび"}</strong><span>{locale === "ko" ? "현재 시기에 함께 해볼 수 있는 놀이와 안전 안내를 확인해요." : "今の時期に一緒にできるあそびと安全のポイントを確認できます。"}</span></div>
             <button onClick={() => navigate("development")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
           </section>
+          <OutfitFeedbackSettings key={activeBaby.id} locale={locale} scopeId={scopeId} babyId={activeBaby.id} />
           <section className="setting-section backup-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "기기 암호화 백업" : "端末の暗号化バックアップ"}</strong><span>{backupTimeLabel(lastBackupAt, locale)}</span></div>
             <a href="/rescue">{locale === "ko" ? "백업 파일 만들기" : "バックアップを作成"}</a>
@@ -964,6 +968,10 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
       {entrySheet && entrySheet !== "other" && entrySheet !== "release-notes" && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "other" && <OtherRecordSheet locale={locale} baby={activeBaby} onClose={() => setEntrySheet(null)} onMeasurement={async (input) => { await data.recordMeasurement(input); showSaved(locale === "ko" ? "측정값을 기록했어요" : "測定値を記録しました"); }} onObservation={async (input) => { await data.recordObservation(input); showSaved(locale === "ko" ? "특이사항을 기록했어요" : "特記事項を記録しました"); }} />}
       {entrySheet === "release-notes" && <ReleaseNotesSheet locale={locale} onClose={() => setEntrySheet(null)} />}
+      {currentOutfitProposal && <OutfitProposalSheet proposal={currentOutfitProposal} locale={locale} onClose={() => {
+        setOutfitProposal(null);
+        currentOutfitProposal.restoreFocus();
+      }} />}
 
       {editingId && (() => {
         const recent = data.snapshot.events.find((item) => item.id === editingId);

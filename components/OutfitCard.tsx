@@ -2,15 +2,17 @@
 
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Baby, Locale } from "@/lib/domain";
+import { adjustOutfit, adjustmentContext, outfitResponses, outfitResponseToday, outfitSuggestion, saveOutfitResponse, type OutfitResponse } from "@/lib/outfit-feedback";
 import {
   defaultRoomTemperature, garments, outfitAgeMonths, outfitFor, outfitModes, rainGear, readRoomTemperature,
   roomTemperatureLimits, saveRoomTemperature, type GarmentId, type OutfitMode,
 } from "@/lib/outfits";
 import {
-  fetchOutfitWeather, findWeatherPlaces, getWeatherLocation, isCurrentWeather, weatherAttribution,
+  fetchOutfitWeather, findCurrentWeatherPlace, findWeatherPlaces, getWeatherLocation, isCurrentWeather, placeAttribution, weatherAttribution,
   type Coordinates, type Weather, type WeatherPlace,
 } from "@/lib/outfit-weather";
 import { SunIcon } from "./Icons";
+import { outfitFeedbackCopy, useOutfitFeedback, type OutfitProposal } from "./OutfitFeedback";
 import styles from "./OutfitCard.module.css";
 
 const copy = {
@@ -27,7 +29,7 @@ const copy = {
     safeSleep: "안전한 수면 안내",
     outdoorNote: "실내에 들어가면 겉옷을 벗기기 쉽게 준비해요.",
     checkWeather: "현재 위치로 날씨 보기", area: "지역 선택", changeArea: "지역 변경", refresh: "예보 새로고침",
-    here: "현재 위치", forecast: "현재 예보", disclosure: "날씨 조회에 필요한 근사 위치를 Open-Meteo에 보내요.",
+    here: "현재 위치", forecast: "현재 예보", disclosure: "날씨와 지역명을 확인하기 위해 근사 위치를 Open-Meteo와 Photon에 보내요.",
     city: "시·구·시정촌 이름", search: "검색", loading: "불러오는 중…", noPlaces: "검색 결과가 없어요. 시·구를 빼거나 일본어로 검색해보세요. 예: 新宿",
     searchFailed: "지역을 검색하지 못했어요. 다시 시도해주세요.", locationFailed: "현재 위치를 확인할 수 없어요. 지역을 직접 선택할 수 있어요.",
     weatherFailed: "예보를 불러오지 못했어요. 다시 시도해주세요.", stale: "예보 시간이 지났어요. 새로고침해서 확인해주세요.",
@@ -46,7 +48,7 @@ const copy = {
     safeSleep: "安全な睡眠について",
     outdoorNote: "室内に入ったら脱がせやすい上着を用意しましょう。",
     checkWeather: "現在地の天気を見る", area: "地域を選ぶ", changeArea: "地域を変更", refresh: "予報を更新",
-    here: "現在地", forecast: "現在の予報", disclosure: "天気の取得に必要なおおよその位置をOpen-Meteoに送信します。",
+    here: "現在地", forecast: "現在の予報", disclosure: "天気と地域名を確認するため、おおよその位置をOpen-MeteoとPhotonに送信します。",
     city: "市区町村名", search: "検索", loading: "取得中…", noPlaces: "結果が見つかりません。市・区を省いて検索してください。例：新宿",
     searchFailed: "地域を検索できませんでした。もう一度お試しください。", locationFailed: "現在地を確認できません。地域を指定できます。",
     weatherFailed: "予報を取得できませんでした。もう一度お試しください。", stale: "予報の時刻を過ぎました。更新して確認してください。",
@@ -58,7 +60,12 @@ const sheetSize = { clothes: 3, layers: 3, extras: 4, "socks-hats": 2, winter: 2
 
 function OutfitPiece({ piece, locale }: { piece?: GarmentId; locale: Locale }) {
   if (!piece) return <><span className={styles.art} aria-hidden="true">–</span>{copy[locale].none}</>;
-  const { label, sheet, cell } = garments[piece];
+  const garment = garments[piece];
+  if ("image" in garment) return <>
+    <span className={styles.art} aria-hidden="true" style={{ backgroundImage: `url(${garment.image})`, backgroundSize: "contain", backgroundPosition: "center" }} />
+    <span>{garment.label[locale]}</span>
+  </>;
+  const { label, sheet, cell } = garment;
   const size = sheetSize[sheet];
   const x = cell % size * 100 / (size - 1);
   const y = Math.floor(cell / size) * 100 / (size - 1);
@@ -73,7 +80,7 @@ function OutfitPiece({ piece, locale }: { piece?: GarmentId; locale: Locale }) {
 }
 
 function OutfitItems({ items, labels, locale, rain }: {
-  items: ReturnType<typeof outfitFor>;
+  items: readonly (readonly GarmentId[])[] | null;
   labels: readonly string[];
   locale: Locale;
   rain: boolean;
@@ -96,11 +103,14 @@ function OutfitItems({ items, labels, locale, rain }: {
   </div>;
 }
 
-type Area = { point: Coordinates; label?: string };
+type Area =
+  | { source: "device"; point: Coordinates; label?: string }
+  | { source: "manual"; point: Coordinates; label: string };
 type Forecast = { data: Weather; area: Area };
 
-export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; now: number }) {
+export function OutfitCard({ baby, locale, now, scopeId, onProposal }: { baby: Baby; locale: Locale; now: number; scopeId: string; onProposal: (proposal: OutfitProposal) => void }) {
   const t = copy[locale];
+  const feedbackText = outfitFeedbackCopy[locale];
   const id = useId();
   const [mode, setMode] = useState<OutfitMode>("home");
   const [room, setRoom] = useState(() => {
@@ -121,15 +131,63 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
   const requestPending = useRef(false);
   const areaInput = useRef<HTMLInputElement>(null);
   const areaToggle = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const proposalLink = useRef<HTMLButtonElement>(null);
+  const { feedback, update } = useOutfitFeedback(scopeId, baby.id);
+  const [feedbackError, setFeedbackError] = useState<"failed" | "stale" | null>(null);
   const months = outfitAgeMonths(baby.birthDate, now);
   const supportedAge = months !== null && months < 36;
   const current = forecast && isCurrentWeather(forecast.data, now) ? forecast : null;
   const roomInput = mode !== "out" ? room[mode] : null;
   const temp = mode === "out" ? current?.data.temperature : roomInput ?? defaultRoomTemperature(mode);
-  const items = supportedAge && temp !== undefined ? outfitFor(mode, months, temp) : null;
+  const base = supportedAge && temp !== undefined ? outfitFor(mode, months, temp) : null;
+  const context = eligibleContext(now);
+  const scene = feedback[mode];
+  const adjustment = scene?.adjustment;
+  const items = base && adjustment?.context === context ? adjustOutfit(base, mode, adjustment.direction) ?? base : base;
+  const proposed = outfitSuggestion(scene, context, now);
+  const suggestion = base && proposed && adjustOutfit(base, mode, proposed) ? proposed : undefined;
   const labels = mode === "home" ? [t.base, t.indoors, t.extra]
     : mode === "out" ? [t.base, t.outdoors, t.outer, t.accessories]
     : items?.[3]?.length ? [t.base, t.pajamas, t.sleeper, t.cover] : [t.base, t.pajamas, t.sleeper];
+
+  function eligibleContext(at: number) {
+    const actualAge = outfitAgeMonths(baby.birthDate, at);
+    if (actualAge === null || temp === undefined) return null;
+    if (mode !== "out") return roomInput === null ? null : adjustmentContext(mode, actualAge, temp);
+    if (!current || !isCurrentWeather(current.data, at) || (current.data.kind !== "clear" && current.data.kind !== "cloud")) return null;
+    return adjustmentContext(mode, actualAge, temp);
+  }
+
+  function leaveResponse(response: OutfitResponse) {
+    const result = update((value, at) => mode === "out" && (!current || !isCurrentWeather(current.data, at))
+      ? null : saveOutfitResponse(value, mode, at, eligibleContext(at), response));
+    setFeedbackError(result === "saved" ? null : result);
+  }
+
+  function propose() {
+    if (context === null || !suggestion) return;
+    onProposal({
+      scopeId, babyId: baby.id, mode, direction: suggestion,
+      decide(accept) {
+        const result = update((value, at) => {
+          if (eligibleContext(at) !== context || outfitSuggestion(value[mode], context, at) !== suggestion) return null;
+          if (accept) return { ...value, [mode]: { recent: value[mode]?.recent ?? [], adjustment: { context, direction: suggestion } } };
+          delete value[mode];
+          return value;
+        });
+        setFeedbackError(result === "saved" ? null : result);
+      },
+      restoreFocus() {
+        requestAnimationFrame(() => (proposalLink.current ?? panel.current)?.focus({ preventScroll: true }));
+      },
+    });
+  }
+
+  function changeMode(next: OutfitMode) {
+    setMode(next);
+    setFeedbackError(null);
+  }
 
   function tabKey(event: KeyboardEvent<HTMLButtonElement>) {
     const index = outfitModes.indexOf(mode);
@@ -137,7 +195,7 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
     if (!Object.hasOwn(move, event.key)) return;
     event.preventDefault();
     const next = outfitModes[move[event.key as keyof typeof move]];
-    setMode(next);
+    changeMode(next);
     document.getElementById(`${id}-${next}`)?.focus();
   }
 
@@ -149,7 +207,7 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
     try { saveRoomTemperature(window.localStorage, mode, next); } catch { /* Storage access may be blocked. */ }
   }
 
-  async function loadWeather(selected?: Area) {
+  async function loadWeather(selected?: Extract<Area, { source: "manual" }>) {
     if (requestPending.current) return;
     requestPending.current = true;
     setWeatherBusy(true);
@@ -158,18 +216,23 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
     setForecast(null);
     setArea(selected ?? null);
     try {
-      let target = selected;
+      let target: Area | undefined = selected;
       if (!target) {
         try {
-          target = { point: await getWeatherLocation() };
+          target = { source: "device", point: await getWeatherLocation() };
         } catch {
           setWeatherError("locationFailed");
           return;
         }
       }
       setArea(target);
-      const data = await fetchOutfitWeather(target.point);
-      setForecast({ data, area: target });
+      const [weather, place] = await Promise.allSettled([
+        fetchOutfitWeather(target.point),
+        target.source === "device" ? findCurrentWeatherPlace(target.point) : target.label,
+      ]);
+      if (weather.status === "rejected") throw weather.reason;
+      const label = place.status === "fulfilled" ? place.value : undefined;
+      setForecast({ data: weather.value, area: target.source === "device" ? { ...target, label } : target });
     } catch {
       setWeatherError("weatherFailed");
     } finally {
@@ -212,10 +275,10 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
       <h2 id={`${id}-title`}>{t.title}</h2>
       <div className={styles.tabs} role="tablist" aria-labelledby={`${id}-title`}>
         {outfitModes.map((name) => <button key={name} id={`${id}-${name}`} aria-controls={`${id}-panel-${name}`}
-          aria-selected={name === mode} tabIndex={name === mode ? 0 : -1} role="tab" type="button" onKeyDown={tabKey} onClick={() => setMode(name)}>{t[name]}</button>)}
+          aria-selected={name === mode} tabIndex={name === mode ? 0 : -1} role="tab" type="button" onKeyDown={tabKey} onClick={() => changeMode(name)}>{t[name]}</button>)}
       </div>
       {outfitModes.filter((name) => name !== mode).map((name) => <div key={name} id={`${id}-panel-${name}`} hidden />)}
-      <div className={styles.panel} role="tabpanel" id={`${id}-panel-${mode}`} aria-labelledby={`${id}-${mode}`} tabIndex={0}>
+      <div ref={panel} className={styles.panel} role="tabpanel" id={`${id}-panel-${mode}`} aria-labelledby={`${id}-${mode}`} tabIndex={0}>
         {!supportedAge ? <p className={styles.note}>{t.ages}</p> : mode !== "out" ? <>
           <div className={styles.temperature}>
             <span>{mode === "home" ? t.room : t.bedroom}{roomInput === null && <small>{t.example}</small>}</span>
@@ -230,12 +293,13 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
           <p className={styles.note}>{mode === "home" ? t.homeNote : months < 12 ? `${t.infantNote} ${t.sleepNote}` : t.sleepNote}</p>
           {mode === "sleep" && <a className={styles.credit} href="https://www.cfa.go.jp/policies/boshihoken/kenkou/sids" target="_blank" rel="noreferrer">{t.safeSleep}</a>}
         </> : <>
-          {!current && <p className={styles.note} role="status">{weatherBusy ? t.loading : weatherError ? t[weatherError] : forecast ? t.stale : t.disclosure}</p>}
+          {!current && (weatherBusy || weatherError || forecast) && <p className={styles.note} role="status">{weatherBusy ? t.loading : weatherError ? t[weatherError] : t.stale}</p>}
+          {!current && !weatherBusy && area?.source !== "manual" && <p className={styles.note}>{t.disclosure}</p>}
           <div className={current ? styles.temperature : styles.actions}>
             {current ? <span className={styles.weather}>{current.data.kind === "clear" && <SunIcon />}
               <span><small>{current.area.label ?? t.here} · {t.forecast}</small><strong>{current.data.temperature}°C · {t[current.data.kind]}</strong></span>
             </span> : <button className={styles.primary} type="button"
-              disabled={weatherBusy || searchState === "loading"} onClick={() => void loadWeather(area?.label ? area : undefined)}>
+              disabled={weatherBusy || searchState === "loading"} onClick={() => void loadWeather(area?.source === "manual" ? area : undefined)}>
               {area ? t.refresh : t.checkWeather}
             </button>}
             {areaButton}
@@ -248,13 +312,25 @@ export function OutfitCard({ baby, locale, now }: { baby: Baby; locale: Locale; 
             </form>
             {searchState !== "idle" && <p className={styles.note} role="status">{searchState === "loading" ? t.loading : searchState === "empty" ? t.noPlaces : t.searchFailed}</p>}
             {!!places.length && <ul className={styles.places}>{places.map((place) => <li key={place.id}>
-              <button type="button" onClick={() => void loadWeather({ point: place, label: place.label })}>{place.label}</button>
+              <button type="button" onClick={() => void loadWeather({ source: "manual", point: place, label: place.label })}>{place.label}</button>
             </li>)}</ul>}
           </div>
           <OutfitItems items={items} labels={labels} locale={locale} rain={current?.data.kind === "rain" || current?.data.kind === "thunder"} />
           {current && <p className={styles.note}>{t.outdoorNote}</p>}
-          <a className={styles.credit} href={weatherAttribution} target="_blank" rel="noreferrer">Weather data by Open-Meteo</a>
+          <div className={styles.credits}>
+            <a className={styles.credit} href={weatherAttribution} target="_blank" rel="noreferrer">Weather data by Open-Meteo</a>
+            {current?.area.source === "device" && current.area.label && <a className={styles.credit} href={placeAttribution} target="_blank" rel="noreferrer">© OpenStreetMap</a>}
+          </div>
         </>}
+        {items && <div className={styles.feedback}>
+          <div aria-labelledby={`${id}-feedback`} role="group">
+            <p id={`${id}-feedback`}>{feedbackText.title}</p>
+            <div className={styles.feedbackChoices}>{outfitResponses.map((response) => <button key={response} type="button"
+              aria-pressed={outfitResponseToday(scene, now) === response} onClick={() => leaveResponse(response)}>{feedbackText[response]}</button>)}</div>
+          </div>
+          {suggestion && <button ref={proposalLink} className={styles.proposalLink} type="button" aria-haspopup="dialog" onClick={propose}>{feedbackText.proposal} <span aria-hidden="true">›</span></button>}
+        </div>}
+        {feedbackError && <p role="alert" className={styles.note}>{feedbackText[feedbackError]}</p>}
       </div>
     </div>
   </section>;
