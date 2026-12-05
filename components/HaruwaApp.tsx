@@ -954,13 +954,15 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             }} />
             <button className={`sign-out-button${logoutConfirm ? " confirm" : ""}`} onClick={() => void signOut()}>{logoutConfirm ? (locale === "ko" ? "기기 데이터 지우고 로그아웃" : "端末データを消去してログアウト") : (locale === "ko" ? "로그아웃" : "ログアウト")}</button>
           </section>}
-          <section className="about-prototype">
-            <span>{remoteEnabled ? t.familyMode : t.localMode}</span>
+          <section className="version-footer">
             <button className="release-notes-trigger" type="button" aria-haspopup="dialog" onClick={() => setEntrySheet("release-notes")}>
-              <strong>HARUWA {appVersion}</strong>
-              <span>{t.releaseNotes}<ChevronIcon /></span>
+              <span className="version-identity">
+                <strong>HARUWA {appVersion}</strong>
+                <span className="version-mode">{remoteEnabled ? t.familyMode : t.localMode}</span>
+              </span>
+              <span className="release-notes-label">{t.releaseNotes}<ChevronIcon /></span>
             </button>
-            <p>{remoteEnabled ? (locale === "ko" ? "기기에 먼저 저장한 뒤, 앱이 열려 있을 때 가족의 기록과 동기화해요." : "端末に先に保存し、アプリが開いている間に家族の記録と同期します。") : t.localOnly}</p>
+            {!remoteEnabled && <p>{t.localOnly}</p>}
           </section>
         </div>
       )}

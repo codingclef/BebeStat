@@ -92,7 +92,8 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect(settings.getByText(/AI에게 묻기|병원에 보여주기/)).toHaveCount(0);
   await expect(settings.locator('a[href="/ai-preview"]')).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "병원 모드 열기", exact: true })).toHaveCount(0);
-  const footer = settings.locator(".about-prototype");
+  const footer = settings.locator(".version-footer");
   await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
   await expect(footer.getByText("가족 베타", { exact: true })).toBeVisible();
+  await expect(footer.locator("p")).toHaveCount(0);
 });
