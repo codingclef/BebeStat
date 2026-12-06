@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
 }));
 
-vi.mock("web-push", () => ({ default: { sendNotification: mocks.sendNotification, setVapidDetails: mocks.setVapidDetails } }));
+vi.mock("web-push", () => ({ sendNotification: mocks.sendNotification, setVapidDetails: mocks.setVapidDetails }));
 vi.mock("@/lib/supabase-server", () => ({
   getServerConfig: () => ({ supabaseUrl: "https://example.supabase.co", publishableKey: "public", serviceRoleKey: "service" }),
   createAdminClient: () => ({ rpc: mocks.rpc, from: mocks.from }),
