@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FeedingSegment } from "./domain";
-import { breastFeedingLimitReachedAt, formatClock, formatDateTimeLocalLabel, formatSleepDuration, fromDateTimeLocal, localDateKey, summaryCutoff, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
+import { breastFeedingLimitReachedAt, formatClock, formatDateTimeLocalLabel, formatSleepDuration, fromDateTimeLocal, localDateKey, timelineDateLabel, tokyoDayStart, toDateTimeLocal } from "./time";
 
 describe("formatSleepDuration", () => {
   it.each([
@@ -32,18 +32,6 @@ describe("breastFeedingLimitReachedAt", () => {
   it("does not expire empty or paused timers below 30 minutes", () => {
     expect(breastFeedingLimitReachedAt([], Date.parse("2026-08-25T01:00:00.000Z"))).toBeNull();
     expect(breastFeedingLimitReachedAt(segments.slice(0, 1), Date.parse("2026-08-25T01:00:00.000Z"))).toBeNull();
-  });
-});
-
-describe("summaryCutoff", () => {
-  it("uses the exact rolling 24-hour boundary", () => {
-    const now = new Date("2026-08-27T18:00:00+09:00").getTime();
-    expect(summaryCutoff("LAST_24_HOURS", now)).toBe(now - 86_400_000);
-  });
-
-  it("uses Tokyo midnight for today's summary", () => {
-    const now = new Date("2026-08-27T18:00:00+09:00").getTime();
-    expect(new Date(summaryCutoff("TODAY", now)).toISOString()).toBe("2026-08-26T15:00:00.000Z");
   });
 });
 

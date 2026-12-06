@@ -1,7 +1,5 @@
 import type { Baby, FeedingSegment } from "./domain";
 
-export type SummaryRange = "TODAY" | "LAST_24_HOURS";
-
 export const TOKYO_DAY_MS = 86_400_000;
 const TOKYO_OFFSET_MS = 9 * 3_600_000;
 export const FAMILY_TIME_ZONE = "Asia/Tokyo";
@@ -11,11 +9,6 @@ export function tokyoDayStart(value: number | Date) {
   const timestamp = value instanceof Date ? value.getTime() : value;
   const shifted = new Date(timestamp + TOKYO_OFFSET_MS);
   return Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - TOKYO_OFFSET_MS;
-}
-
-export function summaryCutoff(range: SummaryRange, now: number) {
-  if (range === "LAST_24_HOURS") return now - 86_400_000;
-  return tokyoDayStart(now);
 }
 
 export function toDateTimeLocal(iso: string) {

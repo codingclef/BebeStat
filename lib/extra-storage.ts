@@ -1,13 +1,17 @@
 import { LOCAL_SCOPE_ID } from "./domain";
 
-export const EXTRA_STORAGE_WORKER_URL = "/sw.js?records=8";
+export const EXTRA_STORAGE_WORKER_URL = "/sw.js?records=9";
+const PREVIOUS_EXTRA_STORAGE_WORKER_URL = "/sw.js?records=8";
 
-export async function canUseExtraStorage(scopeId: string) {
-  if (scopeId === LOCAL_SCOPE_ID || typeof window === "undefined" || process.env.NODE_ENV !== "production") return true;
+export async function extraStorageVersion(scopeId: string): Promise<0 | 8 | 9> {
+  if (scopeId === LOCAL_SCOPE_ID || typeof window === "undefined" || process.env.NODE_ENV !== "production") return 9;
   try {
     const registration = await navigator.serviceWorker?.getRegistration("/");
     const worker = registration?.active;
-    if (!worker || !worker.scriptURL.endsWith(EXTRA_STORAGE_WORKER_URL)) return false;
+    if (!worker) return 0;
+    const version = worker.scriptURL.endsWith(EXTRA_STORAGE_WORKER_URL) ? 9
+      : worker.scriptURL.endsWith(PREVIOUS_EXTRA_STORAGE_WORKER_URL) ? 8 : 0;
+    if (version === 0) return 0;
     return await new Promise<boolean>((resolve) => {
       const channel = new MessageChannel();
       const timeout = window.setTimeout(() => finish(false), 400);
@@ -22,12 +26,12 @@ export async function canUseExtraStorage(scopeId: string) {
       } catch {
         finish(false);
       }
-    });
+    }) ? version : 0;
   } catch {
-    return false;
+    return 0;
   }
 }
 
-export async function requireExtraStorage(scopeId: string) {
-  if (!await canUseExtraStorage(scopeId)) throw new Error("EXTRA_RECORD_APP_UPDATE");
+export async function requireExtraStorage(scopeId: string, solidFood = false) {
+  if (await extraStorageVersion(scopeId) < (solidFood ? 9 : 8)) throw new Error("EXTRA_RECORD_APP_UPDATE");
 }

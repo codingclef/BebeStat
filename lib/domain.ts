@@ -10,7 +10,7 @@ export type CareEventType = "FEEDING" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OB
 export type SleepKind = "NAP" | "NIGHT";
 export type ExtraRecord =
   | { kind: "GROWTH"; heightMm: number | null; weightG: number | null }
-  | { kind: "SUPPLEMENT"; name: string };
+  | { kind: "SUPPLEMENT" | "SOLID_FOOD"; name: string };
 
 export type SupplementPreset = {
   id: string;
@@ -51,6 +51,7 @@ export type LocalSyncState = {
   lastPulledUpdatedAt: string | null;
   lastPulledId: string | null;
   extraPulledSequence?: string;
+  extraPulledSequenceV2?: string;
   lastSuccessfulSyncAt: string | null;
   lastAttemptedAt: string | null;
   lastError: string | null;
@@ -158,7 +159,7 @@ export type LocalMutation = {
   scopeId: string;
   entityId: string;
   operation: "CREATE" | "UPDATE" | "DELETE" | "RESTORE";
-  entityType: "BABY" | "CARE_EVENT" | "SUPPLEMENT_PRESET";
+  entityType: "BABY" | "CARE_EVENT" | "SUPPLEMENT_PRESET" | "SOLID_FOOD_PRESET";
   payload: unknown;
   baseVersion: number | null;
   createdAt: string;
@@ -179,6 +180,7 @@ export type CareSnapshot = {
   measurementDetails: MeasurementDetail[];
   healthObservationItems: HealthObservationItem[];
   supplementPresets?: SupplementPreset[];
+  solidFoodPresets?: SupplementPreset[];
   blockedPresetIds?: string[];
   blockedExtraEventIds?: string[];
   syncState: LocalSyncState | null;

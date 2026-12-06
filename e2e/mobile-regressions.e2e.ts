@@ -1764,15 +1764,17 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
-      const tx = db.transaction(["babies", "careEvents", "feedingDetails", "diaperDetails", "healthObservationItems"], "readwrite");
+      const tx = db.transaction(["babies", "careEvents", "feedingDetails", "diaperDetails", "healthObservationItems", "extraCareEvents", "solidFoodEvents"], "readwrite");
       const babies = tx.objectStore("babies").getAll();
       babies.onsuccess = () => {
         const [baby] = babies.result;
-        const add = (eventType: string, start: string, end?: string) => {
+        const add = (eventType: string, start: string, end?: string, name?: string) => {
           const id = crypto.randomUUID();
           const occurredAt = new Date(`2026-08-${start}:00+09:00`).toISOString();
           const endedAt = end ? new Date(`2026-08-${end}:00+09:00`).toISOString() : null;
-          tx.objectStore("careEvents").add({ id, scopeId: baby.scopeId, babyId: baby.id, eventType, occurredAt, endedAt,
+          const table = eventType === "SOLID_FOOD" ? "solidFoodEvents" : eventType === "SUPPLEMENT" ? "extraCareEvents" : "careEvents";
+          tx.objectStore(table).add({ id, scopeId: baby.scopeId, babyId: baby.id, eventType, occurredAt, endedAt,
+            ...(name ? { extra: { kind: eventType, name } } : {}),
             note: null, version: 1, createdAt: occurredAt, updatedAt: endedAt ?? occurredAt, deletedAt: null });
           return id;
         };
@@ -1795,6 +1797,9 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
           tx.objectStore("diaperDetails").add({ eventId, hasStool, hasUrine,
             urineAmount: null, stoolAmount: null, stoolColor: null, stoolConsistency: null });
         }
+        add("SOLID_FOOD", "26T09:00", undefined, "쌀미음");
+        add("SUPPLEMENT", "26T09:00", undefined, "비타민 D");
+        add("SUPPLEMENT", "26T09:04", undefined, "철분");
         const marker = add("OBSERVATION", "28T18:00");
         tx.objectStore("healthObservationItems").add({ id: crypto.randomUUID(), eventId: marker, code: "RECORDING_INCOMPLETE", value: "PRESENT" });
       };
@@ -1841,6 +1846,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
     }));
   });
   expect(maxGuideDrift).toBeLessThanOrEqual(1);
+  await expect(weekly.locator(".pattern-legend").getByText("소변", { exact: true })).toBeVisible();
   await expect(weekly.locator(".pattern-legend").getByText("대변", { exact: true })).toBeVisible();
   await expect(weekly.locator(".pattern-legend").getByText("기록된 수면", { exact: true })).toBeVisible();
   await expect(chart.locator(".pattern-stool")).toHaveCount(5);
@@ -1861,7 +1867,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(date).toHaveValue("2026-08-29");
   await expect(date.locator('option[value="2026-08-24"]')).not.toContainText("기록 없음");
   const details = weekly.getByRole("region", { name: "날짜별 기록" });
-  await expect(details.locator("summary")).toHaveCount(4);
+  await expect(details.locator("summary > strong")).toHaveText(["수면", "수유", "소변", "대변", "이유식", "영양제"]);
   await expect(details.locator("summary").first()).toContainText("수면 합계 9시간 0분");
   const sleepPeriod = details.getByText("8/28 21:00 ~ 8/29 06:00", { exact: true });
   await expect(sleepPeriod).toBeHidden();
@@ -1908,27 +1914,49 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   const stoolMarkers = overlappingTrack.locator(".pattern-stool");
   await expect(stoolMarkers).toHaveCount(2);
   await expect(stoolMarkers.first()).toHaveCSS("background-image", /data:image\/png;base64/);
+  await expect(overlappingTrack.locator(".pattern-pill b")).toHaveText("2");
+  const intersection = await overlappingTrack.evaluate((track) => {
+    const column = track.getBoundingClientRect();
+    const boxes = [".pattern-urine", ".pattern-stool", ".pattern-solid-food", ".pattern-pill"]
+      .map((selector) => track.querySelector(selector)!.getBoundingClientRect());
+    const pillCount = track.querySelector(".pattern-pill b")!.getBoundingClientRect();
+    return {
+      ordered: boxes.every((box, i) => box.left >= column.left && box.right <= column.right
+        && (!i || box.left > boxes[i - 1].right)),
+      countInColumn: pillCount.left >= column.left && pillCount.right <= column.right,
+      verticalDrift: Math.max(...boxes.map((box) => Math.abs(box.y + box.height / 2 - boxes[0].y - boxes[0].height / 2))),
+    };
+  });
+  expect(intersection.ordered).toBe(true);
+  expect(intersection.countInColumn).toBe(true);
+  expect(intersection.verticalDrift).toBeLessThanOrEqual(1);
   for (const fontSize of ["16px", "32px"]) {
     await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, fontSize);
     const placement = await overlappingTrack.evaluate((track) => {
       const stool = track.querySelector(".pattern-stool")!.getBoundingClientRect();
-      const feeding = track.querySelectorAll(".pattern-feeding")[1].getBoundingClientRect();
+      const urine = track.querySelector(".pattern-urine")!.getBoundingClientRect();
       const column = track.getBoundingClientRect();
       return {
         timeOffset: (stool.y + stool.height / 2 - column.y) / column.height,
-        centerDrift: Math.abs(stool.x + stool.width / 2 - column.x - column.width / 2),
-        feedingEnds: Math.min(stool.left - feeding.left, feeding.right - stool.right),
+        sameTime: Math.abs(stool.y + stool.height / 2 - urine.y - urine.height / 2),
+        sideBySide: urine.left >= column.left && urine.right < stool.left && stool.right <= column.right,
       };
     });
     expect(placement.timeOffset).toBeCloseTo(9 / 24, 2);
-    expect(placement.centerDrift).toBeLessThanOrEqual(0.5);
-    expect(placement.feedingEnds).toBeGreaterThan(1);
+    expect(placement.sameTime).toBeLessThanOrEqual(1);
+    expect(placement.sideBySide).toBe(true);
   }
   await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
   const stoolRecords = details.getByRole("list", { name: "대변 기록" }).getByRole("button");
   await expect(stoolRecords).toHaveText([/09:00.*소변 \+ 대변/, /09:05.*대변/]);
   await stoolRecords.first().click();
   const stoolEditor = page.getByRole("dialog", { name: "기록 수정" });
+  await expect(stoolEditor.getByLabel("발생 시각", { exact: true })).toHaveValue("2026-08-26T09:00");
+  await stoolEditor.getByRole("button", { name: "닫기", exact: true }).click();
+  await details.locator("summary").getByText("소변", { exact: true }).click();
+  const urineRecords = details.getByRole("list", { name: "소변 기록" }).getByRole("button");
+  await expect(urineRecords).toHaveText([/소변 \+ 대변.*09:00/, /소변.*10:00/]);
+  await urineRecords.first().click();
   await expect(stoolEditor.getByLabel("발생 시각", { exact: true })).toHaveValue("2026-08-26T09:00");
   await stoolEditor.getByRole("button", { name: "닫기", exact: true }).click();
   expect((await date.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -2129,5 +2157,68 @@ test("records an editable supplement preset and a growth measurement from Home",
   await category.locator("summary").click();
   await expect(category.getByRole("button", { name: /비타민 D\s+08:20/ })).toBeVisible();
   await expect(category.getByRole("button", { name: /비타민 D 새 이름\s+10:50/ })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+});
+
+test("uses three home columns and lets each solid food record be reopened from analysis", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.clock.setFixedTime(new Date("2026-12-07T15:00:00+09:00"));
+  await configureDevice(page);
+  await onboard(page, "ko", "2026-05-26");
+  const home = page.locator(".screen-home");
+  const quick = home.locator(".quick-grid");
+  await expect(home.locator(".summary-section")).toHaveCount(0);
+  await expect(quick.getByRole("button")).toHaveText([
+    "모유 수유 시작", "젖병 수유", "이유식", "수면 시작", "소변", "대변", "영양제", "키·몸무게", "다른 기록",
+  ]);
+  expect(await quick.evaluate((grid) => new Set([...grid.children].map((button) => button.getBoundingClientRect().top)).size)).toBe(3);
+
+  const openFood = () => quick.getByRole("button", { name: "이유식", exact: true }).click();
+  await openFood();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
+  await sheet.getByLabel("새 이유식 이름").fill("쌀미음");
+  await sheet.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(sheet.getByRole("button", { name: "쌀미음", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByLabel("먹인 시각").fill("2026-12-07T12:00");
+  await sheet.getByLabel("메모", { exact: true }).fill("세 숟가락");
+  await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
+  await openFood();
+  await sheet.getByRole("button", { name: "쌀미음", exact: true }).click();
+  await sheet.getByLabel("먹인 시각").fill("2026-12-07T12:00");
+  await sheet.getByLabel("메모", { exact: true }).fill("한 숟가락");
+  await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
+
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "오늘", exact: true }).click();
+  await page.locator(".flow-solid-food-records summary").click();
+  const flow = page.getByRole("list", { name: "이유식 기록" });
+  await expect(flow.getByRole("button")).toHaveCount(2);
+  await flow.getByRole("button", { name: /세 숟가락/ }).click();
+  await expect(sheet.getByLabel("메모")).toHaveValue("세 숟가락");
+  await sheet.getByLabel("메모").fill("");
+  await sheet.getByRole("button", { name: "수정 저장", exact: true }).click();
+  await expect(flow.getByRole("button", { name: /세 숟가락/ })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const todayColumn = page.locator('.pattern-column[data-date="2026-12-07"]');
+  await expect(todayColumn.locator(".pattern-solid-food")).toHaveCount(2);
+  await expect(todayColumn.locator("svg.pattern-solid-food").first()).toHaveCSS("color", "rgb(133, 89, 38)");
+  const weekly = page.getByRole("region", { name: "날짜별 기록", exact: true });
+  await weekly.locator("summary").getByText("이유식", { exact: true }).click();
+  const foodRecords = weekly.getByRole("list", { name: "이유식 기록" });
+  await expect(foodRecords.getByRole("button")).toHaveCount(2);
+  await expect(foodRecords.getByText("한 숟가락", { exact: true })).toBeVisible();
+
+  await page.clock.setFixedTime(new Date("2026-12-07T12:05:00+09:00"));
+  await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
+  await expect(page.locator(".flow-axis-track span").last()).toHaveText("12:05");
+  const spoon = page.locator(".solid-food-point").last();
+  await expect(spoon.locator("svg")).toBeVisible();
+  await spoon.click();
+  await expect(sheet.getByLabel("먹인 시각")).toHaveValue("2026-12-07T12:00");
+  await sheet.getByRole("button", { name: "닫기", exact: true }).click();
+  await page.locator(".flow-solid-food-records summary").click();
+  await expect(flow.getByRole("button")).toHaveCount(2);
   await assertNoHorizontalOverflow(page);
 });
