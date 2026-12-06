@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 import { createAdminClient, getServerConfig } from "@/lib/supabase-server";
 
 type Claim = {
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
   const privateKey = process.env.WEB_PUSH_PRIVATE_KEY;
   const subject = process.env.WEB_PUSH_SUBJECT;
   if (!publicKey || !privateKey || !subject) return json({ ok: false }, 503);
-  webpush.setVapidDetails(subject, publicKey, privateKey);
+  setVapidDetails(subject, publicKey, privateKey);
 
   const { data, error } = await admin.rpc("claim_due_feeding_notifications", { p_limit: 25 });
   if (error) return json({ ok: false }, 502);
@@ -48,7 +48,7 @@ export async function POST(request: Request) {
         ? `${claim.baby_name}の授乳記録を確認してみてください。`
         : `${claim.baby_name}의 수유 기록을 확인해 보세요.`;
       try {
-        const response = await webpush.sendNotification({
+        const response = await sendNotification({
           endpoint: claim.endpoint,
           keys: { p256dh: claim.p256dh, auth: claim.auth },
         }, JSON.stringify({ title, body, babyId: claim.baby_id }), {
