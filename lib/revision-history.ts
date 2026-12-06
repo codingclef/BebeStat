@@ -1,8 +1,9 @@
 "use client";
 
-import type { DiaperDetail, FeedingDetail, FeedingSegment, LocalConflict, MeasurementDetail, ObservationCode, SleepKind, UpdateEventInput } from "./domain";
+import type { DiaperDetail, FeedingDetail, FeedingSegment, ExtraRecord, LocalConflict, MeasurementDetail, ObservationCode, SleepKind, UpdateEventInput } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
 import { getSupabaseClient } from "./supabase-client";
+import { isExtraEventType, isExtraRecord } from "./extra-record";
 import { isSleepKind } from "./sleep-kind";
 
 type JsonObject = Record<string, unknown>;
@@ -22,7 +23,7 @@ export type RevisionHistoryRow = {
 
 export type RecoverableRevision = {
   input: UpdateEventInput;
-  kind: "BREAST" | "BOTTLE" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
+  kind: "BREAST" | "BOTTLE" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION" | ExtraRecord["kind"];
 } | { kind: "SLEEP_KIND"; input: UpdateEventInput & { sleepKind: SleepKind | null } };
 
 function object(value: unknown): JsonObject | null {
@@ -65,6 +66,11 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
     note: nullableString(field(event, "note")),
     restoreDeleted: true,
   };
+
+  if (isExtraEventType(eventType)) {
+    const extra = root.extra ?? event.extra;
+    return isExtraRecord(extra, eventType) ? { kind: eventType, input: { ...base, extra } } : null;
+  }
 
   if (eventType === "SLEEP") {
     const hasLocalKind = Object.hasOwn(event, "sleepKind");
@@ -158,15 +164,10 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
 export async function loadRevisionHistory(scopeId: string, requestedLimit = 30): Promise<RevisionHistoryRow[]> {
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase 연결 설정이 없어요");
-  const limit = Math.min(50, Math.max(1, Math.floor(requestedLimit)));
-  const { data, error } = await client.from("record_revision_history")
-    .select("id, entity_id, entity_version, edited_at, reason, payload, created_at, expires_at")
-    .eq("family_id", scopeId)
-    .eq("entity_type", "CARE_EVENT")
-    .order("created_at", { ascending: false })
-    .limit(limit);
+  const limit = Math.min(30, Math.max(1, Math.floor(requestedLimit)));
+  const { data, error } = await client.rpc("list_care_revisions", { p_family_id: scopeId, p_limit: limit });
   if (error) throw error;
-  return (data ?? []).map((row) => ({
+  return (data as JsonObject[] ?? []).map((row) => ({
     id: String(row.id),
     entityId: String(row.entity_id),
     entityVersion: Number(row.entity_version),

@@ -201,6 +201,83 @@ describe("pushMutations conflict safety", () => {
     });
   });
 
+  it("does not retry a conflicting preset and accepts a later repair after the server row is refreshed", async () => {
+    const { id: babyId } = await repository.createBaby({ displayName: "하루", birthDate: "2025-01-01" });
+    await db.localMutations.where("entityType").equals("BABY").delete();
+    const preset = await repository.saveSupplementPreset(babyId, "First name");
+    await repository.saveSupplementPreset(babyId, "Second name", preset.id);
+    await repository.saveSupplementPreset(babyId, "Duplicate name", preset.id);
+    const eventId = await repository.recordExtra(babyId, new Date().toISOString(), { kind: "GROWTH", heightMm: 625, weightG: null });
+    const rpc = vi.fn(async (_name, input) => ({
+      error: input.p_preset?.name === "Duplicate name" ? { code: "23505", message: "SUPPLEMENT_NAME_TAKEN" } : null,
+    }));
+    const client = clientWithRpc(rpc);
+    await pushMutations(db, client, scopeId);
+    expect(rpc.mock.calls.map(([name]) => name).sort()).toEqual(["sync_extra_care_event", "sync_supplement_preset"]);
+    expect(await db.extraMutations.where("entityId").equals(eventId).count()).toBe(0);
+    await pushMutations(db, client, scopeId);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect((await repository.snapshot()).blockedPresetIds).toEqual([preset.id]);
+    await db.supplementPresets.put({ ...preset, name: "Server name" });
+    expect((await repository.snapshot()).supplementPresets?.find((row) => row.id === preset.id)?.name).toBe("Duplicate name");
+    await repository.saveSupplementPreset(babyId, "Repaired name", preset.id);
+    await pushMutations(db, client, scopeId);
+    expect(rpc).toHaveBeenCalledTimes(3);
+    expect(rpc).toHaveBeenLastCalledWith("sync_supplement_preset", {
+      p_preset: expect.objectContaining({ name: "Repaired name" }), p_edit_id: expect.any(String),
+    });
+    expect(await db.extraMutations.count()).toBe(0);
+  });
+
+  it("clears rejected preset drafts when the child is archived", async () => {
+    const { id: babyId } = await repository.createBaby({ displayName: "하루", birthDate: "2025-01-01" });
+    await repository.createBaby({ displayName: "이틀", birthDate: "2025-01-01" });
+    await db.localMutations.clear();
+    await repository.saveSupplementPreset(babyId, "Duplicate name");
+    const rpc = vi.fn().mockResolvedValue({ error: { code: "23505", message: "SUPPLEMENT_NAME_TAKEN" } });
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+    expect(await db.extraMutations.count()).toBe(1);
+    await repository.archiveBaby(babyId);
+    expect(await db.extraMutations.count()).toBe(0);
+  });
+
+  it("keeps a rejected care draft for repair while advancing past its remote winner", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const baby = await repository.createBaby({ displayName: "하루", birthDate: "2025-01-01" });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const eventId = await repository.recordExtra(baby.id, at, { kind: "GROWTH", heightMm: 625, weightG: null });
+    await db.localMutations.clear();
+    await db.extraMutations.clear();
+    await repository.updateEvent({
+      eventId, babyId: baby.id, occurredAt: at, note: null,
+      extra: { kind: "GROWTH", heightMm: 642, weightG: null },
+    });
+    const otherId = crypto.randomUUID();
+    const remote = {
+      id: eventId, baby_id: baby.id, event_type: "GROWTH", occurred_at: at, created_at: at, updated_at: at,
+      version: 2, extra: { kind: "GROWTH", heightMm: 650, weightG: null },
+    };
+    const rpc = vi.fn(async (name) => {
+      if (name === "haruwa_server_time") return { data: at, error: null };
+      if (name === "sync_extra_care_event") return { error: { code: "23514", message: "EXTRA_RECORD_INVALID" } };
+      return { data: { legacy: [], extras: [
+        { kind: "event", sequence: "1", row: remote },
+        { kind: "event", sequence: "2", row: { ...remote, id: otherId } },
+      ] }, error: null };
+    });
+    const from = () => ({ select: () => ({ eq: () => ({ order: () => ({
+      order: async () => ({ data: [{ id: baby.id, family_id: scopeId, display_name: baby.displayName,
+        birth_date: baby.birthDate, created_at: at, updated_at: at, version: 1 }], error: null }),
+    }) }) }) });
+    await synchronizeScope(db, { rpc, from } as unknown as SupabaseClient, scopeId);
+    expect((await db.syncStates.get(scopeId))?.extraPulledSequence).toBe("2");
+    expect((await db.extraCareEvents.get(eventId))?.extra).toMatchObject({ heightMm: 650 });
+    expect(await db.extraCareEvents.get(otherId)).toBeDefined();
+    expect((await repository.snapshot()).events.find((event) => event.id === eventId)?.extra).toMatchObject({ heightMm: 642 });
+    expect((await repository.timelineSnapshot(baby.id, Date.parse(at) - 1, null)).events.find((event) => event.id === eventId)?.extra)
+      .toMatchObject({ heightMm: 642 });
+  });
+
   it("quarantines a version conflict and never sends it again", async () => {
     const { eventId } = await pendingBottle();
     const rpc = vi.fn().mockResolvedValue({ data: null, error: { code: "40001", message: "VERSION_CONFLICT" } });

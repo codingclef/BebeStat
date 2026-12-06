@@ -1,3 +1,4 @@
+import { isExtraEventType, isExtraRecord } from "./extra-record";
 import type {
   CareEvent,
   CareEventType,
@@ -15,6 +16,7 @@ import { hasValidSleepKind } from "./sleep-kind";
 export const MAX_FUTURE_EVENT_MS = 5 * 60_000;
 
 export type CareValidationIssueCode =
+  | "EXTRA_RECORD_INVALID"
   | "INVALID_OCCURRED_AT"
   | "FUTURE_OCCURRED_AT"
   | "INVALID_INTERVAL"
@@ -93,6 +95,10 @@ export function findCareValidationIssue(bundle: CareEventBundle, now = Date.now(
 
   if (event.note && event.note.length > 2_000) {
     return issue(bundle, "NOTE_TOO_LONG", { kind: "CHARACTER_COUNT", count: event.note.length });
+  }
+
+  if (isExtraEventType(event.eventType) && (event.endedAt !== null || !isExtraRecord(event.extra, event.eventType))) {
+    return issue(bundle, "EXTRA_RECORD_INVALID", null);
   }
 
   if (event.eventType === "FEEDING") {
@@ -178,7 +184,7 @@ export function findCareValidationIssue(bundle: CareEventBundle, now = Date.now(
   return null;
 }
 
-export function getCareValidationIssues(snapshot: Pick<CareSnapshot, "events" | "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems">, now = Date.now()) {
+export function getCareValidationIssues(snapshot: Pick<CareSnapshot, "events" | "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems" | "blockedExtraEventIds">, now = Date.now()) {
   const feeding = new Map(snapshot.feedingDetails.map((detail) => [detail.eventId, detail]));
   const diapers = new Map(snapshot.diaperDetails.map((detail) => [detail.eventId, detail]));
   const measurements = new Map(snapshot.measurementDetails.map((detail) => [detail.eventId, detail]));
@@ -192,15 +198,21 @@ export function getCareValidationIssues(snapshot: Pick<CareSnapshot, "events" | 
     observations.set(observation.eventId, [...(observations.get(observation.eventId) ?? []), observation]);
   }
 
+  const blockedExtraEvents = new Set(snapshot.blockedExtraEventIds);
   return snapshot.events.flatMap((event): CareValidationIssue[] => {
-    const found = findCareValidationIssue({
+    const bundle = {
       event,
       feeding: feeding.get(event.id) ?? null,
       segments: segments.get(event.id) ?? [],
       diaper: diapers.get(event.id) ?? null,
       measurement: measurements.get(event.id) ?? null,
       observations: observations.get(event.id) ?? [],
-    }, now);
+    };
+    const found = findCareValidationIssue(bundle, now) ?? (blockedExtraEvents.has(event.id) && !event.deletedAt
+      ? issue(bundle, "EXTRA_RECORD_INVALID", { kind: "TEXT", value: event.extra?.kind === "SUPPLEMENT" ? event.extra.name
+        : event.extra?.kind === "GROWTH" ? [event.extra.heightMm === null ? null : `${event.extra.heightMm / 10} cm`,
+          event.extra.weightG === null ? null : `${event.extra.weightG / 1000} kg`].filter(Boolean).join(" · ") : "" })
+      : null);
     return found ? [found] : [];
   }).sort((left, right) => right.occurredAt.localeCompare(left.occurredAt) || left.eventId.localeCompare(right.eventId));
 }

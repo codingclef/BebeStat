@@ -11,6 +11,7 @@ import type {
   LocalSyncState,
   MeasurementDetail,
   HealthObservationItem,
+  SupplementPreset,
 } from "./domain";
 
 export class HaruwaDatabase extends Dexie {
@@ -24,6 +25,9 @@ export class HaruwaDatabase extends Dexie {
   syncStates!: EntityTable<LocalSyncState, "scopeId">;
   localConflicts!: EntityTable<LocalConflict, "id">;
   measurementDetails!: EntityTable<MeasurementDetail, "eventId">;
+  extraCareEvents!: EntityTable<CareEvent, "id">;
+  extraMutations!: EntityTable<LocalMutation, "id">;
+  supplementPresets!: EntityTable<SupplementPreset, "id">;
   healthObservationItems!: EntityTable<HealthObservationItem, "id">;
 
   constructor(name = "haruwa-local") {
@@ -126,6 +130,13 @@ export class HaruwaDatabase extends Dexie {
         state.lastPulledUpdatedAt = null;
         state.lastPulledId = null;
       });
+    });
+    // Older open tabs can reopen a newer IndexedDB. Keep unknown rows and
+    // queued writes outside the stores those versions interpret and mutate.
+    this.version(8).stores({
+      extraCareEvents: "id, scopeId, [scopeId+occurredAt], [babyId+occurredAt], [scopeId+extra.weightG]",
+      extraMutations: "id, scopeId, entityId",
+      supplementPresets: "id, scopeId, [scopeId+babyId]",
     });
   }
 }

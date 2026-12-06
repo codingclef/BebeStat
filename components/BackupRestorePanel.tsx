@@ -1,5 +1,6 @@
 "use client";
 
+import { extraRecordTitle, extraRecordValue } from "./ExtraRecordSheet";
 import { useMemo, useState } from "react";
 import type { Locale } from "@/lib/domain";
 import {
@@ -35,6 +36,8 @@ function restoreError(cause: unknown, locale: Locale) {
 }
 
 function duplicateLabel(candidate: BackupMergeDuplicateCandidate, locale: Locale) {
+  const extra = candidate.extra;
+  if (extra) return `${extraRecordTitle(extra.kind, locale)} · ${extraRecordValue(extra)}`;
   if (candidate.kind === "BOTTLE") {
     const label = candidate.bottleMilkType === "EXPRESSED_BREAST_MILK" ? (locale === "ko" ? "유축 모유" : "搾母乳") : (locale === "ko" ? "분유" : "ミルク");
     const amount = !candidate.bottleAmountKnown

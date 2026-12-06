@@ -7,6 +7,8 @@ import type {
   CreateBabyInput,
   DiaperDetail,
   FeedingSegment,
+  ExtraRecord,
+  SupplementPreset,
   LocalAppState,
   LocalMutation,
   MeasurementDetail,
@@ -24,6 +26,8 @@ import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValu
 import { MAX_FUTURE_EVENT_MS } from "./care-validation";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { hasValidSleepKind, isSleepKind, sleepKindEditTime } from "./sleep-kind";
+import { canUseExtraStorage, requireExtraStorage } from "./extra-storage";
+import { blockedExtraEventDraft, blockedPresetDraft, cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraEventType, isExtraRecord, isSupplementName, latestExtraEdit, nextExtraEditTime } from "./extra-record";
 import { breastFeedingLimitReachedAt } from "./time";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
@@ -83,6 +87,19 @@ async function nextSequence(table: EntityTable<FeedingSegment, "id">, eventId: s
   return segments.reduce((highest, segment) => Math.max(highest, segment.sequence), 0) + 1;
 }
 
+export async function clearRejectedPresetsForArchivedBaby(db: HaruwaDatabase, baby: Baby) {
+  const edits = await db.extraMutations.where("scopeId").equals(baby.scopeId)
+    .filter((edit) => edit.entityType === "SUPPLEMENT_PRESET" && (edit.payload as SupplementPreset | null)?.babyId === baby.id).toArray();
+  const groups = new Map<string, LocalMutation[]>();
+  for (const edit of edits) {
+    const group = groups.get(edit.entityId) ?? [];
+    group.push(edit);
+    groups.set(edit.entityId, group);
+  }
+  await db.extraMutations.bulkDelete([...groups.values()].flatMap((group) =>
+    blockedPresetDraft(latestExtraEdit(group)) ? group.map(({ id }) => id) : []));
+}
+
 export class CareRepository {
   private readonly feedingTimerOperationTails = new Map<string, Promise<void>>();
 
@@ -120,30 +137,44 @@ export class CareRepository {
 
   static async adoptLocalScope(db: HaruwaDatabase, targetScopeId: string) {
     if (targetScopeId === LOCAL_SCOPE_ID) return;
-    await db.transaction("rw", [db.babies, db.careEvents, db.appState, db.localMutations], async () => {
+    const allowExtras = await canUseExtraStorage(targetScopeId);
+    await db.transaction("rw", [db.babies, db.careEvents, db.appState, db.localMutations, db.extraCareEvents, db.extraMutations, db.supplementPresets], async () => {
       const targetState = await db.appState.get(targetScopeId);
-      if (targetState) return;
       const sourceState = await db.appState.get(LOCAL_SCOPE_ID);
-      if (!sourceState) return;
-      const [babies, events, mutations] = await Promise.all([
-        db.babies.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
-        db.careEvents.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
-        db.localMutations.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+      if (!targetState && sourceState) {
+        const [babies, events, mutations] = await Promise.all([
+          db.babies.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+          db.careEvents.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+          db.localMutations.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
+        ]);
+        await db.babies.bulkPut(babies.map((baby) => ({ ...baby, scopeId: targetScopeId })));
+        await db.careEvents.bulkPut(events.map((event) => ({ ...event, scopeId: targetScopeId })));
+        await db.localMutations.bulkPut(mutations.map((item) => ({ ...item, scopeId: targetScopeId })));
+        await db.appState.put({ ...sourceState, scopeId: targetScopeId });
+        await db.appState.delete(LOCAL_SCOPE_ID);
+      }
+      if (!allowExtras) return;
+      const eligible = new Set(await db.babies.where("scopeId").equals(targetScopeId).primaryKeys());
+      const [extras, presets] = await Promise.all([
+        db.extraCareEvents.where("scopeId").equals(LOCAL_SCOPE_ID).filter((event) => eligible.has(event.babyId)).toArray(),
+        db.supplementPresets.where("scopeId").equals(LOCAL_SCOPE_ID).filter((preset) => eligible.has(preset.babyId)).toArray(),
       ]);
-      await db.babies.bulkPut(babies.map((baby) => ({ ...baby, scopeId: targetScopeId })));
-      await db.careEvents.bulkPut(events.map((event) => ({ ...event, scopeId: targetScopeId })));
-      await db.localMutations.bulkPut(mutations.map((item) => ({ ...item, scopeId: targetScopeId })));
-      await db.appState.put({ ...sourceState, scopeId: targetScopeId });
-      await db.appState.delete(LOCAL_SCOPE_ID);
+      const ids = new Set([...extras, ...presets].map(({ id }) => id));
+      const edits = await db.extraMutations.where("scopeId").equals(LOCAL_SCOPE_ID).filter((edit) => ids.has(edit.entityId)).toArray();
+      await db.extraCareEvents.bulkPut(extras.map((event) => ({ ...event, scopeId: targetScopeId })));
+      await db.supplementPresets.bulkPut(presets.map((preset) => ({ ...preset, scopeId: targetScopeId })));
+      await db.extraMutations.bulkPut(edits.map((edit) => ({ ...edit, scopeId: targetScopeId })));
     });
   }
 
   static async purgeScope(db: HaruwaDatabase, scopeId: string) {
-    const pending = await db.localMutations.where("scopeId").equals(scopeId).count();
-    if (pending > 0) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
-    const events = await db.careEvents.where("scopeId").equals(scopeId).toArray();
-    const eventIds = events.map((event) => event.id);
-    await db.transaction("rw", [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts], async () => {
+    await db.transaction("rw", [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets], async () => {
+      const pending = await Promise.all([
+        db.localMutations.where("scopeId").equals(scopeId).count(),
+        db.extraMutations.where("scopeId").equals(scopeId).count(),
+      ]);
+      if (pending.some(Boolean)) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
+      const eventIds = await db.careEvents.where("scopeId").equals(scopeId).primaryKeys();
       if (eventIds.length > 0) {
         await db.feedingDetails.where("eventId").anyOf(eventIds).delete();
         await db.feedingSegments.where("eventId").anyOf(eventIds).delete();
@@ -151,6 +182,9 @@ export class CareRepository {
         await db.measurementDetails.where("eventId").anyOf(eventIds).delete();
         await db.healthObservationItems.where("eventId").anyOf(eventIds).delete();
       }
+      await db.extraCareEvents.where("scopeId").equals(scopeId).delete();
+      await db.extraMutations.where("scopeId").equals(scopeId).delete();
+      await db.supplementPresets.where("scopeId").equals(scopeId).delete();
       await db.careEvents.where("scopeId").equals(scopeId).delete();
       await db.babies.where("scopeId").equals(scopeId).delete();
       await db.localMutations.where("scopeId").equals(scopeId).delete();
@@ -162,6 +196,7 @@ export class CareRepository {
 
   async initialize() {
     await this.appState();
+    if (this.scopeId !== LOCAL_SCOPE_ID) await CareRepository.adoptLocalScope(this.db, this.scopeId);
   }
 
   private async appState(): Promise<LocalAppState> {
@@ -193,23 +228,48 @@ export class CareRepository {
     return { feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems };
   }
 
+  private async blockedExtraEventDrafts(babyId: string) {
+    const queue = await this.db.extraMutations.where("scopeId").equals(this.scopeId)
+      .filter((edit) => edit.entityType === "CARE_EVENT" && (edit.payload as { event?: CareEvent } | null)?.event?.babyId === babyId)
+      .toArray();
+    return this.extraQueueStates(queue).flatMap((edit) => {
+      const draft = blockedExtraEventDraft(edit);
+      return draft ? [{ ...draft, scopeId: this.scopeId }] : [];
+    });
+  }
+
+  private extraQueueStates(queue: LocalMutation[]) {
+    const latest = new Map<string, LocalMutation>();
+    for (const edit of queue) {
+      const previous = latest.get(edit.entityId);
+      latest.set(edit.entityId, previous ? latestExtraEdit([previous, edit])! : edit);
+    }
+    return [...latest.values()];
+  }
+
   async timelineSnapshot(babyId: string, from: number, eventType: CareEvent["eventType"] | null): Promise<TimelineSnapshot> {
     const fromIso = new Date(from).toISOString();
-    const events = await this.db.careEvents.where("[babyId+occurredAt]")
-      .between([babyId, fromIso], [babyId, Dexie.maxKey], true, true)
-      .filter((event) => event.scopeId === this.scopeId && !event.deletedAt && (!eventType || event.eventType === eventType))
-      .toArray();
-    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
-    const older = await this.db.careEvents.where("[babyId+occurredAt]")
-      .below([babyId, fromIso])
-      .filter((event) => event.babyId === babyId && event.scopeId === this.scopeId && !event.deletedAt && (!eventType || event.eventType === eventType))
-      .first();
-    return { events, ...await this.detailsForEvents(events), hasOlder: Boolean(older) };
+    const matches = (event: CareEvent) => event.scopeId === this.scopeId && !event.deletedAt
+      && (!eventType || event.eventType === eventType || (eventType === "MEASUREMENT" && event.eventType === "GROWTH"));
+    const stores = [this.db.careEvents, this.db.extraCareEvents];
+    const [pages, older, drafts] = await Promise.all([
+      Promise.all(stores.map((table) => table.where("[babyId+occurredAt]")
+        .between([babyId, fromIso], [babyId, Dexie.maxKey], true, true).filter(matches).toArray())),
+      Promise.all(stores.map((table) => table.where("[babyId+occurredAt]")
+        .between([babyId, Dexie.minKey], [babyId, fromIso], true, false).filter(matches).first())),
+      this.blockedExtraEventDrafts(babyId),
+    ]);
+    const draftIds = new Set(drafts.map(({ id }) => id));
+    const events = [...pages[0], ...pages[1].filter((event) => !draftIds.has(event.id)),
+      ...drafts.filter((event) => matches(event) && event.occurredAt >= fromIso)]
+      .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
+    return { events, ...await this.detailsForEvents(pages[0]),
+      hasOlder: older.some(Boolean) || drafts.some((event) => matches(event) && event.occurredAt < fromIso) };
   }
 
   async snapshot(historyDays = DEFAULT_SNAPSHOT_HISTORY_DAYS): Promise<CareSnapshot> {
     const cutoffIso = new Date(Date.now() - historyDays * 86_400_000).toISOString();
-    const [babies, storedState, events, backdatedOpenSleeps, syncState, pendingMutations, conflictCount] = await Promise.all([
+    const [babies, storedState, events, backdatedOpenSleeps, syncState, pendingMutations, conflictCount, extras, olderGrowth, extraEdits, supplementPresets] = await Promise.all([
       this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
       this.db.appState.get(this.scopeId),
       this.db.careEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
@@ -218,6 +278,11 @@ export class CareRepository {
       this.db.syncStates.get(this.scopeId),
       this.db.localMutations.where("scopeId").equals(this.scopeId).toArray(),
       this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
+      this.db.extraCareEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
+      this.db.extraCareEvents.where("[scopeId+extra.weightG]").between([this.scopeId, Dexie.minKey], [this.scopeId, Dexie.maxKey], true, true)
+        .filter((event) => !event.deletedAt && event.occurredAt < cutoffIso).toArray(),
+      this.db.extraMutations.where("scopeId").equals(this.scopeId).sortBy("createdAt"),
+      this.db.supplementPresets.where("scopeId").equals(this.scopeId).filter((preset) => !preset.archivedAt).sortBy("createdAt"),
     ]);
     if (!storedState) throw new Error("Local app state is not initialized");
     const state = storedState;
@@ -237,7 +302,20 @@ export class CareRepository {
     }
     events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
     const { feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems } = await this.detailsForEvents(events);
+    const blocked = this.extraQueueStates(extraEdits).filter((edit) => edit.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX));
+    const drafts = blocked.flatMap((edit) => {
+      const draft = blockedExtraEventDraft(edit);
+      return draft ? [{ ...draft, scopeId: this.scopeId }] : [];
+    });
+    const draftIds = new Set(drafts.map(({ id }) => id));
+    events.push(...[...extras, ...olderGrowth].filter((event) => !draftIds.has(event.id)), ...drafts.filter((event) => !event.deletedAt));
+    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
     const validBabyIds = new Set(babies.map((baby) => baby.id));
+    const visiblePresets = new Map(supplementPresets.map((preset) => [preset.id, preset]));
+    for (const edit of blocked) {
+      const draft = blockedPresetDraft(edit);
+      if (draft && !draft.archivedAt && draft.scopeId === this.scopeId) visiblePresets.set(draft.id, draft);
+    }
     const activeBabyId = state.activeBabyId && validBabyIds.has(state.activeBabyId)
       ? state.activeBabyId
       : babies[0]?.id ?? null;
@@ -252,8 +330,11 @@ export class CareRepository {
       measurementDetails,
       healthObservationItems,
       syncState: syncState ?? null,
-      pendingCount: pendingMutations.length,
-      blockedCount: new Set(pendingMutations.filter((item) => item.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX)).map((item) => item.entityId)).size,
+      supplementPresets: [...visiblePresets.values()].filter((preset) => validBabyIds.has(preset.babyId)),
+      blockedPresetIds: blocked.filter((edit) => edit.entityType === "SUPPLEMENT_PRESET").map((edit) => edit.entityId),
+      pendingCount: pendingMutations.length + extraEdits.length,
+      blockedExtraEventIds: blocked.filter((edit) => edit.entityType === "CARE_EVENT").map((edit) => edit.entityId),
+      blockedCount: blocked.filter((edit) => edit.entityType === "CARE_EVENT").length + new Set(pendingMutations.filter((item) => item.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX)).map((item) => item.entityId)).size,
       conflictCount,
     };
   }
@@ -313,8 +394,9 @@ export class CareRepository {
       ? activeBabies.find((item) => item.id !== babyId)?.id ?? null
       : state.activeBabyId;
 
-    await this.db.transaction("rw", this.db.babies, this.db.appState, this.db.localMutations, async () => {
+    await this.db.transaction("rw", this.db.babies, this.db.appState, this.db.localMutations, this.db.extraMutations, async () => {
       await this.db.babies.put(updatedBaby);
+      await clearRejectedPresetsForArchivedBaby(this.db, updatedBaby);
       await this.db.appState.put({ ...state, activeBabyId: nextActiveBabyId, updatedAt: timestamp });
       await this.db.localMutations.add(mutation(this.scopeId, babyId, "DELETE", "BABY", updatedBaby, baby.version));
     });
@@ -452,6 +534,100 @@ export class CareRepository {
       // Keep the interval's edit clock independent from the category's clock.
       await this.db.careEvents.put({ ...event, sleepKind, sleepKindEditedAt: sleepKindEditTime(timestamp, event.sleepKindEditedAt), sleepKindEditId: edit.id, updatedBy: this.editedBy(event), version: event.version + 1 });
       await this.db.localMutations.add(edit);
+    });
+  }
+
+  private async assertActiveBaby(babyId: string) {
+    const baby = await this.db.babies.get(babyId);
+    if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Record not found");
+  }
+
+  async recordExtra(babyId: string, occurredAt: string, extra: ExtraRecord, presetId?: string) {
+    await requireExtraStorage(this.scopeId);
+    assertEventTimestamp(occurredAt);
+    if (!isExtraRecord(extra, extra.kind)) throw new Error("EXTRA_RECORD_INVALID");
+    const timestamp = await this.editTimestamp();
+    const event: CareEvent = {
+      id: createUuidV7(), scopeId: this.scopeId, babyId, eventType: extra.kind, extra,
+      occurredAt, endedAt: null, note: null, ...this.actorFields(),
+      version: 1, createdAt: timestamp, updatedAt: timestamp, deletedAt: null,
+    };
+    await this.db.transaction("rw", [this.db.babies, this.db.supplementPresets, this.db.extraCareEvents, this.db.extraMutations], async () => {
+      await this.assertActiveBaby(babyId);
+      if (extra.kind === "SUPPLEMENT") {
+        const preset = presetId && await this.db.supplementPresets.get(presetId);
+        if (!preset || preset.scopeId !== this.scopeId || preset.babyId !== babyId || preset.archivedAt || preset.name !== extra.name) {
+          throw new Error("SUPPLEMENT_PRESET_CHANGED");
+        }
+      }
+      await this.db.extraCareEvents.add(event);
+      await this.db.extraMutations.add(mutation(this.scopeId, event.id, "CREATE", "CARE_EVENT", { event }, null));
+    });
+    return event.id;
+  }
+
+  async saveSupplementPreset(babyId: string, name: string, presetId?: string, archive = false) {
+    await requireExtraStorage(this.scopeId);
+    const timestamp = await this.editTimestamp();
+    const normalized = cleanSupplementName(name);
+    return await this.db.transaction("rw", [this.db.babies, this.db.supplementPresets, this.db.extraMutations], async () => {
+      await this.assertActiveBaby(babyId);
+      const active = await this.db.supplementPresets.where("[scopeId+babyId]").equals([this.scopeId, babyId]).filter((row) => !row.archivedAt).toArray();
+      const pending = presetId ? await this.db.extraMutations.where("entityId").equals(presetId)
+        .filter((edit) => edit.scopeId === this.scopeId && edit.entityType === "SUPPLEMENT_PRESET").toArray() : [];
+      const queued = latestExtraEdit(pending);
+      const draft = blockedPresetDraft(queued);
+      const existing = presetId ? await this.db.supplementPresets.get(presetId) : undefined;
+      if (presetId && (!existing || existing.scopeId !== this.scopeId || existing.babyId !== babyId || (existing.archivedAt && !draft))) {
+        throw new Error("SUPPLEMENT_PRESET_CHANGED");
+      }
+      if (!archive && !isSupplementName(normalized)) throw new Error("SUPPLEMENT_NAME_INVALID");
+      if (!archive && active.some((row) => row.id !== presetId && row.name.toLowerCase() === normalized.toLowerCase())) {
+        throw new Error(DUPLICATE_SUPPLEMENT_NAME);
+      }
+      // An archived server ID cannot be reopened. Keep the archive, or give a
+      // repaired draft its own ID, with no change to historical intake names.
+      if (existing?.archivedAt && draft) {
+        await this.db.extraMutations.bulkDelete(pending.map(({ id }) => id));
+        if (archive) return existing;
+      }
+      const previous = existing?.archivedAt ? undefined : existing;
+      if (archive && !previous) throw new Error("SUPPLEMENT_PRESET_CHANGED");
+      const baseVersion = previous ? Math.max(previous.version, (queued?.baseVersion ?? 0) + 1) : null;
+      const next: SupplementPreset = {
+        id: previous?.id ?? createUuidV7(), scopeId: this.scopeId, babyId, name: archive ? previous!.name : normalized,
+        version: (baseVersion ?? 0) + 1, createdAt: previous?.createdAt ?? timestamp, updatedAt: previous ? nextExtraEditTime(timestamp, previous.updatedAt) : timestamp,
+        archivedAt: archive ? timestamp : null,
+      };
+      await this.db.supplementPresets.put(next);
+      await this.db.extraMutations.add(mutation(this.scopeId, next.id, archive ? "DELETE" : previous ? "UPDATE" : "CREATE", "SUPPLEMENT_PRESET", next, baseVersion));
+      return next;
+    });
+  }
+
+  private async updateExtraEvent(eventId: string, change: (event: CareEvent, timestamp: string) => CareEvent, action: LocalMutation["operation"], presetId?: string) {
+    await requireExtraStorage(this.scopeId);
+    const timestamp = await this.editTimestamp();
+    await this.db.transaction("rw", [this.db.babies, this.db.extraCareEvents, this.db.extraMutations, this.db.supplementPresets], async () => {
+      const event = await this.db.extraCareEvents.get(eventId);
+      if (!event || event.scopeId !== this.scopeId) throw new Error("Record not found");
+      const queued = latestExtraEdit(await this.db.extraMutations.where("entityId").equals(event.id).toArray());
+      const draft = blockedExtraEventDraft(queued);
+      const baseVersion = Math.max(event.version, (queued?.baseVersion ?? 0) + 1);
+      const editedAt = nextExtraEditTime(timestamp, draft && draft.updatedAt > event.updatedAt ? draft.updatedAt : event.updatedAt);
+      const next = { ...change(event, editedAt), updatedAt: editedAt, updatedBy: this.editedBy(event), version: baseVersion + 1 };
+      if (action !== "DELETE") {
+        await this.assertActiveBaby(next.babyId);
+        if (!isExtraRecord(next.extra, next.eventType)) throw new Error("EXTRA_RECORD_INVALID");
+        if (presetId && next.extra.kind === "SUPPLEMENT") {
+          const preset = await this.db.supplementPresets.get(presetId);
+          if (!preset || preset.archivedAt || preset.scopeId !== this.scopeId || preset.babyId !== next.babyId || preset.name !== next.extra.name) {
+            throw new Error("SUPPLEMENT_PRESET_CHANGED");
+          }
+        }
+      }
+      await this.db.extraCareEvents.put(next);
+      await this.db.extraMutations.add(mutation(this.scopeId, event.id, action, "CARE_EVENT", { event: next }, baseVersion));
     });
   }
 
@@ -611,6 +787,14 @@ export class CareRepository {
 
   async updateEvent(input: UpdateEventInput) {
     assertEventTimestamp(input.occurredAt);
+    const extra = await this.db.extraCareEvents.get(input.eventId);
+    if (extra) {
+      return this.updateExtraEvent(input.eventId, (event) => {
+        if (event.deletedAt && !input.restoreDeleted) throw new Error("Record not found");
+        return { ...event, occurredAt: input.occurredAt, extra: input.extra ?? event.extra, deletedAt: null };
+      }, input.restoreDeleted ? "RESTORE" : "UPDATE", input.extraPresetId);
+    }
+    if (input.extra && isExtraEventType(input.extra.kind)) throw new Error("Record not found");
     if (input.endedAt) assertEventTimestamp(input.endedAt);
     if (input.bottle) {
       assertBottleAmounts(input.bottle);
@@ -741,6 +925,9 @@ export class CareRepository {
   }
 
   private async changeDeletion(eventId: string, operation: "DELETE" | "RESTORE") {
+    if (await this.db.extraCareEvents.get(eventId)) {
+      return this.updateExtraEvent(eventId, (event, timestamp) => ({ ...event, deletedAt: operation === "DELETE" ? timestamp : null }), operation);
+    }
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", this.db.careEvents, this.db.appState, this.db.localMutations, async () => {
       const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);

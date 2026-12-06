@@ -53,6 +53,8 @@ type WeeklyFeeding = {
   gap: { from: number; seconds: number; issue: "incomplete" | "empty-day" | null } | null;
 };
 
+type SupplementMark = { eventId: string; at: number; name: string };
+
 export type AnalysisDay = {
   key: string;
   start: number;
@@ -67,6 +69,7 @@ export type AnalysisDay = {
   sleepBands: FlowSleepBand[];
   feedings: WeeklyFeeding[];
   stoolMarks: FlowDiaperMark[];
+  supplementMarks: SupplementMark[];
   incompleteRanges: { start: number; end: number }[];
 };
 
@@ -222,6 +225,9 @@ function createWeek(
   sleepRecords: FlowSleepBand[],
   diaperMarks: FlowDiaperMark[],
 ) {
+  const supplements = events.flatMap((event) => event.eventType === "SUPPLEMENT" && event.extra?.kind === "SUPPLEMENT"
+    ? [{ eventId: event.id, at: Date.parse(event.occurredAt), name: event.extra.name }] : [])
+    .sort((left, right) => left.at - right.at);
   const incomplete = recordingIncompleteRanges(snapshot, baby.id);
   const crossesIncomplete = (start: number, end: number) =>
     incomplete.some((range) => rangesOverlap(range.start, range.end, start, end));
@@ -290,6 +296,7 @@ function createWeek(
       sleepBands,
       feedings: feedings.filter((feeding) => feeding.at >= start && feeding.at < end),
       stoolMarks: stoolMarks.filter((mark) => mark.at >= start && mark.at < end),
+      supplementMarks: supplements.filter((mark) => mark.at >= start && mark.at < end),
       incompleteRanges,
     };
   });
@@ -317,6 +324,42 @@ function createWeek(
     } : null,
   };
   return { days, averages, totalSleepSeconds };
+}
+
+export function weeklyPointLayout(day: Pick<AnalysisDay, "start" | "stoolMarks" | "supplementMarks">) {
+  // The chart is 24rem high. A marker occupies 0.875rem, with inset endpoints.
+  const markerHeight = 0.875;
+  const position = (at: number) => Math.max(markerHeight / 2, Math.min(24 - markerHeight / 2, (at - day.start) / TOKYO_DAY_MS * 24));
+  const overlaps = (a: number, b: number) => Math.abs(position(a) - position(b)) < markerHeight;
+  const clusters: SupplementMark[][] = [];
+  for (const mark of day.supplementMarks) {
+    const last = clusters.at(-1);
+    if (last && overlaps(last.at(-1)!.at, mark.at)) last.push(mark);
+    else clusters.push([mark]);
+  }
+  const pairedStoolIds: string[] = [];
+  const pills = clusters.map((cluster) => {
+    let anchor = cluster[0];
+    let closest = Infinity;
+    for (const mark of cluster) {
+      for (const stool of day.stoolMarks) {
+        const distance = Math.abs(mark.at - stool.at);
+        if (distance < closest && overlaps(mark.at, stool.at)) {
+          closest = distance;
+          anchor = mark;
+        }
+      }
+    }
+    let paired = false;
+    for (const stool of day.stoolMarks) {
+      if (overlaps(anchor.at, stool.at)) {
+        pairedStoolIds.push(stool.eventId);
+        paired = true;
+      }
+    }
+    return { ...anchor, count: cluster.length, paired };
+  });
+  return { pills, pairedStools: new Set(pairedStoolIds) };
 }
 
 export function createAnalysisVisualization(
@@ -384,19 +427,20 @@ export function createAnalysisVisualization(
 function collectWeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): WeightRecord[] {
   const measurements = new Map(snapshot.measurementDetails.map((detail) => [detail.eventId, detail]));
   return snapshot.events.flatMap((event): WeightRecord[] => {
-    if (event.babyId !== babyId || event.deletedAt || event.eventType !== "MEASUREMENT") return [];
+    if (event.babyId !== babyId || event.deletedAt) return [];
     const timestamp = Date.parse(event.occurredAt);
-    const detail = measurements.get(event.id);
+    const detail = event.eventType === "MEASUREMENT" ? measurements.get(event.id) : undefined;
+    const grams = event.extra?.kind === "GROWTH" ? event.extra.weightG : detail?.kind === "WEIGHT" ? detail.value : null;
     // The screen clock updates once per second, while a freshly saved local event
     // carries a millisecond timestamp. Allow only a tiny render-clock tolerance so
     // a new weight does not briefly disappear without admitting future records.
-    if (!detail || detail.kind !== "WEIGHT" || !Number.isFinite(timestamp) || timestamp > now + 5_000) return [];
+    if (grams == null || !Number.isFinite(timestamp) || timestamp > now + 5_000) return [];
     return [{
       eventId: event.id,
       occurredAt: event.occurredAt,
       timestamp,
-      valueG: detail.value,
-      measuredAtFacility: Boolean(detail.measuredAtFacility),
+      valueG: grams,
+      measuredAtFacility: Boolean(detail?.measuredAtFacility),
       note: event.note,
     }];
   }).sort((left, right) => left.timestamp - right.timestamp || left.eventId.localeCompare(right.eventId));

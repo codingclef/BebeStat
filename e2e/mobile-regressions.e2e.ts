@@ -1861,7 +1861,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(date).toHaveValue("2026-08-29");
   await expect(date.locator('option[value="2026-08-24"]')).not.toContainText("기록 없음");
   const details = weekly.getByRole("region", { name: "날짜별 기록" });
-  await expect(details.locator("summary")).toHaveCount(3);
+  await expect(details.locator("summary")).toHaveCount(4);
   await expect(details.locator("summary").first()).toContainText("수면 합계 9시간 0분");
   const sleepPeriod = details.getByText("8/28 21:00 ~ 8/29 06:00", { exact: true });
   await expect(sleepPeriod).toBeHidden();
@@ -2063,3 +2063,71 @@ for (const appearance of [
     await expect(page.locator(".prototype-root")).toHaveAttribute("data-theme", appearance.theme);
   });
 }
+
+test("records an editable supplement preset and a growth measurement from Home", async ({ page }) => {
+  const stoolAt = new Date("2026-12-06T08:20:00+09:00");
+  await page.clock.setFixedTime(stoolAt);
+  await configureDevice(page);
+  await onboard(page, "ko", "2026-08-28");
+  const quick = page.locator(".quick-grid");
+  await expect(quick.getByRole("button").last()).toHaveText("다른 기록");
+  await quick.getByRole("button", { name: "대변", exact: true }).click();
+  await expect(page.locator(".recent-section")).toContainText("대변");
+
+  await page.clock.setFixedTime(new Date("2026-12-06T11:05:00+09:00"));
+  await quick.getByRole("button", { name: "영양제", exact: true }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("button", { name: "기록하기" })).toBeDisabled();
+  await sheet.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
+  await sheet.getByLabel("새 영양제 이름").fill("비타민 D");
+  await sheet.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(sheet.getByRole("button", { name: "비타민 D", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await sheet.getByLabel("먹인 시각").fill("2026-12-06T08:20");
+  await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(page.locator(".recent-section")).toContainText("비타민 D");
+
+  await quick.getByRole("button", { name: "영양제", exact: true }).click();
+  await sheet.getByRole("button", { name: "종류 관리", exact: true }).click();
+  await sheet.getByRole("button", { name: "비타민 D · 수정", exact: true }).click();
+  await sheet.getByLabel("영양제 이름", { exact: true }).fill("비타민 D 새 이름");
+  await sheet.getByRole("button", { name: "저장", exact: true }).click();
+  await sheet.getByRole("button", { name: "기록으로 돌아가기", exact: true }).click();
+  await sheet.getByRole("button", { name: "비타민 D 새 이름", exact: true }).click();
+  await sheet.getByLabel("먹인 시각").fill("2026-12-06T10:50");
+  await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
+
+  await quick.getByRole("button", { name: "영양제", exact: true }).click();
+  await sheet.getByRole("button", { name: "종류 관리", exact: true }).click();
+  await sheet.getByRole("button", { name: "비타민 D 새 이름 · 삭제", exact: true }).click();
+  await sheet.getByRole("button", { name: "종류 삭제", exact: true }).click();
+  await sheet.getByRole("button", { name: "닫기", exact: true }).click();
+
+  await quick.getByRole("button", { name: "키·몸무게", exact: true }).click();
+  await sheet.getByLabel("키 (cm)", { exact: true }).fill("62.5");
+  await expect(sheet.getByRole("button", { name: "기록하기" })).toBeEnabled();
+  await sheet.getByLabel("몸무게 (kg)", { exact: true }).fill("6.85");
+  await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(page.locator(".recent-section")).toContainText("62.5 cm · 6.85 kg");
+
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const day = page.locator('.pattern-column[data-date="2026-12-06"]');
+  await expect(day.locator(".pattern-pill.paired")).toHaveCount(1);
+  await expect(day.locator(".pattern-stool.paired")).toHaveCount(1);
+  await expect(day.locator(".pattern-pill:not(.paired)")).toHaveCount(1);
+  const geometry = await day.evaluate((column) => {
+    const center = (selector: string) => {
+      const box = column.querySelector(selector)!.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    };
+    return { column: center(".pattern-track"), pill: center(".pattern-pill.paired"), stool: center(".pattern-stool.paired"), solo: center(".pattern-pill:not(.paired)") };
+  });
+  expect(geometry.solo.x).toBeCloseTo(geometry.column.x, 0);
+  expect((geometry.pill.x + geometry.stool.x) / 2).toBeCloseTo(geometry.column.x, 0);
+  expect(geometry.pill.y).toBeCloseTo(geometry.stool.y, 0);
+  const category = page.locator("#pattern-detail .pattern-category").filter({ has: page.getByText("영양제", { exact: true }) });
+  await category.locator("summary").click();
+  await expect(category.getByRole("button", { name: /비타민 D\s+08:20/ })).toBeVisible();
+  await expect(category.getByRole("button", { name: /비타민 D 새 이름\s+10:50/ })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+});
