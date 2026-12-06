@@ -30,6 +30,10 @@ export function BottleIcon(props: IconProps) {
   return <IconBase {...props}><path d="M9 3h6"/><path d="M10 3v4l-2 2v11h8V9l-2-2V3"/><path d="M8 12h8"/></IconBase>;
 }
 
+export function SpoonIcon(props: IconProps) {
+  return <IconBase {...props}><ellipse cx="15.9" cy="7.8" rx="3.5" ry="5" transform="rotate(44 15.9 7.8)"/><path d="m13 11-8 8a1.4 1.4 0 0 0 2 2l8-8"/></IconBase>;
+}
+
 export function DropIcon(props: IconProps) {
   return <IconBase {...props}><path d="M12 2S6 9 6 14a6 6 0 0 0 12 0c0-5-6-12-6-12Z"/></IconBase>;
 }

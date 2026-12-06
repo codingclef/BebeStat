@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
+import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS, readDevicePreferences, readFeedingIntervals, resolveTheme, saveLocale, saveThemePreference, updateFeedingInterval, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
@@ -18,8 +18,7 @@ import { useCareData } from "@/lib/use-care-data";
 import { completedSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, summaryCutoff, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal, type SummaryRange } from "@/lib/time";
-import styles from "./HaruwaApp.module.css";
+import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal } from "@/lib/time";
 import {
   ArrowLeftIcon,
   BottleIcon,
@@ -50,7 +49,7 @@ import { isExtraEventType } from "@/lib/extra-record";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "development" | "issues" | "settings";
-type EntrySheet = "breast" | "bottle" | "baby" | "other" | "release-notes" | "GROWTH" | "SUPPLEMENT" | null;
+type EntrySheet = "breast" | "bottle" | "baby" | "other" | "release-notes" | ExtraRecord["kind"] | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
 type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
@@ -72,7 +71,7 @@ const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> =
 
 const copy = {
   ko: {
-    savedLocal: "기기에 저장됨", todaySummary: "오늘", last24: "최근 24시간", feeding: "수유 횟수", urine: "소변", stool: "대변",
+    savedLocal: "기기에 저장됨", urine: "소변", stool: "대변",
     quick: "빠른 기록", breastStart: "모유 수유 시작", breastContinue: "수유 계속", bottle: "젖병 수유", recent: "최근 기록",
     seeAll: "전체 보기", home: "홈", records: "타임라인", settings: "설정", feedingNow: "모유 수유 중", screenOn: "화면 켜짐",
     wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
@@ -89,7 +88,7 @@ const copy = {
     noRecords: "아직 기록이 없어요", noRecordsHelp: "홈의 빠른 기록으로 첫 기록을 남겨보세요.", edit: "기록 수정", analysis: "분석", record: "기록", more: "더보기",
   },
   ja: {
-    savedLocal: "端末に保存済み", todaySummary: "今日", last24: "直近24時間", feeding: "授乳回数", urine: "おしっこ", stool: "うんち",
+    savedLocal: "端末に保存済み", urine: "おしっこ", stool: "うんち",
     quick: "クイック記録", breastStart: "母乳", breastContinue: "授乳を続ける", bottle: "哺乳びん", recent: "最近の記録",
     seeAll: "すべて見る", home: "ホーム", records: "履歴", settings: "設定", feedingNow: "授乳中", screenOn: "画面オン",
     wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
@@ -143,8 +142,8 @@ const observationShortLabels: Record<ObservationCode, { ko: string; ja: string }
 
 function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof eventMaps>, now = Date.now(), snapshot?: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">) {
   if (isExtraEventType(event.eventType)) {
-    return { kind: event.eventType === "GROWTH" ? "growth" as const : "supplement" as const,
-      title: extraRecordTitle(event.eventType, locale), detail: extraRecordValue(event.extra) };
+    const kind = event.eventType === "SOLID_FOOD" ? "solid-food" : event.eventType.toLowerCase();
+    return { kind, extraKind: event.eventType, title: extraRecordTitle(event.eventType, locale), detail: extraRecordValue(event.extra) };
   }
   if (event.eventType === "SLEEP") {
     const seconds = Math.max(0, ((event.endedAt ? Date.parse(event.endedAt) : now) - Date.parse(event.occurredAt)) / 1000);
@@ -345,7 +344,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   const [familyInvite, setFamilyInvite] = useState<FamilyInvite | null>(null);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
-  const [summaryRange, setSummaryRange] = useState<SummaryRange>("TODAY");
   const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
   const notificationLinkHandledRef = useRef(false);
   const t = copy[locale];
@@ -414,23 +412,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     timerViewRestoredRef.current = true;
   }, [activeTimerId, data.ready]);
 
-  const metrics = useMemo(() => {
-    const cutoff = summaryCutoff(summaryRange, tick);
-    const recent = babyEvents.filter((event) => {
-      const occurredAt = new Date(event.occurredAt).getTime();
-      return occurredAt >= cutoff && occurredAt <= tick;
-    });
-    return recent.reduce((result, event) => {
-      if (event.eventType === "FEEDING") result.feeding += 1;
-      else {
-        const detail = maps.diapers.get(event.id);
-        if (detail?.hasUrine) result.urine += 1;
-        if (detail?.hasStool) result.stool += 1;
-      }
-      return result;
-    }, { feeding: 0, urine: 0, stool: 0 });
-  }, [babyEvents, maps.diapers, summaryRange, tick]);
-
   useEffect(() => {
     const storage = window.localStorage;
     const preferences = readDevicePreferences(storage);
@@ -465,13 +446,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   }, []);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("haruwa-summary-range");
-    if (stored !== "TODAY" && stored !== "LAST_24_HOURS") return;
-    const timeout = window.setTimeout(() => setSummaryRange(stored), 0);
-    return () => window.clearTimeout(timeout);
-  }, []);
-
-  useEffect(() => {
     document.documentElement.lang = documentLanguage(locale);
   }, [locale]);
 
@@ -481,11 +455,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     const timeout = window.setTimeout(() => setAnalysisRange(stored), 0);
     return () => window.clearTimeout(timeout);
   }, []);
-
-  function changeSummaryRange(nextRange: SummaryRange) {
-    setSummaryRange(nextRange);
-    window.localStorage.setItem("haruwa-summary-range", nextRange);
-  }
 
   function changeAnalysisRange(nextRange: AnalysisRange) {
     setAnalysisRange(nextRange);
@@ -758,21 +727,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             </button>
           </div>}
 
-          <section className="summary-section" aria-labelledby="summary-title">
-            <div className={styles.summaryHeading}>
-              <p className="eyebrow" id="summary-title">{summaryRange === "TODAY" ? t.todaySummary : t.last24}</p>
-              <div className={styles.summaryRange} role="group" aria-label={locale === "ko" ? "집계 기간" : "集計期間"}>
-                <button type="button" aria-pressed={summaryRange === "TODAY"} onClick={() => changeSummaryRange("TODAY")}>{t.todaySummary}</button>
-                <button type="button" aria-pressed={summaryRange === "LAST_24_HOURS"} onClick={() => changeSummaryRange("LAST_24_HOURS")}>{t.last24}</button>
-              </div>
-            </div>
-            <div className="metric-row">
-              <div className="record-feeding"><strong>{metrics.feeding}</strong><span>{t.feeding}</span></div>
-              <div data-diaper="urine"><strong>{metrics.urine}</strong><span>{t.urine}</span></div>
-              <div data-diaper="stool"><strong>{metrics.stool}</strong><span>{t.stool}</span></div>
-            </div>
-          </section>
-
           {nextFeeding && <section className="next-feeding-estimate" aria-labelledby="next-feeding-title">
             <div><p id="next-feeding-title">{locale === "ko" ? "다음 수유 예상" : "次の授乳予想"}</p><strong>{nextFeedingTime(nextFeeding.expectedAt, tick, locale)}</strong></div>
             <span>{nextFeedingBasis(nextFeeding, locale)}{tick > nextFeeding.expectedAt ? (locale === "ko" ? " · 예상 시간이 지났어요" : "・予想時刻を過ぎています") : ""}</span>
@@ -781,12 +735,13 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
 
           <section className="quick-section" aria-labelledby="quick-title">
             <p className="eyebrow" id="quick-title">{t.quick} · {activeBaby.displayName}</p>
-            <div className="quick-grid">
+            <div className="quick-grid home-record-grid">
               <button className="quick-action quick-primary" onClick={() => activeTimer ? openTimer() : setEntrySheet("breast")}><ClockIcon /><span>{activeTimer ? t.breastContinue : t.breastStart}</span></button>
               <button className="quick-action record-bottle" onClick={openBottleEntry}><BottleIcon /><span>{t.bottle}</span></button>
+              <button className="quick-action record-solid-food" onClick={() => setEntrySheet("SOLID_FOOD")}><ExtraRecordIcon kind="SOLID_FOOD" /><span>{extraRecordTitle("SOLID_FOOD", locale)}</span></button>
+              <button className={`quick-action record-sleep${activeSleep ? " quick-sleeping" : ""}`} onClick={() => void toggleSleep().catch(() => undefined)}><MoonIcon /><span>{activeSleep ? (locale === "ko" ? "수면 종료" : "睡眠終了") : (locale === "ko" ? "수면 시작" : "睡眠開始")}</span></button>
               <button className="quick-action" data-diaper="urine" onClick={() => void quickDiaper("urine")}><DropIcon /><span>{t.urine}</span></button>
               <button className="quick-action" data-diaper="stool" onClick={() => void quickDiaper("stool")}><DiaperIcon /><span>{t.stool}</span></button>
-              <button className={`quick-action record-sleep${activeSleep ? " quick-sleeping" : ""}`} onClick={() => void toggleSleep().catch(() => undefined)}><MoonIcon /><span>{activeSleep ? (locale === "ko" ? "수면 종료" : "睡眠終了") : (locale === "ko" ? "수면 시작" : "睡眠開始")}</span></button>
               <button className="quick-action record-supplement" onClick={() => setEntrySheet("SUPPLEMENT")}><ExtraRecordIcon kind="SUPPLEMENT" /><span>{extraRecordTitle("SUPPLEMENT", locale)}</span></button>
               <button className="quick-action record-growth" onClick={() => setEntrySheet("GROWTH")}><ExtraRecordIcon kind="GROWTH" /><span>{extraRecordTitle("GROWTH", locale)}</span></button>
               <button className="quick-action" onClick={() => setEntrySheet("other")}><PlusIcon /><span>{locale === "ko" ? "다른 기록" : "その他"}</span></button>
@@ -976,10 +931,10 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
       {entrySheet && entrySheet !== "other" && entrySheet !== "release-notes" && !isExtraEventType(entrySheet) && <EntrySheetView type={entrySheet} locale={locale} bottleAmount={bottleAmount} setBottleAmount={setBottleAmount} bottleUnknown={bottleUnknown} setBottleUnknown={setBottleUnknown} bottleMilkType={bottleMilkType} setBottleMilkType={setBottleMilkType} bottleDurationMinutes={bottleDurationMinutes} setBottleDurationMinutes={setBottleDurationMinutes} bottleDurationSeconds={bottleDurationSeconds} setBottleDurationSeconds={setBottleDurationSeconds} canSaveBottle={canSaveBottle} onSaveBottle={() => void saveBottle()} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {isExtraEventType(entrySheet) && <ExtraRecordSheet key={`${activeBaby.id}:${entrySheet}`}
         locale={locale} baby={activeBaby} kind={entrySheet}
-        presets={data.snapshot.supplementPresets ?? []} blockedPresetIds={data.snapshot.blockedPresetIds ?? []}
+        presets={(entrySheet === "SOLID_FOOD" ? data.snapshot.solidFoodPresets : data.snapshot.supplementPresets) ?? []} blockedPresetIds={data.snapshot.blockedPresetIds ?? []}
         onClose={() => setEntrySheet(null)} onPreset={data.saveSupplementPreset}
-        onSave={async (extra, at, presetId) => {
-          await data.recordExtra(activeBaby.id, at, extra, presetId);
+        onSave={async (extra, at, presetId, note) => {
+          await data.recordExtra(activeBaby.id, at, extra, presetId, note);
           setEntrySheet(null);
           showSaved(locale === "ko" ? "기록했어요" : "記録しました");
         }} />}
@@ -1007,9 +962,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
         if (isExtraEventType(event.eventType)) {
           const baby = data.snapshot.babies.find((item) => item.id === event.babyId);
           return baby && <ExtraRecordSheet key={event.id} locale={locale} kind={event.eventType} baby={baby} record={event}
-            presets={data.snapshot.supplementPresets ?? []} blockedPresetIds={data.snapshot.blockedPresetIds ?? []}
+            presets={(event.eventType === "SOLID_FOOD" ? data.snapshot.solidFoodPresets : data.snapshot.supplementPresets) ?? []} blockedPresetIds={data.snapshot.blockedPresetIds ?? []}
             onClose={common.onClose} onPreset={data.saveSupplementPreset} onDelete={() => common.onDelete(event.id)}
-            onSave={(extra, occurredAt, extraPresetId) => common.onSave({ eventId: event.id, babyId: event.babyId, occurredAt, note: event.note, extra, extraPresetId })} />;
+            onSave={(extra, occurredAt, extraPresetId, note) => common.onSave({ eventId: event.id, babyId: event.babyId, occurredAt, note, extra, extraPresetId })} />;
         }
         return event.eventType === "FEEDING" || event.eventType === "DIAPER"
           ? <EditRecordSheet event={event} babies={data.snapshot.babies} locale={locale} maps={recent ? maps : timelineMaps} {...common} />
@@ -1101,13 +1056,16 @@ function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly
         }
         return (
           <article className={`record-row record-${display.kind}`} data-diaper={display.diaperTone} key={event.id}>
-            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : display.kind === "supplement" || display.kind === "growth" ? <ExtraRecordIcon kind={display.kind === "growth" ? "GROWTH" : "SUPPLEMENT"} /> : <PlusIcon />}</span><time dateTime={occurredAt}>{summaryTime}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
+            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : display.extraKind ? <ExtraRecordIcon kind={display.extraKind} /> : <PlusIcon />}</span><time dateTime={occurredAt}>{summaryTime}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
             <div className="record-expansion" data-open={isExpanded} inert={!isExpanded}>
               <div>
                 <dl>
                   <div><dt>{isInterval ? t.startedAt : t.occurredAt}</dt><dd>{startTime}</dd></div>
                   {isInterval && <div><dt>{t.endedAt}</dt><dd>{endTime}</dd></div>}
                   <div><dt>{t.recordedBy}</dt><dd>{familyRecorderLabel(event.createdBy, familyRecorders, locale, localOnly)}</dd></div>
+                  {event.eventType === "SOLID_FOOD" && event.note && <div className="solid-food-note">
+                    <dt>{locale === "ko" ? "메모" : "メモ"}</dt><dd>{event.note}</dd>
+                  </div>}
                 </dl>
                 {detailed && <button className="text-action" onClick={() => onEdit(event.id)}>{t.edit}</button>}
               </div>

@@ -3,7 +3,8 @@
 import type { DiaperDetail, FeedingDetail, FeedingSegment, ExtraRecord, LocalConflict, MeasurementDetail, ObservationCode, SleepKind, UpdateEventInput } from "./domain";
 import { getHaruwaDatabase } from "./local-db";
 import { getSupabaseClient } from "./supabase-client";
-import { isExtraEventType, isExtraRecord } from "./extra-record";
+import { isExtraEventType, isExtraRecord, isSolidFoodNote } from "./extra-record";
+import { extraStorageVersion } from "./extra-storage";
 import { isSleepKind } from "./sleep-kind";
 
 type JsonObject = Record<string, unknown>;
@@ -69,6 +70,7 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
 
   if (isExtraEventType(eventType)) {
     const extra = root.extra ?? event.extra;
+    if (eventType === "SOLID_FOOD" && !isSolidFoodNote(event.note ?? null)) return null;
     return isExtraRecord(extra, eventType) ? { kind: eventType, input: { ...base, extra } } : null;
   }
 
@@ -165,7 +167,10 @@ export async function loadRevisionHistory(scopeId: string, requestedLimit = 30):
   const client = getSupabaseClient();
   if (!client) throw new Error("Supabase 연결 설정이 없어요");
   const limit = Math.min(30, Math.max(1, Math.floor(requestedLimit)));
-  const { data, error } = await client.rpc("list_care_revisions", { p_family_id: scopeId, p_limit: limit });
+  const storageVersion = await extraStorageVersion(scopeId);
+  const { data, error } = await client.rpc(storageVersion === 9 ? "list_care_revisions_v2" : "list_care_revisions", {
+    p_family_id: scopeId, p_limit: limit,
+  });
   if (error) throw error;
   return (data as JsonObject[] ?? []).map((row) => ({
     id: String(row.id),

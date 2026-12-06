@@ -36,6 +36,8 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
       "/rest/v1/rpc/haruwa_server_time": new Date(now.getTime() + 120_000).toISOString(),
       "/rest/v1/rpc/sync_supplement_preset": null,
       "/rest/v1/rpc/sync_extra_care_event": { _syncOutcome: "APPLIED" },
+      "/rest/v1/rpc/sync_solid_food_preset": null,
+      "/rest/v1/rpc/sync_extra_care_event_v2": { _syncOutcome: "APPLIED" },
       "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
         birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
       "/rest/v1/rpc/pull_haruwa_records": { extras: [], legacy: [
@@ -47,7 +49,8 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
           version: 1, note: null, created_at: "2026-08-29T02:30:00.000Z", updated_at: "2026-08-29T03:01:00.000Z", deleted_at: null },
       ] },
     };
-    return route.fulfill(path in fixtures ? { headers, json: fixtures[path] } : { status: 404, headers });
+    const fixture = path === "/rest/v1/rpc/pull_haruwa_records_v2" ? "/rest/v1/rpc/pull_haruwa_records" : path;
+    return route.fulfill(fixture in fixtures ? { headers, json: fixtures[fixture] } : { status: 404, headers });
   });
 
   const readSyncState = () => page.evaluate((scope) => new Promise<{ lastAttemptedAt: string; lastSuccessfulSyncAt: string }>((resolve, reject) => {
@@ -109,7 +112,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect(footer.getByText("가족 베타", { exact: true })).toBeVisible();
   await expect(footer.locator("p")).toHaveCount(0);
 
-  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL.endsWith("/sw.js?records=8"));
+  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL.endsWith("/sw.js?records=9"));
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await page.locator(".quick-grid").getByRole("button", { name: "영양제", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "영양제", exact: true });
@@ -127,5 +130,17 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
   await expect(page.locator(".recent-section")).toContainText("가상 영양제");
   await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event").length).toBe(1);
+
+  await page.locator(".quick-grid").getByRole("button", { name: "이유식", exact: true }).click();
+  const food = page.getByRole("dialog", { name: "이유식", exact: true });
+  await food.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
+  const foodManager = page.getByRole("dialog", { name: "이유식 종류 관리", exact: true });
+  await foodManager.getByLabel("새 이유식 이름").fill("쌀미음");
+  await foodManager.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(food.getByRole("button", { name: "쌀미음", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await food.getByLabel("메모", { exact: true }).fill("두 숟가락");
+  await food.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event_v2").length).toBe(1);
+  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_solid_food_preset").length).toBe(1);
 
 });
