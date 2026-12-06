@@ -329,7 +329,7 @@ test("shows the default next feeding estimate and hides it during active breastf
   expect(timeBox!.x - (titleBox!.x + titleBox!.width)).toBeLessThanOrEqual(12);
   await assertNoHorizontalOverflow(page);
 
-  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
   await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
   await page.getByRole("button", { name: "뒤로", exact: true }).click();
   await expect(page.locator(".next-feeding-estimate")).toHaveCount(0);
@@ -591,7 +591,7 @@ test("drops an incomplete legacy feeding interval draft when another tab changes
 test("returns to an active breast timer after reopening unless the parent chose home", async ({ page }) => {
   await configureDevice(page);
   await onboard(page);
-  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
   await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
   await expect(page.locator(".timer-screen")).toBeVisible();
 
@@ -618,7 +618,7 @@ test("automatically finishes at 30 minutes across both sides while excluding pau
   await page.clock.setFixedTime(startedAt);
   await configureDevice(page);
   await onboard(page);
-  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
   await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
   await expect(page.locator(".timer-note")).toContainText("합계 30분이 되면 자동으로 종료");
 
@@ -652,7 +652,7 @@ test("caps an overdue breast timer at 30 minutes when the app reopens", async ({
   await page.clock.setFixedTime(startedAt);
   await configureDevice(page, "ja", "dark");
   await onboard(page, "ja");
-  await page.getByRole("button", { name: "母乳を開始", exact: true }).click();
+  await page.getByRole("button", { name: "母乳", exact: true }).click();
   await page.getByRole("button", { name: "左 左から", exact: true }).click();
   await expect(page.locator(".timer-note")).toContainText("合計30分になると、自動で終了");
   await page.goto("about:blank");
@@ -1084,7 +1084,7 @@ test("keeps record edit inputs large enough to avoid iPhone focus zoom", async (
   await configureDevice(page);
   await onboard(page);
 
-  await page.getByRole("button", { name: "모유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
   await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
   await page.getByRole("button", { name: "수유 끝내기", exact: true }).click();
   await page.getByRole("button", { name: "타임라인", exact: true }).click();
@@ -1757,7 +1757,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await configureDevice(page);
   await onboard(page);
   await expect(page.locator(".bottom-nav")).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await expect(page.getByRole("button", { name: "모유 시작", exact: true })).toHaveCSS("background-color", "rgb(221, 238, 201)");
+  await expect(page.getByRole("button", { name: "모유 수유 시작", exact: true })).toHaveCSS("background-color", "rgb(221, 238, 201)");
   await expect(page.getByRole("button", { name: "소변", exact: true })).toHaveCSS("background-color", "rgb(255, 240, 188)");
   await page.evaluate(() => new Promise<void>((resolve, reject) => {
     const open = indexedDB.open("haruwa-local");

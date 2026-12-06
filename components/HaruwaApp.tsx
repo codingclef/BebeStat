@@ -73,7 +73,7 @@ const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> =
 const copy = {
   ko: {
     savedLocal: "기기에 저장됨", todaySummary: "오늘", last24: "최근 24시간", feeding: "수유 횟수", urine: "소변", stool: "대변",
-    quick: "빠른 기록", breastStart: "모유 시작", breastContinue: "수유 계속", bottle: "젖병 수유", recent: "최근 기록",
+    quick: "빠른 기록", breastStart: "모유 수유 시작", breastContinue: "수유 계속", bottle: "젖병 수유", recent: "최근 기록",
     seeAll: "전체 보기", home: "홈", records: "타임라인", settings: "설정", feedingNow: "모유 수유 중", screenOn: "화면 켜짐",
     wakeUnavailable: "화면 켜두기 불가", wakePending: "화면 유지 요청 중", leftFeed: "왼쪽 수유", rightFeed: "오른쪽 수유", total: "전체", left: "왼쪽", right: "오른쪽",
     pause: "일시정지", resume: "계속하기", finish: "수유 끝내기", timerNote: "수유 중 반대쪽을 누르면 바로 전환되고, 일시정지 중 반대쪽을 누르면 그쪽으로 바로 다시 시작해요. 일시정지를 제외한 좌우 수유 시간이 합계 30분이 되면 자동으로 종료하고 기록해요.",
@@ -90,7 +90,7 @@ const copy = {
   },
   ja: {
     savedLocal: "端末に保存済み", todaySummary: "今日", last24: "直近24時間", feeding: "授乳回数", urine: "おしっこ", stool: "うんち",
-    quick: "クイック記録", breastStart: "母乳を開始", breastContinue: "授乳を続ける", bottle: "哺乳びん", recent: "最近の記録",
+    quick: "クイック記録", breastStart: "母乳", breastContinue: "授乳を続ける", bottle: "哺乳びん", recent: "最近の記録",
     seeAll: "すべて見る", home: "ホーム", records: "履歴", settings: "設定", feedingNow: "授乳中", screenOn: "画面オン",
     wakeUnavailable: "画面オン不可", wakePending: "画面維持を要求中", leftFeed: "左側の授乳", rightFeed: "右側の授乳", total: "合計", left: "左", right: "右",
     pause: "一時停止", resume: "再開", finish: "授乳を終了", timerNote: "授乳中に反対側を押すとすぐ切り替わり、一時停止中に反対側を押すとその側でそのまま再開します。一時停止を除いた左右の授乳時間が合計30分になると、自動で終了して記録します。",

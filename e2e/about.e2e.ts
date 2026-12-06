@@ -52,12 +52,13 @@ test("visitors can try outfits and records in both languages", async ({ page }) 
   await expect(page.getByText("09:20", { exact: true })).toBeVisible();
 
   await page.getByText("授乳・おむつ・睡眠を記録する", { exact: true }).click();
+  await expect(page.getByText("ホームの「母乳」から", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "한국어" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "ko-KR");
   await expect(page.getByRole("button", { name: "7일", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("combobox", { name: "날짜 선택" }).locator("option:checked")).toHaveText("12/1 (화)");
   await expect(page.getByText("09:20", { exact: true })).toBeVisible();
-  await expect(page.getByText("모유 수유의 좌우 타이머", { exact: false })).toBeVisible();
+  await expect(page.getByText("홈의 ‘모유 수유 시작’으로", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "오늘", exact: true }).click();
   await expect(addedSummary).toContainText("07:10");
   await expect(addedRecord.getByText("아빠", { exact: true })).toBeVisible();
