@@ -11,10 +11,16 @@ const typeCopy = {
   DIAPER: { ko: "기저귀", ja: "おむつ" },
   SLEEP: { ko: "수면", ja: "睡眠" },
   MEASUREMENT: { ko: "측정", ja: "測定" },
+  GROWTH: { ko: "키·몸무게", ja: "身長・体重" },
+  SUPPLEMENT: { ko: "영양제", ja: "サプリメント" },
   OBSERVATION: { ko: "특이사항", ja: "特記事項" },
 } as const;
 
 const issueCopy: Record<CareValidationIssueCode, { ko: { title: string; help: string }; ja: { title: string; help: string } }> = {
+  EXTRA_RECORD_INVALID: {
+    ko: { title: "기록값을 확인해 주세요", help: "기록을 열어 입력값을 수정하거나 삭제해 주세요." },
+    ja: { title: "記録内容を確認してください", help: "記録を開いて入力内容を修正するか、削除してください。" },
+  },
   INVALID_OCCURRED_AT: {
     ko: { title: "발생 시각을 읽을 수 없어요", help: "원래 시각을 확인할 수 없어 이 기록은 삭제 후 다시 남겨야 해요." },
     ja: { title: "発生時刻を読み取れません", help: "元の時刻を確認できないため、削除して記録し直してください。" },

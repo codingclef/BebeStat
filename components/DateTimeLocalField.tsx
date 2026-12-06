@@ -8,6 +8,7 @@ type DateTimeLocalFieldProps = {
   value: string;
   onChange: (value: string) => void;
   requiredLabel?: string;
+  displayValue?: string;
   error?: string;
 };
 
@@ -17,13 +18,13 @@ type DateTimeLocalFieldProps = {
  * iOS Safari and Android Chrome render this input differently, so every
  * record editor must share the same frame and visible-value treatment.
  */
-export function DateTimeLocalField({ label, value, onChange, requiredLabel, error }: DateTimeLocalFieldProps) {
+export function DateTimeLocalField({ label, value, onChange, requiredLabel, error, displayValue }: DateTimeLocalFieldProps) {
   const errorId = useId();
   return (
     <label className="occurred-at-field">
       <span>{label}{requiredLabel && ` · ${requiredLabel}`}</span>
       <span className="datetime-input-frame">
-        <span className="datetime-input-value" aria-hidden="true">{formatDateTimeLocalLabel(value)}</span>
+        <span className="datetime-input-value" aria-hidden="true">{displayValue ?? formatDateTimeLocalLabel(value)}</span>
         <input
           type="datetime-local"
           value={value}

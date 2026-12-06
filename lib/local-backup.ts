@@ -10,7 +10,11 @@ import type {
   LocalMutation,
   LocalSyncState,
   MeasurementDetail,
+  ExtraRecord,
+  SupplementPreset,
 } from "./domain";
+import { requireExtraStorage } from "./extra-storage";
+import { isExtraEventType, isExtraRecord, isSupplementName } from "./extra-record";
 import { isMeasurementValueValid } from "./measurement-validation";
 import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
@@ -19,14 +23,15 @@ import type { HaruwaDatabase } from "./local-db";
 
 const BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
 const ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
-const BACKUP_VERSION = 1;
+const BACKUP_VERSION = 2;
+type BackupVersion = 1 | typeof BACKUP_VERSION;
 const PBKDF2_ITERATIONS = 250_000;
 
 export const LAST_BACKUP_AT_STORAGE_KEY = "haruwa-last-backup-at";
 
 export type LocalBackupPayload = {
   format: typeof BACKUP_FORMAT;
-  version: typeof BACKUP_VERSION;
+  version: BackupVersion;
   exportedAt: string;
   database: {
     name: string;
@@ -42,6 +47,7 @@ export type LocalBackupPayload = {
     measurementDetails?: MeasurementDetail[];
     /** Added in v0.2; absent in older version-1 backups. */
     healthObservationItems?: HealthObservationItem[];
+    supplementPresets?: SupplementPreset[];
     appState: LocalAppState[];
     localMutations: LocalMutation[];
     syncStates: LocalSyncState[];
@@ -51,7 +57,7 @@ export type LocalBackupPayload = {
 
 export type EncryptedLocalBackup = {
   format: typeof ENCRYPTED_BACKUP_FORMAT;
-  version: typeof BACKUP_VERSION;
+  version: BackupVersion;
   encryption: {
     algorithm: "AES-GCM";
     keyLength: 256;
@@ -114,7 +120,8 @@ export type BackupMergeDuplicateCandidate = {
   eventIds: string[];
   sourceLabels: string[];
   occurredAt: string;
-  kind: "BREAST" | "BOTTLE" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
+  kind: "BREAST" | "BOTTLE" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION" | ExtraRecord["kind"];
+  extra?: ExtraRecord;
   breastSeconds: number | null;
   bottleMl: number | null;
   bottleAmountKnown: boolean | null;
@@ -152,6 +159,7 @@ export type BackupMergePreview = {
   internal: {
     babies: BackupBabyCandidate[];
     eventBundles: BackupEventBundle[];
+    presets?: SupplementPreset[];
   };
 };
 
@@ -203,20 +211,32 @@ export async function collectLocalBackup(db: HaruwaDatabase): Promise<LocalBacku
       db.localMutations,
       db.syncStates,
       db.localConflicts,
+      db.extraCareEvents,
+      db.extraMutations,
+      db.supplementPresets,
     ],
-    async () => ({
-      babies: await db.babies.toArray(),
-      careEvents: await db.careEvents.toArray(),
-      feedingDetails: await db.feedingDetails.toArray(),
-      feedingSegments: await db.feedingSegments.toArray(),
-      diaperDetails: await db.diaperDetails.toArray(),
-      measurementDetails: await db.measurementDetails.toArray(),
-      healthObservationItems: await db.healthObservationItems.toArray(),
-      appState: await db.appState.toArray(),
-      localMutations: await db.localMutations.toArray(),
-      syncStates: await db.syncStates.toArray(),
-      localConflicts: await db.localConflicts.toArray(),
-    }),
+    async () => {
+      const babies = await db.babies.toArray();
+      const scopesByBaby = new Map(babies.map((baby) => [baby.id, baby.scopeId]));
+      const extraCareEvents = await db.extraCareEvents.filter((event) => scopesByBaby.get(event.babyId) === event.scopeId
+        && (!event.deletedAt || (event.endedAt === null && isExtraRecord(event.extra, event.eventType)))).toArray();
+      const supplementPresets = await db.supplementPresets.filter((preset) => scopesByBaby.get(preset.babyId) === preset.scopeId).toArray();
+      const extraIds = new Set([...extraCareEvents, ...supplementPresets].map(({ id }) => id));
+      return {
+        babies,
+        careEvents: [...await db.careEvents.toArray(), ...extraCareEvents],
+        supplementPresets,
+        feedingDetails: await db.feedingDetails.toArray(),
+        feedingSegments: await db.feedingSegments.toArray(),
+        diaperDetails: await db.diaperDetails.toArray(),
+        measurementDetails: await db.measurementDetails.toArray(),
+        healthObservationItems: await db.healthObservationItems.toArray(),
+        appState: await db.appState.toArray(),
+        localMutations: [...await db.localMutations.toArray(), ...await db.extraMutations.filter((edit) => extraIds.has(edit.entityId)).toArray()],
+        syncStates: await db.syncStates.toArray(),
+        localConflicts: await db.localConflicts.toArray(),
+      };
+    },
   );
 
   return {
@@ -277,6 +297,7 @@ function segmentDuration(segment: FeedingSegment, exportedAt: string) {
 }
 
 function eventKind(bundle: BackupEventBundle): BackupMergeDuplicateCandidate["kind"] {
+  if (isExtraEventType(bundle.event.eventType)) return bundle.event.eventType;
   if (bundle.event.eventType === "DIAPER") return "DIAPER";
   if (bundle.event.eventType === "SLEEP") return "SLEEP";
   if (bundle.event.eventType === "MEASUREMENT") return "MEASUREMENT";
@@ -295,6 +316,7 @@ function eventSemanticKey(bundle: BackupEventBundle) {
   if (kind === "SLEEP") return [kind, bundle.event.sleepKind ?? "", bundle.event.endedAt ? Math.round((new Date(bundle.event.endedAt).getTime() - new Date(bundle.event.occurredAt).getTime()) / 30_000) : "OPEN"].join("|");
   if (kind === "MEASUREMENT") return [kind, bundle.measurement?.kind ?? "", bundle.measurement?.value ?? "", bundle.measurement?.unit ?? ""].join("|");
   if (kind === "OBSERVATION") return [kind, ...bundle.observations.map((item) => `${item.code}:${item.value}`).sort()].join("|");
+  if (isExtraEventType(kind)) return JSON.stringify(bundle.event.extra);
   const sideSeconds = bundle.segments.reduce((totals, segment) => {
     totals[segment.side] += segmentDuration(segment, bundle.exportedAt);
     return totals;
@@ -353,6 +375,17 @@ export function analyzeLocalBackupMerge(sources: LocalBackupSource[]): BackupMer
     const canonical = candidates[0];
     canonicalBabyByGroup.set(canonical.baby.id, canonical);
     for (const candidate of candidates) babyGroupByBabyId.set(candidate.baby.id, canonical.baby.id);
+  }
+
+  const presetById = new Map<string, SupplementPreset>();
+  for (const source of sources) {
+    for (const preset of source.backup.tables.supplementPresets ?? []) {
+      const babyId = babyGroupByBabyId.get(preset.babyId);
+      if (!babyId) continue;
+      const current = presetById.get(preset.id);
+      const candidate = { ...preset, babyId };
+      presetById.set(preset.id, current ? preferredVersion(current, candidate) : candidate);
+    }
   }
 
   const flattenedActiveCount = sources.reduce((count, source) => count + source.backup.tables.careEvents.filter((event) => !event.deletedAt).length, 0);
@@ -460,7 +493,7 @@ export function analyzeLocalBackupMerge(sources: LocalBackupSource[]): BackupMer
     inputActiveEventCount: flattenedActiveCount,
     exactDuplicateEventCount: Math.max(0, flattenedActiveCount - uniqueActiveEventCount),
     uniqueActiveEventCount,
-    internal: { babies: Array.from(babyById.values()), eventBundles },
+    internal: { babies: Array.from(babyById.values()), eventBundles, presets: [...presetById.values()] },
   };
 }
 
@@ -477,6 +510,7 @@ function duplicateCandidate(cluster: BackupEventBundle[]): BackupMergeDuplicateC
     sourceLabels: Array.from(new Set(cluster.flatMap((bundle) => bundle.sourceLabels))),
     occurredAt: first.event.occurredAt,
     kind,
+    extra: first.event.extra,
     breastSeconds,
     bottleMl: kind === "BOTTLE" ? first.feeding?.consumedMl ?? null : null,
     bottleAmountKnown: kind === "BOTTLE" ? first.feeding?.amountKnown ?? false : null,
@@ -534,6 +568,17 @@ export function buildMergedLocalBackup(
     feedingSegments.push(...bundle.segments.map((segment) => closesOldTimer && !segment.endedAt ? { ...segment, endedAt: bundle.exportedAt } : segment));
   }
 
+  const selectedIds = new Set(babies.map(({ id }) => id));
+  const activeNames = new Set<string>();
+  const supplementPresets = (preview.internal.presets ?? []).filter((preset) => selectedIds.has(preset.babyId))
+    .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || left.id.localeCompare(right.id))
+    .map((preset) => {
+      if (preset.archivedAt) return preset;
+      const key = `${preset.babyId}:${preset.name.toLowerCase()}`;
+      if (activeNames.has(key)) return { ...preset, archivedAt: preset.updatedAt };
+      activeNames.add(key);
+      return preset;
+    });
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -542,6 +587,7 @@ export function buildMergedLocalBackup(
     tables: {
       babies,
       careEvents: events,
+      supplementPresets,
       feedingDetails,
       feedingSegments,
       diaperDetails,
@@ -556,13 +602,22 @@ export function buildMergedLocalBackup(
 }
 
 function assertRestorableBackup(backup: LocalBackupPayload) {
-  if (backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION || !backup.tables) {
+  if (backup.format !== BACKUP_FORMAT || (backup.version !== 1 && backup.version !== BACKUP_VERSION) || !backup.tables) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
   const babyIds = new Set(backup.tables.babies.map((baby) => baby.id));
   if (babyIds.size !== backup.tables.babies.length) throw new Error("BACKUP_DATA_INVALID");
   const eventIds = new Set(backup.tables.careEvents.map((event) => event.id));
   if (eventIds.size !== backup.tables.careEvents.length) throw new Error("BACKUP_DATA_INVALID");
+  const presets = backup.tables.supplementPresets ?? [];
+  if (new Set(presets.map(({ id }) => id)).size !== presets.length
+    || presets.some((preset) => backup.version === 1 || !babyIds.has(preset.babyId) || !isSupplementName(preset.name))) {
+    throw new Error("BACKUP_DATA_INVALID");
+  }
+  if (backup.tables.careEvents.some((event) => isExtraEventType(event.eventType)
+    ? backup.version === 1 || event.endedAt !== null || !isExtraRecord(event.extra, event.eventType)
+      || (!event.deletedAt && (!Number.isFinite(Date.parse(event.occurredAt)) || Date.parse(event.occurredAt) > Date.now() + 300_000))
+    : event.extra !== undefined)) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.careEvents.some((event) => !babyIds.has(event.babyId) || !hasValidSleepKind(event))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.feedingDetails.some((detail) => !eventIds.has(detail.eventId))) throw new Error("BACKUP_DATA_INVALID");
   if (backup.tables.feedingDetails.some((detail) => !isBottleFeedingDurationValid(detail.durationSeconds))) throw new Error("BACKUP_DATA_INVALID");
@@ -601,6 +656,8 @@ export async function restoreLocalBackup(
   const restoredBabyIds = new Set(babies.map((baby) => baby.id));
   const sourceEvents = backup.tables.careEvents.filter((event) => restoredBabyIds.has(event.babyId));
   const eventIds = new Set(sourceEvents.map((event) => event.id));
+  const supplementPresets = (backup.tables.supplementPresets ?? []).filter((preset) => restoredBabyIds.has(preset.babyId))
+    .map((preset) => ({ ...preset, scopeId: targetScopeId }));
   const feedingDetails = backup.tables.feedingDetails
     .filter((detail) => eventIds.has(detail.eventId))
     .map((detail) => ({ ...detail, durationSeconds: detail.durationSeconds ?? null }));
@@ -646,9 +703,24 @@ export async function restoreLocalBackup(
     })),
   ];
 
+  const extras = events.filter((event) => isExtraEventType(event.eventType));
+  const extraIds = new Set(extras.map(({ id }) => id));
+  const extraMutations: LocalMutation[] = [
+    ...mutations.filter((edit) => extraIds.has(edit.entityId)),
+    ...supplementPresets.map((preset, index): LocalMutation => ({
+      id: createUuidV7(), scopeId: targetScopeId, entityId: preset.id, operation: "CREATE", entityType: "SUPPLEMENT_PRESET",
+      payload: preset, baseVersion: null,
+      createdAt: new Date(mutationTimestamp + babies.length + events.length + index).toISOString(),
+      attempts: 0, lastError: null,
+    })),
+  ];
+  const legacyMutations = mutations.filter((edit) => !extraIds.has(edit.entityId));
+  const legacyEvents = events.filter((event) => !extraIds.has(event.id));
+  if (extraMutations.length) await requireExtraStorage(targetScopeId);
+
   await db.transaction(
     "rw",
-    [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts],
+    [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.supplementPresets, db.extraMutations],
     async () => {
       const [existingBabies, existingEvents] = await Promise.all([
         db.babies.where("scopeId").equals(targetScopeId).count(),
@@ -659,13 +731,16 @@ export async function restoreLocalBackup(
       const state = await db.appState.get(targetScopeId);
       if (!state) throw new Error("RESTORE_TARGET_NOT_READY");
       await db.babies.bulkPut(babies);
-      if (events.length > 0) await db.careEvents.bulkPut(events);
+      if (legacyEvents.length > 0) await db.careEvents.bulkPut(legacyEvents);
+      await db.extraCareEvents.bulkPut(extras);
+      await db.supplementPresets.bulkPut(supplementPresets);
       if (feedingDetails.length > 0) await db.feedingDetails.bulkPut(feedingDetails);
       if (feedingSegments.length > 0) await db.feedingSegments.bulkPut(feedingSegments);
       if (diaperDetails.length > 0) await db.diaperDetails.bulkPut(diaperDetails);
       if (measurementDetails.length > 0) await db.measurementDetails.bulkPut(measurementDetails);
       if (healthObservationItems.length > 0) await db.healthObservationItems.bulkPut(healthObservationItems);
-      if (mutations.length > 0) await db.localMutations.bulkPut(mutations);
+      if (legacyMutations.length > 0) await db.localMutations.bulkPut(legacyMutations);
+      await db.extraMutations.bulkPut(extraMutations);
       await db.syncStates.delete(targetScopeId);
       await db.localConflicts.where("scopeId").equals(targetScopeId).delete();
       await db.appState.put({
@@ -677,7 +752,7 @@ export async function restoreLocalBackup(
     },
   );
 
-  return { babyCount: babies.length, eventCount: events.length, mutationCount: mutations.length };
+  return { babyCount: babies.length, eventCount: events.length, mutationCount: legacyMutations.length + extraMutations.length };
 }
 
 export async function encryptLocalBackup(backup: LocalBackupPayload, password: string): Promise<EncryptedLocalBackup> {
@@ -691,7 +766,7 @@ export async function encryptLocalBackup(backup: LocalBackupPayload, password: s
 
   return {
     format: ENCRYPTED_BACKUP_FORMAT,
-    version: BACKUP_VERSION,
+    version: backup.version,
     encryption: {
       algorithm: "AES-GCM",
       keyLength: 256,
@@ -705,7 +780,7 @@ export async function encryptLocalBackup(backup: LocalBackupPayload, password: s
 }
 
 export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, password: string): Promise<LocalBackupPayload> {
-  if (encrypted.format !== ENCRYPTED_BACKUP_FORMAT || encrypted.version !== BACKUP_VERSION) {
+  if (encrypted.format !== ENCRYPTED_BACKUP_FORMAT || (encrypted.version !== 1 && encrypted.version !== BACKUP_VERSION)) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 
@@ -719,7 +794,7 @@ export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, passwo
   );
   const parsed = JSON.parse(new TextDecoder().decode(plaintext)) as LocalBackupPayload;
 
-  if (parsed.format !== BACKUP_FORMAT || parsed.version !== BACKUP_VERSION) {
+  if (parsed.format !== BACKUP_FORMAT || parsed.version !== encrypted.version) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 

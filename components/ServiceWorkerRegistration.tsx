@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { EXTRA_STORAGE_WORKER_URL } from "@/lib/extra-storage";
 
 export function ServiceWorkerRegistration() {
   useEffect(() => {
@@ -9,7 +10,7 @@ export function ServiceWorkerRegistration() {
     // Deliberately do not call update(), skipWaiting(), or reload here.
     // A new worker waits until every existing HARUWA page has closed, which
     // protects pending IndexedDB writes and active feeding timers.
-    void navigator.serviceWorker.register("/sw.js", {
+    void navigator.serviceWorker.register(EXTRA_STORAGE_WORKER_URL, {
       scope: "/",
       updateViaCache: "none",
     }).catch(() => undefined);

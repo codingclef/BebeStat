@@ -34,16 +34,18 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
       "/auth/v1/user": user,
       "/rest/v1/family_members": [{ family_id: familyId, user_id: userId, role: "owner" }],
       "/rest/v1/rpc/haruwa_server_time": new Date(now.getTime() + 120_000).toISOString(),
+      "/rest/v1/rpc/sync_supplement_preset": null,
+      "/rest/v1/rpc/sync_extra_care_event": { _syncOutcome: "APPLIED" },
       "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
         birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
-      "/rest/v1/care_events": [
+      "/rest/v1/rpc/pull_haruwa_records": { extras: [], legacy: [
         { id: sleepId, family_id: familyId, baby_id: babyId, event_type: "SLEEP",
           occurred_at: "2026-08-27T14:20:00.000Z", ended_at: "2026-08-27T21:30:00.000Z",
           version: 1, note: null, created_at: "2026-08-27T14:20:00.000Z", updated_at: "2026-08-27T21:30:00.000Z", deleted_at: null },
         { id: napId, family_id: familyId, baby_id: babyId, event_type: "SLEEP",
           occurred_at: "2026-08-29T02:30:00.000Z", ended_at: "2026-08-29T03:01:00.000Z",
           version: 1, note: null, created_at: "2026-08-29T02:30:00.000Z", updated_at: "2026-08-29T03:01:00.000Z", deleted_at: null },
-      ],
+      ] },
     };
     return route.fulfill(path in fixtures ? { headers, json: fixtures[path] } : { status: 404, headers });
   });
@@ -59,10 +61,20 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
     };
   }), familyId);
 
+  // Open one app page before a worker is active, as can happen on a first
+  // install or upgrade when a previous page is still open.
+  const previous = await page.context().newPage();
+  await previous.addInitScript(() => {
+    Object.defineProperty(navigator.serviceWorker, "register", {
+      value: () => Promise.reject(new Error("Previous worker fixture")),
+    });
+  });
+  await previous.goto("/rescue");
+  expect(await previous.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(false);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "지금 동기화" })).toHaveText("동기화됨");
   await expect.poll(async () => (await readSyncState())?.lastSuccessfulSyncAt).toBeTruthy();
-  expect(requests).toContain("/rest/v1/care_events");
+  expect(requests).toContain("/rest/v1/rpc/pull_haruwa_records");
   const baseline = await readSyncState();
   const requestCount = requests.length;
 
@@ -96,4 +108,24 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
   await expect(footer.getByText("가족 베타", { exact: true })).toBeVisible();
   await expect(footer.locator("p")).toHaveCount(0);
+
+  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL.endsWith("/sw.js?records=8"));
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await page.locator(".quick-grid").getByRole("button", { name: "영양제", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "영양제", exact: true });
+  await sheet.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
+  const manager = page.getByRole("dialog", { name: "영양제 종류 관리", exact: true });
+  await manager.getByLabel("새 영양제 이름").fill("가상 영양제");
+  await manager.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(manager.getByRole("alert")).toContainText("앱 화면을 모두 닫았다가 다시");
+  expect(requests).not.toContain("/rest/v1/rpc/sync_supplement_preset");
+
+  await previous.close();
+  await manager.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(sheet.getByRole("button", { name: "가상 영양제", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_supplement_preset").length).toBe(1);
+  await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(page.locator(".recent-section")).toContainText("가상 영양제");
+  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event").length).toBe(1);
+
 });

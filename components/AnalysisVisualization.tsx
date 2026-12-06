@@ -4,6 +4,7 @@ import { useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import type { Baby, CareSnapshot, Locale } from "@/lib/domain";
 import {
   createAnalysisVisualization,
+  weeklyPointLayout,
   type AnalysisDay,
   type AnalysisRange,
   type AnalysisVisualization,
@@ -34,6 +35,7 @@ const copy = {
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.",
     sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", sleepChartOnly: "차트에만 표시", sleepOnAnotherDay: "차트에는 수면 막대가 있지만, 이 날짜에 합산되는 수면은 없어요.", now: "현재",
     sleepChartSpans: "이 날짜의 차트에만 표시된 수면 구간",
+    supplement: "영양제", supplementRecords: "영양제 기록", supplementLegend: "알약은 영양제를 먹인 기록입니다.",
     dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각", stoolRecords: "대변 기록",
     previousFeedingGap: "이전 수유와의 간격",
     patternDescription: "도쿄 시각 기준 7일 기록. 눈금은 3시간 간격이에요. 세로 막대는 수면, 짧은 가로선은 수유 시작, 스티커는 대변 기록이에요. 날짜를 고르면 각 기록을 확인할 수 있어요.",
@@ -56,6 +58,7 @@ const copy = {
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。",
     sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", sleepChartOnly: "グラフのみに表示", sleepOnAnotherDay: "グラフに睡眠の帯がありますが、この日の合計に入る睡眠はありません。", now: "現在",
     sleepChartSpans: "この日のグラフのみに表示される睡眠時間帯",
+    supplement: "サプリメント", supplementRecords: "サプリメントの記録", supplementLegend: "カプセルはサプリメントを与えた記録です。",
     dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻", stoolRecords: "うんちの記録",
     previousFeedingGap: "前回からの間隔",
     patternDescription: "東京時間での7日間の記録。目盛りは3時間間隔です。縦棒は睡眠、短い横線は授乳開始、ステッカーはうんちの記録です。日付を選ぶと記録の詳細を確認できます。",
@@ -198,7 +201,7 @@ function dayStatus(day: AnalysisDay, locale: Locale) {
 }
 
 function hasPatternRecords(day: AnalysisDay) {
-  return day.sleep?.records.length || day.sleepBands.length || day.feedings.length || day.stoolMarks.length;
+  return day.sleep?.records.length || day.sleepBands.length || day.feedings.length || day.stoolMarks.length || day.supplementMarks.length;
 }
 
 function formatGap(seconds: number, locale: Locale) {
@@ -317,7 +320,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
   return <section className="weekly-pattern" aria-labelledby="weekly-pattern-title">
     <div className="analysis-section-heading"><h2 id="weekly-pattern-title">{t.weeklyPattern}</h2><span>{weekRange}</span></div>
     <WeeklyCareAverages locale={locale} range={weekRange} averages={averages} />
-    <div className="pattern-chart" role="img" aria-label={t.patternDescription}>
+    <div className="pattern-chart" role="img" aria-label={`${t.patternDescription} ${t.supplementLegend}`}>
       <div className="pattern-hours" aria-hidden="true">{patternHours.map((hour) => <span key={hour} style={{ top: `${percent(hour, 0, 24)}%` }}>{String(hour).padStart(2, "0")}</span>)}</div>
       <div className="pattern-columns" aria-hidden="true">
         <div className="pattern-guides">{patternHours.map((hour) => <i key={hour} className={hour % 6 === 0 ? "" : "minor"} style={{ top: `${percent(hour, 0, 24)}%` }} />)}</div>
@@ -326,13 +329,17 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
           const position = (start: number, end: number) => ({ top: offset(start), height: offset(day.start + end - start) });
           const status = day.isIncomplete ? t.missingDay : day.isPreApp && !hasPatternRecords(day) ? "—" : weekday(day, locale);
           const active = day.key === selected.key ? " selected" : "";
+          const { pills, pairedStools } = weeklyPointLayout(day);
           return <div className={`pattern-column${active}`} key={day.key} data-date={day.key}>
             <div className={`pattern-day${day.isIncomplete ? " incomplete" : ""}`}><strong>{Number(day.key.slice(-2))}</strong><small>{status}</small></div>
             <div className="pattern-track">
               {day.sleepBands.map((band) => <i className={`pattern-sleep${band.ongoing ? " ongoing" : ""}`} key={band.eventId} style={position(band.start, band.end)} />)}
               {day.incompleteRanges.map((range, index) => <i className="pattern-incomplete" key={index} style={position(range.start, range.end)} />)}
               {day.feedings.map((feeding) => <i className="pattern-feeding" key={feeding.eventId} style={{ "--feed-top": offset(feeding.at) } as CSSProperties} />)}
-              {day.stoolMarks.map((mark) => <i className="pattern-stool" key={mark.eventId} style={{ "--stool-top": offset(mark.at) } as CSSProperties} />)}
+              {day.stoolMarks.map((mark) => <i className={`pattern-stool${pairedStools.has(mark.eventId) ? " paired" : ""}`} key={mark.eventId} style={{ "--stool-top": offset(mark.at) } as CSSProperties} />)}
+              {pills.map((mark) => <span className={`pattern-pill${mark.paired ? " paired" : ""}${mark.at - day.start < TOKYO_DAY_MS / 32 ? " early" : ""}`} key={mark.eventId} style={{ "--pill-top": offset(mark.at) } as CSSProperties}>
+                <i className="supplement-glyph" />{mark.count > 1 && <b>{mark.count}</b>}
+              </span>)}
               {day.isToday && <i className="pattern-future" style={{ top: offset(day.end) }} />}
             </div>
           </div>;
@@ -344,6 +351,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       {days.some((day) => day.sleepBands.some(({ ongoing }) => ongoing)) && <span><i className="pattern-sleep ongoing" aria-hidden="true" />{t.duringSleep}</span>}
       <span><i className="pattern-feeding" aria-hidden="true" />{t.feedingStart}</span>
       <span><i className="pattern-stool" aria-hidden="true" />{t.stool}</span>
+      <span><i className="supplement-glyph" aria-hidden="true" />{t.supplement}</span>
       <span><i className="pattern-incomplete" aria-hidden="true" />{t.incompleteRange}</span>
       <span><i className="pattern-future" aria-hidden="true" />{t.future}</span>
     </div>
@@ -432,6 +440,16 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
             <button className="pattern-record" type="button" onClick={() => onEditEvent(eventId)}>
               <span><strong>{formatClock(at, locale)}</strong><small>{hasUrine ? `${t.urine} + ${t.stool}` : t.stool}</small></span>
               <b aria-hidden="true">›</b>
+            </button>
+          </li>)}</ul> : <p>{t.noRecords}</p>}
+        </div>
+      </details>
+      <details className="pattern-category">
+        <summary><strong>{t.supplement}</strong><span>{selected.supplementMarks.length ? `${selected.supplementMarks.length}${t.times}` : t.noRecords}</span><ChevronIcon /></summary>
+        <div className="pattern-category-body">
+          {selected.supplementMarks.length ? <ul aria-label={t.supplementRecords}>{selected.supplementMarks.map(({ eventId, at, name }) => <li key={eventId}>
+            <button className="pattern-record pattern-supplement-record" type="button" onClick={() => onEditEvent(eventId)}>
+              <span><strong>{name}</strong></span><strong>{formatClock(at, locale)}</strong><b aria-hidden="true">›</b>
             </button>
           </li>)}</ul> : <p>{t.noRecords}</p>}
         </div>

@@ -6,8 +6,23 @@ export type FamilyRecorder = { userId: string; role: FamilyRole };
 export type FeedingMethod = "BREAST" | "BOTTLE";
 export type MilkType = "FORMULA" | "EXPRESSED_BREAST_MILK";
 export type FeedingSide = "LEFT" | "RIGHT";
-export type CareEventType = "FEEDING" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION";
+export type CareEventType = "FEEDING" | "DIAPER" | "SLEEP" | "MEASUREMENT" | "OBSERVATION" | ExtraRecord["kind"];
 export type SleepKind = "NAP" | "NIGHT";
+export type ExtraRecord =
+  | { kind: "GROWTH"; heightMm: number | null; weightG: number | null }
+  | { kind: "SUPPLEMENT"; name: string };
+
+export type SupplementPreset = {
+  id: string;
+  scopeId: string;
+  babyId: string;
+  name: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+};
+
 export type MeasurementKind = "WEIGHT" | "TEMPERATURE";
 export type MeasurementUnit = "G" | "CELSIUS";
 export type ObservationCode = "ALERTNESS" | "FEEDING_BEHAVIOR" | "VOMITING" | "SKIN" | "BREATHING" | "RASH" | "OTHER" | "RECORDING_INCOMPLETE";
@@ -35,6 +50,7 @@ export type LocalSyncState = {
   status: SyncStatus;
   lastPulledUpdatedAt: string | null;
   lastPulledId: string | null;
+  extraPulledSequence?: string;
   lastSuccessfulSyncAt: string | null;
   lastAttemptedAt: string | null;
   lastError: string | null;
@@ -63,6 +79,7 @@ export type CareEvent = {
   occurredAt: string;
   endedAt: string | null;
   note: string | null;
+  extra?: ExtraRecord;
   sleepKind?: SleepKind | null;
   sleepKindEditedAt?: string;
   sleepKindEditId?: string;
@@ -141,7 +158,7 @@ export type LocalMutation = {
   scopeId: string;
   entityId: string;
   operation: "CREATE" | "UPDATE" | "DELETE" | "RESTORE";
-  entityType: "BABY" | "CARE_EVENT";
+  entityType: "BABY" | "CARE_EVENT" | "SUPPLEMENT_PRESET";
   payload: unknown;
   baseVersion: number | null;
   createdAt: string;
@@ -161,6 +178,9 @@ export type CareSnapshot = {
   diaperDetails: DiaperDetail[];
   measurementDetails: MeasurementDetail[];
   healthObservationItems: HealthObservationItem[];
+  supplementPresets?: SupplementPreset[];
+  blockedPresetIds?: string[];
+  blockedExtraEventIds?: string[];
   syncState: LocalSyncState | null;
   pendingCount: number;
   blockedCount: number;
@@ -223,6 +243,8 @@ export type UpdateEventInput = {
   sleepKind?: SleepKind | null;
   /** Used only by the explicit revision recovery flow for a soft-deleted row. */
   restoreDeleted?: boolean;
+  extra?: ExtraRecord;
+  extraPresetId?: string;
   breast?: {
     segments: Array<{ side: FeedingSide; durationSeconds: number }>;
   };

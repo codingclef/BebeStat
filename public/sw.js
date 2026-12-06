@@ -1,4 +1,4 @@
-const CACHE_NAME = "haruwa-app-shell-v5";
+const CACHE_NAME = "haruwa-app-shell-v6";
 const APP_SHELL = [
   "/",
   "/rescue",
@@ -61,6 +61,22 @@ self.addEventListener("activate", (event) => {
         .map((key) => caches.delete(key)),
     )),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "CHECK_EXTRA_RECORD_STORAGE" || !event.source?.id || !event.ports[0]) return;
+  event.waitUntil(Promise.all([
+    self.clients.matchAll({ type: "window" }),
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }),
+  ]).then(([controlled, all]) => {
+    const active = new Set(controlled.map((client) => client.id));
+    active.add(event.source.id);
+    const ready = all.every((client) => {
+      const url = new URL(client.url);
+      return url.origin !== self.location.origin || !["/", "/rescue"].includes(url.pathname) || active.has(client.id);
+    });
+    event.ports[0].postMessage(ready);
+  }));
 });
 
 function isCacheableStaticAsset(request, url) {

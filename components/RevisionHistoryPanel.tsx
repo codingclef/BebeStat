@@ -1,5 +1,6 @@
 "use client";
 
+import { extraRecordTitle, extraRecordValue } from "./ExtraRecordSheet";
 import { useMemo, useState } from "react";
 import type { Baby, Locale } from "@/lib/domain";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
@@ -22,6 +23,8 @@ function dateTime(value: string, locale: Locale) {
 }
 
 function revisionSummary(revision: RecoverableRevision, locale: Locale) {
+  const extra = revision.input.extra;
+  if (extra) return `${extraRecordTitle(extra.kind, locale)} · ${extraRecordValue(extra)}`;
   if (revision.kind === "SLEEP" || revision.kind === "SLEEP_KIND") {
     return revision.input.sleepKind === undefined ? (locale === "ko" ? "수면" : "睡眠") : sleepKindLabel(revision.input.sleepKind, locale);
   }
