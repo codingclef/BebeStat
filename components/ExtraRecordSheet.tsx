@@ -3,14 +3,15 @@
 import { useState, type FormEvent } from "react";
 import type { Baby, CareEvent, ExtraRecord, Locale, SupplementPreset } from "@/lib/domain";
 import { nowIso } from "@/lib/domain";
-import { cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraRecord, SUPPLEMENT_NAME_MAX } from "@/lib/extra-record";
+import { cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraRecord, SOLID_FOOD_NOTE_MAX, SUPPLEMENT_NAME_MAX } from "@/lib/extra-record";
 import { formatClock, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { MAX_FUTURE_EVENT_MS } from "@/lib/care-validation";
 import { DateTimeLocalField } from "./DateTimeLocalField";
+import { SpoonIcon } from "./Icons";
 
 const copy = {
   ko: {
-    titles: { GROWTH: "키·몸무게", SUPPLEMENT: "영양제" },
+    titles: { GROWTH: "키·몸무게", SUPPLEMENT: "영양제", SOLID_FOOD: "이유식" },
     growthHelp: "측정한 값만 입력해요.", height: "키", weight: "몸무게", measuredAt: "측정 시각",
     givenAt: "먹인 시각", given: "먹인 영양제", now: "지금", manage: "종류 관리",
     manageTitle: "영양제 종류 관리", manageHelp: "이름을 바꾸거나 목록에서 지워도 이전 기록은 그대로 남아요.",
@@ -28,7 +29,7 @@ const copy = {
     error: "저장하지 못했어요. 다시 시도해 주세요.",
   },
   ja: {
-    titles: { GROWTH: "身長・体重", SUPPLEMENT: "サプリメント" },
+    titles: { GROWTH: "身長・体重", SUPPLEMENT: "サプリメント", SOLID_FOOD: "離乳食" },
     growthHelp: "測った値だけ入力してください。", height: "身長", weight: "体重", measuredAt: "測定時刻",
     givenAt: "与えた時刻", given: "与えたサプリメント", now: "今", manage: "種類を管理",
     manageTitle: "サプリメントの種類", manageHelp: "名前を変えたり一覧から削除したりしても、過去の記録は残ります。",
@@ -47,13 +48,30 @@ const copy = {
   },
 } as const;
 
+const solidFoodCopy = {
+  ko: {
+    given: "먹인 이유식", manageTitle: "이유식 종류 관리",
+    empty: "이유식 이름을 추가하면 다음에 바로 고를 수 있어요.",
+    newName: "새 이유식 이름", name: "이유식 이름", nameExample: "예: 단호박 퓌레",
+    invalidName: "이유식 이름을 1~40자로 입력해 주세요.", deleteHelp: "이전에 남긴 이유식 기록은 그대로 남아요.",
+    memo: "메모", memoExample: "예: 3숟가락, 잘 먹었어요",
+  },
+  ja: {
+    given: "食べた離乳食", manageTitle: "離乳食の種類",
+    empty: "離乳食の名前を追加すると、次から一覧で選べます。",
+    newName: "新しい離乳食の名前", name: "離乳食の名前", nameExample: "例: かぼちゃペースト",
+    invalidName: "離乳食の名前を1〜40文字で入力してください。", deleteHelp: "過去の離乳食の記録は残ります。",
+    memo: "メモ", memoExample: "例: 3さじ、よく食べた",
+  },
+} as const;
+
 export function extraRecordTitle(kind: ExtraRecord["kind"], locale: Locale) {
   return copy[locale].titles[kind];
 }
 
 export function extraRecordValue(extra: ExtraRecord | undefined) {
   if (!extra) return "—";
-  if (extra.kind === "SUPPLEMENT") return extra.name;
+  if (extra.kind !== "GROWTH") return extra.name;
   return [
     extra.heightMm === null ? null : `${extra.heightMm / 10} cm`,
     extra.weightG === null ? null : `${extra.weightG / 1000} kg`,
@@ -61,6 +79,7 @@ export function extraRecordValue(extra: ExtraRecord | undefined) {
 }
 
 export function ExtraRecordIcon({ kind }: { kind: ExtraRecord["kind"] }) {
+  if (kind === "SOLID_FOOD") return <SpoonIcon />;
   return <i aria-hidden="true" className={kind === "SUPPLEMENT" ? "supplement-glyph" : "growth-glyph"} />;
 }
 
@@ -77,16 +96,18 @@ type Props = {
   presets: SupplementPreset[];
   blockedPresetIds: string[];
   onClose: () => void;
-  onSave: (extra: ExtraRecord, occurredAt: string, presetId?: string) => Promise<void>;
-  onPreset: (babyId: string, name: string, presetId?: string, archive?: boolean) => Promise<SupplementPreset>;
+  onSave: (extra: ExtraRecord, occurredAt: string, presetId: string | undefined, note: string | null) => Promise<void>;
+  onPreset: (babyId: string, name: string, presetId?: string, archive?: boolean, solidFood?: boolean) => Promise<SupplementPreset>;
   onDelete?: () => Promise<void>;
 };
 
 export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedPresetIds, onClose, onSave, onPreset, onDelete }: Props) {
-  const t = copy[locale];
+  const solidFood = kind === "SOLID_FOOD";
+  const foodCopy = solidFoodCopy[locale];
+  const t = solidFood ? { ...copy[locale], ...foodCopy } : copy[locale];
   const initial = record?.extra;
   const isGrowth = kind === "GROWTH";
-  const originalName = initial?.kind === "SUPPLEMENT" ? initial.name : "";
+  const originalName = initial && initial.kind !== "GROWTH" ? initial.name : "";
   const available = presets.filter((preset) => preset.babyId === baby.id && !preset.archivedAt);
   const [presetId, setPresetId] = useState<string>();
   const [historical, setHistorical] = useState(Boolean(originalName));
@@ -95,6 +116,7 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
   const [weight, setWeight] = useState(initial?.kind === "GROWTH" && initial.weightG !== null ? String(initial.weightG / 1000) : "");
   const [at, setAt] = useState(() => toDateTimeLocal(record?.occurredAt ?? new Date().toISOString()));
   const [atNow, setAtNow] = useState(!record);
+  const [note, setNote] = useState(record?.note ?? "");
   const [managing, setManaging] = useState(false);
   const [editing, setEditing] = useState<SupplementPreset | null>(null);
   const [removing, setRemoving] = useState<SupplementPreset | null>(null);
@@ -103,7 +125,7 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
   const [editName, setEditName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const suffix = kind === "SUPPLEMENT" ? "record-supplement" : "record-growth";
+  const suffix = solidFood ? "record-solid-food" : isGrowth ? "record-growth" : "record-supplement";
 
   async function perform(action: () => Promise<void>) {
     if (busy) return;
@@ -134,14 +156,14 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
       ? { kind, heightMm: parseMeasurement(height, 10, /^\d+(\.\d)?$/), weightG: parseMeasurement(weight, 1000, /^\d+(\.\d{1,3})?$/) }
       : { kind, name: historical ? originalName : selected?.name ?? "" };
     if (!isExtraRecord(extra, kind)) { setError(isGrowth ? t.invalidGrowth : t.presetChanged); return; }
-    await perform(() => onSave(extra, new Date(timestamp).toISOString(), selected?.id));
+    await perform(() => onSave(extra, new Date(timestamp).toISOString(), selected?.id, note || null));
   }
 
   function savePreset(event: FormEvent, preset?: SupplementPreset) {
     event.preventDefault();
     const name = cleanSupplementName(preset ? editName : newName);
     void perform(async () => {
-      const saved = await onPreset(baby.id, name, preset?.id);
+      const saved = await onPreset(baby.id, name, preset?.id, false, solidFood);
       if (preset) setEditing(null);
       else {
         setHistorical(false);
@@ -155,8 +177,9 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
   const title = removing ? t.kindDelete : deleting ? t.deleteRecord : managing ? t.manageTitle
     : record ? `${t.editRecord} · ${t.titles[kind]}` : t.titles[kind];
   const description = removing ? t.deleteHelp : deleting ? t.confirmRecordDelete : managing
-    ? locale === "ko" ? `${baby.displayName}의 영양제 선택 목록` : `${baby.displayName}のサプリメント一覧`
-    : isGrowth ? t.growthHelp : locale === "ko" ? `${baby.displayName}에게 먹인 영양제를 기록해요.` : `${baby.displayName}に与えたサプリメントを記録します。`;
+    ? locale === "ko" ? `${baby.displayName}의 ${t.titles[kind]} 선택 목록` : `${baby.displayName}の${t.titles[kind]}一覧`
+    : isGrowth ? t.growthHelp : locale === "ko" ? `${baby.displayName}에게 먹인 ${t.titles[kind]} 기록해요.`
+      : `${baby.displayName}に与えた${t.titles[kind]}を記録します。`;
   const errorElement = error && <p role="alert" className="form-error">{error}</p>;
 
   return <div className="entry-backdrop" onMouseDown={() => { if (!busy) onClose(); }}>
@@ -171,7 +194,7 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
         <p className="extra-note">{locale === "ko" ? `‘${removing.name}’을 선택 목록에서 지울까요?` : `「${removing.name}」を一覧から削除しますか？`}</p>
         {errorElement}
         <button type="button" className="entry-submit" disabled={busy} onClick={() => void perform(async () => {
-          await onPreset(baby.id, removing.name, removing.id, true);
+          await onPreset(baby.id, removing.name, removing.id, true, solidFood);
           if (presetId === removing.id) setPresetId(undefined);
           setRemoving(null);
         })}>{t.kindDelete}</button>
@@ -182,7 +205,7 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
         <button type="button" className="extra-link extra-back" disabled={busy} onClick={() => { setDeleting(false); setError(""); }}>{t.cancel}</button>
       </> : managing ? <>
         <form className="sheet-form extra-preset-form" onSubmit={savePreset}>
-          <label><span>{t.newName}</span><input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={SUPPLEMENT_NAME_MAX} required /></label>
+          <label><span>{t.newName}</span><input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={solidFood ? foodCopy.nameExample : undefined} maxLength={SUPPLEMENT_NAME_MAX} required /></label>
           <button className="extra-choice" type="submit" disabled={busy}>{t.add}</button>
         </form>
         {errorElement}
@@ -224,6 +247,10 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
         <DateTimeLocalField label={isGrowth ? t.measuredAt : t.givenAt} value={at}
           displayValue={atNow ? `${t.now} · ${formatClock(fromDateTimeLocal(at), locale)}` : undefined}
           onChange={(value) => { setAt(value); setAtNow(false); setError(""); }} />
+        {solidFood && <label><span>{foodCopy.memo}</span>
+          <textarea rows={2} maxLength={SOLID_FOOD_NOTE_MAX} value={note} placeholder={foodCopy.memoExample}
+            onChange={(event) => setNote(event.target.value)} />
+        </label>}
         {errorElement}
         <button type="submit" className="entry-submit" disabled={busy || (!atNow && !at) || (isGrowth ? !height && !weight : !historical && !selected)}>
           {record ? t.saveEdit : t.record}

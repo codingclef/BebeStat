@@ -270,12 +270,69 @@ describe("pushMutations conflict safety", () => {
         birth_date: baby.birthDate, created_at: at, updated_at: at, version: 1 }], error: null }),
     }) }) }) });
     await synchronizeScope(db, { rpc, from } as unknown as SupabaseClient, scopeId);
-    expect((await db.syncStates.get(scopeId))?.extraPulledSequence).toBe("2");
+    expect((await db.syncStates.get(scopeId))?.extraPulledSequenceV2).toBe("2");
     expect((await db.extraCareEvents.get(eventId))?.extra).toMatchObject({ heightMm: 650 });
     expect(await db.extraCareEvents.get(otherId)).toBeDefined();
     expect((await repository.snapshot()).events.find((event) => event.id === eventId)?.extra).toMatchObject({ heightMm: 642 });
     expect((await repository.timelineSnapshot(baby.id, Date.parse(at) - 1, null)).events.find((event) => event.id === eventId)?.extra)
       .toMatchObject({ heightMm: 642 });
+  });
+
+  it("keeps food writes on the v9 queue and starts the widened pull before the v8 cursor", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const baby = await repository.createBaby({ displayName: "하루", birthDate: "2025-01-01" });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const preset = await repository.saveSupplementPreset(baby.id, "쌀미음", undefined, false, true);
+    const localId = await repository.recordExtra(baby.id, at, { kind: "SOLID_FOOD", name: preset.name }, preset.id, "한 숟가락");
+    await db.localMutations.clear();
+    const remoteId = crypto.randomUUID();
+    const row = { id: remoteId, baby_id: baby.id, event_type: "SOLID_FOOD", occurred_at: at, created_at: at, updated_at: at,
+      note: "두 숟가락", version: 1, extra: { kind: "SOLID_FOOD", name: preset.name } };
+    await db.syncStates.put({ scopeId, status: "IDLE", lastPulledUpdatedAt: null, lastPulledId: null, extraPulledSequence: "999",
+      lastSuccessfulSyncAt: null, lastAttemptedAt: null, lastError: null, consecutiveFailures: 0, nextAutomaticSyncAt: null });
+    const rpc = vi.fn(async (name) => {
+      if (name === "haruwa_server_time") return { data: at, error: null };
+      if (name === "pull_haruwa_records_v2") return { data: { legacy: [], extras: [{ kind: "event", sequence: "1", row }] }, error: null };
+      return { data: null, error: null };
+    });
+    await pushMutations(db, clientWithRpc(rpc), scopeId, 8);
+    expect(rpc).not.toHaveBeenCalled();
+    expect(await db.solidFoodMutations.count()).toBe(2);
+
+    const from = () => ({ select: () => ({ eq: () => ({ order: () => ({
+      order: async () => ({ data: [{ id: baby.id, family_id: scopeId, display_name: baby.displayName,
+        birth_date: baby.birthDate, created_at: at, updated_at: at, version: 1 }], error: null }),
+    }) }) }) });
+    await synchronizeScope(db, { rpc, from } as unknown as SupabaseClient, scopeId);
+    expect(rpc).toHaveBeenCalledWith("sync_extra_care_event_v2", expect.objectContaining({
+      p_payload: expect.objectContaining({ event: expect.objectContaining({ id: localId, note: "한 숟가락" }) }),
+    }));
+    expect(rpc).toHaveBeenCalledWith("pull_haruwa_records_v2", expect.objectContaining({ p_extra_sequence: "0" }));
+    expect(await db.syncStates.get(scopeId)).toMatchObject({ extraPulledSequenceV2: "1", extraPulledSequence: "999" });
+    expect(await db.solidFoodEvents.get(remoteId)).toMatchObject({ note: "두 숟가락" });
+    expect(await db.solidFoodMutations.count()).toBe(0);
+  });
+
+  it("sends deletions from old malformed drafts without blocking the next extra record", async () => {
+    const baby = await repository.createBaby({ displayName: "하루", birthDate: "2025-01-01" });
+    const at = new Date(Date.now() - 60_000).toISOString();
+    const preset = await repository.saveSupplementPreset(baby.id, "비타민");
+    const deleted = await repository.recordExtra(baby.id, at, { kind: "SUPPLEMENT", name: preset.name }, preset.id);
+    await db.localMutations.clear();
+    await db.extraMutations.clear();
+    await db.extraCareEvents.update(deleted, { extra: { kind: "SUPPLEMENT", name: "비타민\u0000" }, note: "\uD800" });
+    await repository.deleteEvent(deleted);
+    await db.extraMutations.where("entityId").equals(deleted).modify({ createdAt: at });
+    const next = await repository.recordExtra(baby.id, at, { kind: "GROWTH", heightMm: 680, weightG: null });
+    const rpc = vi.fn(async (_name, { p_payload }) => {
+      if (/\\u0000|\\ud800/i.test(JSON.stringify(p_payload.event))) throw new Error("JSONB cannot parse this text");
+      return { data: null, error: null };
+    });
+
+    await pushMutations(db, clientWithRpc(rpc), scopeId);
+    expect(rpc.mock.calls.map(([, args]) => args.p_payload.event.id)).toEqual([deleted, next]);
+    expect(rpc.mock.calls[0][1].p_payload.event).toMatchObject({ deletedAt: expect.any(String), extra: undefined, note: null });
+    expect(await db.extraMutations.count()).toBe(0);
   });
 
   it("quarantines a version conflict and never sends it again", async () => {

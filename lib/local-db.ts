@@ -28,6 +28,9 @@ export class HaruwaDatabase extends Dexie {
   extraCareEvents!: EntityTable<CareEvent, "id">;
   extraMutations!: EntityTable<LocalMutation, "id">;
   supplementPresets!: EntityTable<SupplementPreset, "id">;
+  solidFoodEvents!: EntityTable<CareEvent, "id">;
+  solidFoodMutations!: EntityTable<LocalMutation, "id">;
+  solidFoodPresets!: EntityTable<SupplementPreset, "id">;
   healthObservationItems!: EntityTable<HealthObservationItem, "id">;
 
   constructor(name = "haruwa-local") {
@@ -138,6 +141,17 @@ export class HaruwaDatabase extends Dexie {
       extraMutations: "id, scopeId, entityId",
       supplementPresets: "id, scopeId, [scopeId+babyId]",
     });
+    this.version(9).stores({
+      solidFoodEvents: "id, scopeId, [scopeId+occurredAt], [babyId+occurredAt]",
+      solidFoodMutations: "id, scopeId, entityId",
+      solidFoodPresets: "id, scopeId, [scopeId+babyId]",
+    });
+  }
+
+  extraRecordStores(solidFood: boolean) {
+    return solidFood
+      ? { events: this.solidFoodEvents, mutations: this.solidFoodMutations, presets: this.solidFoodPresets }
+      : { events: this.extraCareEvents, mutations: this.extraMutations, presets: this.supplementPresets };
   }
 }
 

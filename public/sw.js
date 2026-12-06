@@ -1,4 +1,4 @@
-const CACHE_NAME = "haruwa-app-shell-v6";
+const CACHE_NAME = "haruwa-app-shell-v7";
 const APP_SHELL = [
   "/",
   "/rescue",

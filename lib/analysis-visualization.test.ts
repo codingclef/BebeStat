@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Baby, CareEvent, CareSnapshot } from "./domain";
-import { createAnalysisVisualization, createWeightScale, getInvalidWeightRecords, getWeightRecords } from "./analysis-visualization";
+import { createAnalysisVisualization, createWeightScale, getInvalidWeightRecords, getWeightRecords, weeklyPointLayout } from "./analysis-visualization";
 import { completedSleepKind } from "./sleep-kind";
 
 const baby: Baby = {
@@ -37,6 +37,37 @@ function event(id: string, eventType: CareEvent["eventType"], occurredAt: string
 }
 
 describe("analysis visualization", () => {
+  it("keeps solid-food counts separate from milk and fits four kinds of marks in a date column", () => {
+    const at = (clock: string) => `2026-08-29T${clock}:00+09:00`;
+    const food = (id: string, clock: string): CareEvent => ({
+      ...event(id, "SOLID_FOOD", at(clock)), note: "두 숟가락", extra: { kind: "SOLID_FOOD", name: "쌀미음" },
+    });
+    const snapshot: CareSnapshot = {
+      ...empty,
+      events: [event("milk", "FEEDING", at("00:00")), food("near", "00:12"), food("separate", "02:00"),
+        food("future", "13:00"), { ...food("deleted", "02:00"), deletedAt: at("03:00") },
+        { ...food("other", "07:00"), babyId: "other" }, event("mixed", "DIAPER", at("00:00")),
+        { ...event("pill", "SUPPLEMENT", at("00:00")), extra: { kind: "SUPPLEMENT", name: "비타민" } }],
+      diaperDetails: [{ eventId: "mixed", hasUrine: true, hasStool: true, urineAmount: null,
+        stoolAmount: null, stoolColor: null, stoolConsistency: null }],
+    };
+    const now = Date.parse(at("12:00"));
+    const week = createAnalysisVisualization(snapshot, baby, "SEVEN_DAYS", now);
+    const day = week.days.at(-1)!;
+    expect(day.solidFoodMarks.map(({ eventId, note }) => [eventId, note])).toEqual([["near", "두 숟가락"], ["separate", "두 숟가락"]]);
+    expect(week.metrics.feedingCount).toBe(1);
+    expect(week.weeklyAverages?.feeding).toBeNull();
+    expect(day.urineMarks.map(({ eventId }) => eventId)).toEqual(["mixed"]);
+    expect(day.stoolMarks.map(({ eventId }) => eventId)).toEqual(["mixed"]);
+    const { lanes } = weeklyPointLayout(day);
+    expect(Object.fromEntries([...lanes].map(([key, lane]) => [key, lane.percent]))).toEqual({
+      "urine:mixed": 12.5, "stool:mixed": 37.5, "food:near": 62.5, "pill:pill": 87.5,
+    });
+    for (const range of ["TODAY", "LAST_24_HOURS"] as const) {
+      expect(createAnalysisVisualization(snapshot, baby, range, now).solidFoodMarks).toEqual(day.solidFoodMarks);
+    }
+  });
+
   it("keeps the today axis at a full Tokyo day while limiting metrics to now", () => {
     const now = Date.parse("2026-08-29T03:00:00.000Z");
     const snapshot: CareSnapshot = {

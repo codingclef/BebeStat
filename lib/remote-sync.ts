@@ -9,8 +9,8 @@ import { findCareValidationIssue } from "./care-validation";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
 import { LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
-import { canUseExtraStorage } from "./extra-storage";
-import { DUPLICATE_SUPPLEMENT_NAME, isExtraRecord, isSupplementName, latestExtraEdit } from "./extra-record";
+import { extraStorageVersion } from "./extra-storage";
+import { DUPLICATE_SUPPLEMENT_NAME, isExtraRecord, isSolidFoodNote, isSupplementName, latestExtraEdit } from "./extra-record";
 import { hasValidSleepKind, isSleepKind } from "./sleep-kind";
 
 type RemoteRow = Record<string, unknown>;
@@ -218,15 +218,16 @@ function remotePreset(row: RemoteRow, scopeId: string): SupplementPreset {
   };
 }
 
-async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, group: LocalMutation[]) {
+async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, group: LocalMutation[], solidFood: boolean) {
+  const { events, mutations, presets } = db.extraRecordStores(solidFood);
   const latest = latestExtraEdit(group)!;
-  const payload = await db.transaction("r", [db.extraMutations, db.extraCareEvents, db.supplementPresets, db.appState], async () => {
-    const current = await db.extraMutations.where("entityId").equals(latest.entityId).primaryKeys();
+  const payload = await db.transaction("r", [mutations, events, presets, db.appState], async () => {
+    const current = await mutations.where("entityId").equals(latest.entityId).primaryKeys();
     if (current.length !== group.length || group.some((edit) => !current.includes(edit.id))) return null;
-    if (latest.entityType === "SUPPLEMENT_PRESET") {
-      return { preset: await db.supplementPresets.get(latest.entityId) };
+    if (latest.entityType === "SUPPLEMENT_PRESET" || latest.entityType === "SOLID_FOOD_PRESET") {
+      return { preset: await presets.get(latest.entityId) };
     }
-    const [event, state] = await Promise.all([db.extraCareEvents.get(latest.entityId), db.appState.get(latest.scopeId)]);
+    const [event, state] = await Promise.all([events.get(latest.entityId), db.appState.get(latest.scopeId)]);
     return { event, deviceId: state?.deviceId };
   });
   if (!payload) return;
@@ -236,7 +237,7 @@ async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, gro
   if ("preset" in payload) {
     if (!payload.preset || !isSupplementName(payload.preset.name)) blockingError = "SUPPLEMENT_NAME_INVALID";
     else {
-      const { data, error } = await client.rpc("sync_supplement_preset", { p_preset: payload.preset, p_edit_id: latest.id });
+      const { data, error } = await client.rpc(solidFood ? "sync_solid_food_preset" : "sync_supplement_preset", { p_preset: payload.preset, p_edit_id: latest.id });
       if (error && error.message !== DUPLICATE_SUPPLEMENT_NAME && !["22023", "23514", "42501"].includes(error.code)) throw error;
       blockingError = error?.message ?? null;
       const row = one<RemoteRow>(data);
@@ -246,7 +247,15 @@ async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, gro
     const issue = findCareValidationIssue({ event: payload.event, feeding: null, diaper: null, segments: [], measurement: null, observations: [] });
     if (issue) blockingError = issue.code;
     else {
-      const { error } = await client.rpc("sync_extra_care_event", { p_payload: { ...payload, editId: latest.id } });
+      // Old offline drafts can contain text JSONB cannot parse, even on a delete.
+      const event = payload.event.deletedAt ? {
+        ...payload.event,
+        extra: isExtraRecord(payload.event.extra, payload.event.eventType) ? payload.event.extra : undefined,
+        note: isSolidFoodNote(payload.event.note) ? payload.event.note : null,
+      } : payload.event;
+      const { error } = await client.rpc(solidFood ? "sync_extra_care_event_v2" : "sync_extra_care_event", {
+        p_payload: { ...payload, event, editId: latest.id },
+      });
       if (error && !["22023", "23514", "42501"].includes(error.code)) throw error;
       blockingError = error?.message ?? null;
     }
@@ -254,29 +263,32 @@ async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, gro
     blockingError = "EXTRA_RECORD_INVALID";
   }
   if (blockingError) {
-    await db.extraMutations.where("id").anyOf(ids).modify((edit) => {
+    await mutations.where("id").anyOf(ids).modify((edit) => {
       edit.lastError = LOCAL_VALIDATION_ERROR_PREFIX + blockingError;
       if (edit.id === latest.id && "event" in payload && payload.event) edit.payload = { event: payload.event };
     });
   } else {
-    await db.transaction("rw", [db.extraMutations, db.supplementPresets], async () => {
-      await db.extraMutations.bulkDelete(ids);
-      if (acceptedPreset && await db.extraMutations.where("entityId").equals(latest.entityId).count() === 0) {
-        await db.supplementPresets.put(acceptedPreset);
+    await db.transaction("rw", [mutations, presets], async () => {
+      await mutations.bulkDelete(ids);
+      if (acceptedPreset && await mutations.where("entityId").equals(latest.entityId).count() === 0) {
+        await presets.put(acceptedPreset);
       }
     });
   }
 }
 
-export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, enableExtras = true) {
-  const [mutations, extras] = await Promise.all([
+export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: 0 | 8 | 9 = 9) {
+  const [mutations, extras, foods] = await Promise.all([
     db.localMutations.where("scopeId").equals(scopeId).sortBy("createdAt"),
-    enableExtras ? db.extraMutations.where("scopeId").equals(scopeId).sortBy("createdAt") : Promise.resolve([]),
+    storageVersion >= 8 ? db.extraMutations.where("scopeId").equals(scopeId).toArray() : Promise.resolve([]),
+    storageVersion === 9 ? db.solidFoodMutations.where("scopeId").equals(scopeId).toArray() : Promise.resolve([]),
   ]);
   const groups = new Map<string, LocalMutation[]>();
-  const extraIds = new Set(extras.map(({ id }) => id));
-  for (const item of [...mutations, ...extras].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
-    const key = `${extraIds.has(item.id)}:${item.entityType}:${item.entityId}`;
+  const extraIds = new Set([...extras, ...foods].map(({ id }) => id));
+  const foodIds = new Set(foods.map(({ id }) => id));
+  for (const item of [...mutations, ...extras, ...foods].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
+    const source = foodIds.has(item.id) ? "food" : extraIds.has(item.id) ? "extra" : "legacy";
+    const key = `${source}:${item.entityType}:${item.entityId}`;
     const group = groups.get(key);
     if (group) group.push(item);
     else groups.set(key, [item]);
@@ -285,11 +297,12 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
   for (const group of eligible.slice(0, MAX_MUTATION_GROUPS_PER_SYNC)) {
     const first = group[0];
     if (extraIds.has(first.id)) {
+      const solidFood = foodIds.has(first.id);
       try {
-        await pushExtraMutation(db, client, group);
+        await pushExtraMutation(db, client, group, solidFood);
       } catch (cause) {
         const message = (cause as { message?: string }).message ?? "원격 저장에 실패했어요";
-        await db.extraMutations.where("id").anyOf(group.map(({ id }) => id))
+        await db.extraRecordStores(solidFood).mutations.where("id").anyOf(group.map(({ id }) => id))
           .modify((edit) => { edit.attempts += 1; edit.lastError = message; });
         throw cause;
       }
@@ -460,16 +473,20 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
 }
 
 async function applyExtraDelta(db: HaruwaDatabase, scopeId: string, row: RemoteRow, kind: unknown) {
-  return db.transaction("rw", [db.extraCareEvents, db.supplementPresets, db.extraMutations], async () => {
+  const solidFood = (kind === "event" ? row.event_type : row.kind) === "SOLID_FOOD";
+  const { events, mutations, presets } = db.extraRecordStores(solidFood);
+  return db.transaction("rw", [events, presets, mutations], async () => {
     const id = String(row.id);
-    const edits = await db.extraMutations.where("entityId").equals(id).filter((edit) => edit.scopeId === scopeId).sortBy("createdAt");
+    const edits = await mutations.where("entityId").equals(id).filter((edit) => edit.scopeId === scopeId).toArray();
     if (edits.length && !terminalExtra(latestExtraEdit(edits))) return false;
     if (kind === "event") {
       const event = remoteEvent(row, scopeId);
-      if (!isExtraRecord(row.extra, event.eventType)) throw new Error("EXTRA_RECORD_INVALID");
-      await db.extraCareEvents.put({ ...event, extra: row.extra });
+      if (!isExtraRecord(row.extra, event.eventType) || (solidFood && !isSolidFoodNote(row.note ?? null))) {
+        throw new Error("EXTRA_RECORD_INVALID");
+      }
+      await events.put({ ...event, extra: row.extra });
     } else if (kind === "preset") {
-      await db.supplementPresets.put(remotePreset(row, scopeId));
+      await presets.put(remotePreset(row, scopeId));
     } else {
       throw new Error("EXTRA_RECORD_INVALID");
     }
@@ -477,12 +494,12 @@ async function applyExtraDelta(db: HaruwaDatabase, scopeId: string, row: RemoteR
   });
 }
 
-async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, enableExtras: boolean) {
+async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: 0 | 8 | 9) {
   const { data: babyRows, error: babyError } = await client.from("babies").select("*").eq("family_id", scopeId).order("updated_at").order("id");
   if (babyError) throw babyError;
   for (const row of babyRows ?? []) {
     const baby = remoteBaby(row as RemoteRow);
-    await db.transaction("rw", [db.babies, db.localMutations, db.extraMutations], async () => {
+    await db.transaction("rw", [db.babies, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
       if (await db.localMutations.where("entityId").equals(baby.id).count() > 0) return;
       await db.babies.put(baby);
       if (baby.archivedAt) await clearRejectedPresetsForArchivedBaby(db, baby);
@@ -490,11 +507,12 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
   }
   if (!babyRows?.length) return;
   const state = await db.syncStates.get(scopeId);
-  const { data, error } = await client.rpc("pull_haruwa_records", {
+  const cursor = storageVersion === 9 ? "extraPulledSequenceV2" : "extraPulledSequence";
+  const { data, error } = await client.rpc(storageVersion === 9 ? "pull_haruwa_records_v2" : "pull_haruwa_records", {
     p_family_id: scopeId,
     p_updated_at: state?.lastPulledUpdatedAt ?? "1970-01-01T00:00:00.000Z",
     p_event_id: state?.lastPulledId ?? "00000000-0000-0000-0000-000000000000",
-    p_extra_sequence: enableExtras ? state?.extraPulledSequence ?? "0" : null,
+    p_extra_sequence: storageVersion >= 8 ? state?.[cursor] ?? "0" : null,
   });
   if (error) throw error;
   const patch: Partial<NonNullable<typeof state>> = {};
@@ -503,10 +521,10 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
     patch.lastPulledUpdatedAt = String(row.updated_at);
     patch.lastPulledId = String(row.id);
   }
-  for (const delta of enableExtras ? many<RemoteRow>(data?.extras) : []) {
+  for (const delta of storageVersion >= 8 ? many<RemoteRow>(data?.extras) : []) {
     const row = one<RemoteRow>(delta.row);
     if (!row || !await applyExtraDelta(db, scopeId, row, delta.kind)) break;
-    patch.extraPulledSequence = String(delta.sequence);
+    patch[cursor] = String(delta.sequence);
   }
   if (Object.keys(patch).length > 0) await markSyncState(db, scopeId, patch);
 }
@@ -520,9 +538,9 @@ export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClien
   try {
     await refreshServerClock(db, client, scopeId);
     await releaseQuarantinedConflicts(db, scopeId);
-    const enableExtras = await canUseExtraStorage(scopeId);
-    await pushMutations(db, client, scopeId, enableExtras);
-    await pullChanges(db, client, scopeId, enableExtras);
+    const storageVersion = await extraStorageVersion(scopeId);
+    await pushMutations(db, client, scopeId, storageVersion);
+    await pullChanges(db, client, scopeId, storageVersion);
     await markSyncState(db, scopeId, {
       status: "IDLE",
       lastSuccessfulSyncAt: nowIso(),

@@ -13,6 +13,7 @@ const typeCopy = {
   MEASUREMENT: { ko: "측정", ja: "測定" },
   GROWTH: { ko: "키·몸무게", ja: "身長・体重" },
   SUPPLEMENT: { ko: "영양제", ja: "サプリメント" },
+  SOLID_FOOD: { ko: "이유식", ja: "離乳食" },
   OBSERVATION: { ko: "특이사항", ja: "特記事項" },
 } as const;
 

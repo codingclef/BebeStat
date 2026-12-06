@@ -1,4 +1,4 @@
-import { isExtraEventType, isExtraRecord } from "./extra-record";
+import { isExtraEventType, isExtraRecord, isSolidFoodNote } from "./extra-record";
 import type {
   CareEvent,
   CareEventType,
@@ -95,6 +95,9 @@ export function findCareValidationIssue(bundle: CareEventBundle, now = Date.now(
 
   if (event.note && event.note.length > 2_000) {
     return issue(bundle, "NOTE_TOO_LONG", { kind: "CHARACTER_COUNT", count: event.note.length });
+  }
+  if (event.eventType === "SOLID_FOOD" && !isSolidFoodNote(event.note)) {
+    return issue(bundle, "EXTRA_RECORD_INVALID", null);
   }
 
   if (isExtraEventType(event.eventType) && (event.endedAt !== null || !isExtraRecord(event.extra, event.eventType))) {
@@ -209,7 +212,7 @@ export function getCareValidationIssues(snapshot: Pick<CareSnapshot, "events" | 
       observations: observations.get(event.id) ?? [],
     };
     const found = findCareValidationIssue(bundle, now) ?? (blockedExtraEvents.has(event.id) && !event.deletedAt
-      ? issue(bundle, "EXTRA_RECORD_INVALID", { kind: "TEXT", value: event.extra?.kind === "SUPPLEMENT" ? event.extra.name
+      ? issue(bundle, "EXTRA_RECORD_INVALID", { kind: "TEXT", value: event.extra && "name" in event.extra ? event.extra.name
         : event.extra?.kind === "GROWTH" ? [event.extra.heightMm === null ? null : `${event.extra.heightMm / 10} cm`,
           event.extra.weightG === null ? null : `${event.extra.weightG / 1000} kg`].filter(Boolean).join(" · ") : "" })
       : null);
