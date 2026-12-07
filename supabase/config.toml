@@ -234,9 +234,9 @@ content_path = "./supabase/templates/magic_link.html"
 enabled = true
 host = "smtp.gmail.com"
 port = 465
-user = "haruwa.auth@gmail.com"
+user = "bebestats.auth@gmail.com"
 pass = "env(HARUWA_SMTP_PASSWORD)"
-admin_email = "haruwa.auth@gmail.com"
+admin_email = "bebestats.auth@gmail.com"
 sender_name = "BebeStat"
 
 # Uncomment to customize email template
