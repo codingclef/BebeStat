@@ -1,12 +1,14 @@
-const CACHE_NAME = "haruwa-app-shell-v7";
+const CACHE_NAME = "haruwa-app-shell-v8";
 const APP_SHELL = [
   "/",
   "/rescue",
   "/manifest.webmanifest",
-  "/icon.svg",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/apple-touch-icon-v1.png",
+  "/bebestat-icon-32.png",
+  "/bebestat-icon-192.png",
+  "/bebestat-icon-512.png",
+  "/bebestat-icon-maskable.png",
+  "/bebestat-apple-touch-icon.png",
+  "/bebestat-notification-badge.png",
   "/outfits/clothes-v1.webp",
   "/outfits/layers-v1.webp",
   "/outfits/extras-v1.webp",
@@ -132,8 +134,8 @@ self.addEventListener("push", (event) => {
     if (!payload || typeof payload.title !== "string" || typeof payload.body !== "string" || typeof payload.babyId !== "string") return;
     await self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/icon-192.png",
-      badge: "/icon-192.png",
+      icon: "/bebestat-icon-192.png",
+      badge: "/bebestat-notification-badge.png",
       tag: `feeding-${payload.babyId}`,
       data: { babyId: payload.babyId },
     });

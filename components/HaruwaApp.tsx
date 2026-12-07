@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
@@ -566,7 +567,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     }
   }
 
-  if (!data.ready) return <AppShell theme={theme}><div className="loading-state"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "기록을 준비하고 있어요" : "記録を準備しています"}</span></div></AppShell>;
+  if (!data.ready) return <AppShell theme={theme}><div className="loading-state"><Image src={appIcon} unoptimized alt="" width="64" height="64" preload /><strong>BebeStat</strong><span>{locale === "ko" ? "기록을 준비하고 있어요" : "記録を準備しています"}</span></div></AppShell>;
 
   if (data.error && data.snapshot.babies.length === 0) {
     return <AppShell theme={theme}><div className="loading-state error-state"><strong>{locale === "ko" ? "기록을 열지 못했어요" : "記録を開けませんでした"}</strong><span>{data.error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button></div></AppShell>;
@@ -723,7 +724,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
 
       {view === "settings" && (
         <div className="screen settings-screen">
-          <header className="title-header"><div><p>HARUWA</p><h1>{t.preferences}</h1></div><Image src="/icon.svg" alt="" width="48" height="48" /></header>
+          <header className="title-header"><div><p>BebeStat</p><h1>{t.preferences}</h1></div><Image src={appIcon} unoptimized alt="" width="48" height="48" /></header>
           <section className="setting-section">
             <div className="setting-copy"><strong>{t.language}</strong><span>{locale === "ko" ? "이 기기에서 사용할 언어예요" : "この端末で使用する言語です"}</span></div>
             <div className="segmented-control"><button className={locale === "ko" ? "active" : ""} onClick={() => changeLocale("ko")}>한국어</button><button className={locale === "ja" ? "active" : ""} onClick={() => changeLocale("ja")}>日本語</button></div>
@@ -796,7 +797,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
           <section className="version-footer">
             <button className="release-notes-trigger" type="button" aria-haspopup="dialog" onClick={() => setEntrySheet("release-notes")}>
               <span className="version-identity">
-                <strong>HARUWA {appVersion}</strong>
+                <strong>BebeStat {appVersion}</strong>
                 <span className="version-mode">{remoteEnabled ? t.familyMode : t.localMode}</span>
               </span>
               <span className="release-notes-label">{t.releaseNotes}<ChevronIcon /></span>
@@ -864,8 +865,8 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
 function AppShell({ theme, children }: { theme: Theme; children: React.ReactNode }) {
   return (
     <main className="prototype-root" data-theme={theme}>
-      <aside className="brand-rail" aria-label="HARUWA"><div className="brand-lockup"><Image src="/icon.svg" alt="" width="64" height="64" priority /><div><strong>HARUWA</strong><span>하루와 · ハルワ</span></div></div><div className="brand-statement"><p>Quiet care,<br />one record at a time.</p><span>하루의 작은 기록이<br />안심이 되도록.</span></div><div className="prototype-key"><span><i className="key-dot key-primary" />한 손 기록</span><span><i className="key-dot key-sun" />기기 우선 저장</span><span><i className="key-dot key-ink" />야간 집중</span></div></aside>
-      <section className="app-frame" aria-label="HARUWA 앱">{children}</section>
+      <aside className="brand-rail" aria-label="BebeStat"><div className="brand-lockup"><Image src={appIcon} unoptimized alt="" width="64" height="64" preload /><strong>BebeStat</strong></div><div className="brand-statement"><p>Quiet care,<br />one record at a time.</p><span>하루의 작은 기록이<br />안심이 되도록.</span></div><div className="prototype-key"><span><i className="key-dot key-primary" />한 손 기록</span><span><i className="key-dot key-sun" />기기 우선 저장</span><span><i className="key-dot key-ink" />야간 집중</span></div></aside>
+      <section className="app-frame" aria-label="BebeStat 앱">{children}</section>
     </main>
   );
 }
@@ -874,7 +875,7 @@ function Onboarding({ locale, scopeId, canRestore, babyName, setBabyName, birthD
   const [maxBirthDate] = useState(() => localDateKey(new Date()));
   return (
     <div className="onboarding-screen">
-      <div className="onboarding-brand"><Image src="/icon.svg" alt="" width="56" height="56" priority /><span>HARUWA</span></div>
+      <div className="onboarding-brand"><Image src={appIcon} unoptimized alt="" width="56" height="56" preload /><span>BebeStat</span></div>
       <div className="onboarding-copy"><p>{locale === "ko" ? "첫 기록을 준비해요" : "最初の記録を準備します"}</p><h1>{locale === "ko" ? "아이를 등록해주세요" : "赤ちゃんを登録してください"}</h1><span>{locale === "ko" ? "출생일만 필수예요. 이름과 시각은 나중에도 바꿀 수 있어요." : "生年月日のみ必須です。名前と時刻は後から変更できます。"}</span></div>
       <form className="onboarding-form" onSubmit={(event) => { event.preventDefault(); void onSubmit(); }}>
         <label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input value={babyName} placeholder={locale === "ko" ? "아기 1" : "赤ちゃん 1"} onChange={(event) => setBabyName(event.target.value)} /></label>

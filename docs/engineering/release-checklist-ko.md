@@ -1,4 +1,4 @@
-# HARUWA 변경 화면 실기기 확인표
+# BebeStat 변경 화면 실기기 확인표
 
 > 목적: 자동 검사가 잡기 어려운 iOS native control, Android PWA, safe area, Flip hinge 문제를 변경 화면 단위로 확인한다.
 
@@ -80,6 +80,7 @@
 | 화면 확대 동작 | iPhone Safari/PWA + Flip Chrome/PWA, 핀치·두 번 탭·한 손가락 스크롤·입력란 초점·앱 복귀 |
 | 날짜·시간·숫자 native input | iPhone Safari + Flip Chrome, 한국어/일본어 |
 | 색상·theme | 영향 화면의 밝게/어둡게, 두 기기 중 최소 1대. 공통 token 변경은 두 기기 |
+| 앱 이름·아이콘 | iPhone Safari/PWA + Flip Chrome/PWA, 탭과 새 홈 화면 아이콘, 기존 설치의 표시 갱신과 재실행 시 기록 확인 |
 | 문구만 변경 | 영향 언어와 작은 viewport. layout 길이가 달라지면 두 언어 |
 | 타이머·background·화면 켜짐 | 두 실제 기기, 잠금·복귀·상대 기기 종료 포함 |
 | Web Push 수유 알림 | iPhone 홈 화면 PWA + Flip Chrome PWA, 허용/거절/끄기, 잠금 화면 표시와 해당 아이 복귀 |

@@ -224,7 +224,7 @@ otp_length = 6
 otp_expiry = 3600
 
 [auth.email.template.magic_link]
-subject = "HARUWA 로그인 인증번호"
+subject = "BebeStat 로그인 인증번호"
 content_path = "./supabase/templates/magic_link.html"
 
 # Family beta sender. Keep HARUWA_SMTP_PASSWORD outside Git and rotate it when
@@ -237,7 +237,7 @@ port = 465
 user = "haruwa.auth@gmail.com"
 pass = "env(HARUWA_SMTP_PASSWORD)"
 admin_email = "haruwa.auth@gmail.com"
-sender_name = "HARUWA"
+sender_name = "BebeStat"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
