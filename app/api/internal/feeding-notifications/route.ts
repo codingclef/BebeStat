@@ -35,7 +35,7 @@ export async function POST(request: Request) {
   if (!publicKey || !privateKey || !subject) return json({ ok: false }, 503);
   setVapidDetails(subject, publicKey, privateKey);
 
-  const { data, error } = await admin.rpc("claim_due_feeding_notifications", { p_limit: 25 });
+  const { data, error } = await admin.rpc("claim_due_feeding_notifications_v2", { p_limit: 25 });
   if (error) return json({ ok: false }, 502);
   const claims = (data ?? []) as Claim[];
   const results: { claim: Claim; status: number; accepted: boolean }[] = [];

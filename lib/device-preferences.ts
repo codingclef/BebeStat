@@ -1,5 +1,5 @@
 import type { Locale } from "./domain";
-import { DEFAULT_FEEDING_INTERVALS, isFeedingIntervalMinutes, type FeedingIntervals } from "./next-feeding";
+import { isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes, type FeedingIntervals } from "./next-feeding";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = "system" | Theme;
@@ -59,37 +59,23 @@ function readFeedingInterval(storage: StorageReader, field: keyof FeedingInterva
   const saved = readStoredMinutes(storage, FEEDING_INTERVAL_STORAGE_KEYS[field]);
   if (saved !== null && isFeedingIntervalMinutes(saved)) return saved;
   const previous = readStoredMinutes(storage, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS[field]);
-  if (previous !== null) {
-    const wasSelectable = previous >= 30 && previous <= 480 && previous % 15 === 0;
-    if (wasSelectable || isFeedingIntervalMinutes(previous)) return previous;
-  }
-  return DEFAULT_FEEDING_INTERVALS[field];
+  return isStoredFeedingIntervalMinutes(previous) ? previous : null;
 }
 
-export function readFeedingIntervals(storage: StorageReader): FeedingIntervals {
+export function readSavedFeedingIntervals(storage: StorageReader): Partial<FeedingIntervals> {
   function read(field: keyof FeedingIntervals) {
     try {
       return readFeedingInterval(storage, field);
     } catch {
-      return DEFAULT_FEEDING_INTERVALS[field];
+      return null;
     }
   }
-  return { breastMilkMinutes: read("breastMilkMinutes"), formulaMinutes: read("formulaMinutes") };
-}
-
-export async function updateFeedingInterval(storage: StorageReader & StorageWriter, field: keyof FeedingIntervals, change: (current: number) => number) {
-  const key = FEEDING_INTERVAL_STORAGE_KEYS[field];
-  const update = () => {
-    const current = readFeedingInterval(storage, field);
-    const next = change(current);
-    if (next !== current && isFeedingIntervalMinutes(next)) storage.setItem(key, String(next));
+  const breastMilkMinutes = read("breastMilkMinutes");
+  const formulaMinutes = read("formulaMinutes");
+  return {
+    ...(breastMilkMinutes !== null ? { breastMilkMinutes } : {}),
+    ...(formulaMinutes !== null ? { formulaMinutes } : {}),
   };
-  if (typeof navigator !== "undefined" && navigator.locks) {
-    await navigator.locks.request(key, { signal: AbortSignal.timeout(3_000) }, update);
-  } else {
-    // shortcut: browsers without Web Locks use last-write-wins, add an IndexedDB fallback if these become supported targets.
-    update();
-  }
 }
 
 export function resolveTheme(preference: ThemePreference, systemPrefersDark: boolean): Theme {

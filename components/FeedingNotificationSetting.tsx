@@ -57,8 +57,8 @@ export function FeedingNotificationSetting({ familyId, locale }: { familyId: str
     <div className="setting-copy">
       <strong>{locale === "ko" ? "수유 알림" : "授乳のお知らせ"}</strong>
       <span>{locale === "ko"
-        ? "기기 알림의 발송 기준은 수유 시작 후 모유·유축 모유 3시간, 분유 3시간 30분으로 정해져 있어요."
-        : "端末への通知の配信基準は、授乳開始から母乳・搾乳した母乳で3時間、ミルクで3時間30分に固定されています。"}</span>
+        ? "각 아이의 마지막 수유 시작 시각부터 설정한 간격이 지나면 알려드려요."
+        : "赤ちゃんごとに、最後の授乳を始めた時刻から設定した間隔が過ぎるとお知らせします。"}</span>
       <span>{locale === "ko" ? "알림이 도착하는 시각은 연결과 기기 상태에 따라 달라질 수 있어요." : "通知が届く時刻は通信や端末の状態によって変わる場合があります。"}</span>
       {detail && <span>{detail}</span>}
     </div>

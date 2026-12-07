@@ -4,14 +4,15 @@ import { useCallback, useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail, SleepKind, SupplementPreset } from "./domain";
 import { createUuidV7, nowIso } from "./domain";
-import { clearRejectedPresetsForArchivedBaby } from "./care-repository";
+import { CareRepository, clearRejectedPresetsForArchivedBaby } from "./care-repository";
 import { findCareValidationIssue } from "./care-validation";
 import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
 import { LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
-import { extraStorageVersion } from "./extra-storage";
+import { extraStorageVersion, type ExtraStorageVersion } from "./extra-storage";
 import { DUPLICATE_SUPPLEMENT_NAME, isExtraRecord, isSolidFoodNote, isSupplementName, latestExtraEdit } from "./extra-record";
 import { hasValidSleepKind, isSleepKind } from "./sleep-kind";
+import { applyFeedingIntervals, pushFeedingInterval } from "./feeding-interval-sync";
 
 type RemoteRow = Record<string, unknown>;
 type SleepKindEdit = { kind: SleepKind | null; editedAt: string; id: string };
@@ -277,11 +278,12 @@ async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, gro
   }
 }
 
-export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: 0 | 8 | 9 = 9) {
-  const [mutations, extras, foods] = await Promise.all([
+export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: ExtraStorageVersion = 10) {
+  const [mutations, extras, foods, intervals] = await Promise.all([
     db.localMutations.where("scopeId").equals(scopeId).sortBy("createdAt"),
     storageVersion >= 8 ? db.extraMutations.where("scopeId").equals(scopeId).toArray() : Promise.resolve([]),
-    storageVersion === 9 ? db.solidFoodMutations.where("scopeId").equals(scopeId).toArray() : Promise.resolve([]),
+    storageVersion >= 9 ? db.solidFoodMutations.where("scopeId").equals(scopeId).toArray() : Promise.resolve([]),
+    storageVersion >= 10 ? db.feedingIntervals.where("scopeId").equals(scopeId).filter((interval) => interval.pending !== null).toArray() : Promise.resolve([]),
   ]);
   const groups = new Map<string, LocalMutation[]>();
   const extraIds = new Set([...extras, ...foods].map(({ id }) => id));
@@ -294,7 +296,20 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
     else groups.set(key, [item]);
   }
   const eligible = [...groups.values()].filter((group) => !extraIds.has(group[0].id) || !terminalExtra(latestExtraEdit(group)));
-  for (const group of eligible.slice(0, MAX_MUTATION_GROUPS_PER_SYNC)) {
+  const pendingBabyIds = new Set(mutations.filter((edit) => edit.entityType === "BABY").map((edit) => edit.entityId));
+  const jobs = [
+    ...eligible.map((group) => ({ group, at: group[0].createdAt, id: group[0].id })),
+    ...intervals.flatMap((interval) => {
+      const edit = interval.pending;
+      return edit && !pendingBabyIds.has(interval.babyId) ? [{ interval, at: edit.editedAt, id: edit.editId }] : [];
+    }),
+  ].sort((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id));
+  for (const job of jobs.slice(0, MAX_MUTATION_GROUPS_PER_SYNC)) {
+    if ("interval" in job) {
+      await pushFeedingInterval(db, client, job.interval);
+      continue;
+    }
+    const { group } = job;
     const first = group[0];
     if (extraIds.has(first.id)) {
       const solidFood = foodIds.has(first.id);
@@ -494,21 +509,24 @@ async function applyExtraDelta(db: HaruwaDatabase, scopeId: string, row: RemoteR
   });
 }
 
-async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: 0 | 8 | 9) {
-  const { data: babyRows, error: babyError } = await client.from("babies").select("*").eq("family_id", scopeId).order("updated_at").order("id");
+async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: ExtraStorageVersion) {
+  const columns = storageVersion >= 10 ? "*, baby_feeding_intervals(kind, minutes, edited_at, edit_id)" : "*";
+  const { data: babyRows, error: babyError } = await client.from("babies").select(columns).eq("family_id", scopeId).order("updated_at").order("id");
   if (babyError) throw babyError;
-  for (const row of babyRows ?? []) {
-    const baby = remoteBaby(row as RemoteRow);
-    await db.transaction("rw", [db.babies, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
+  for (const row of many<RemoteRow>(babyRows)) {
+    const baby = remoteBaby(row);
+    await db.transaction("rw", [db.babies, db.appState, db.feedingIntervals, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
+      if (!await db.appState.get(scopeId)) return;
       if (await db.localMutations.where("entityId").equals(baby.id).count() > 0) return;
       await db.babies.put(baby);
       if (baby.archivedAt) await clearRejectedPresetsForArchivedBaby(db, baby);
+      if (storageVersion >= 10 && !baby.archivedAt) await applyFeedingIntervals(db, scopeId, baby.id, row.baby_feeding_intervals);
     });
   }
-  if (!babyRows?.length) return;
+  if (!babyRows?.length || !await db.appState.get(scopeId)) return;
   const state = await db.syncStates.get(scopeId);
-  const cursor = storageVersion === 9 ? "extraPulledSequenceV2" : "extraPulledSequence";
-  const { data, error } = await client.rpc(storageVersion === 9 ? "pull_haruwa_records_v2" : "pull_haruwa_records", {
+  const cursor = storageVersion >= 9 ? "extraPulledSequenceV2" : "extraPulledSequence";
+  const { data, error } = await client.rpc(storageVersion >= 9 ? "pull_haruwa_records_v2" : "pull_haruwa_records", {
     p_family_id: scopeId,
     p_updated_at: state?.lastPulledUpdatedAt ?? "1970-01-01T00:00:00.000Z",
     p_event_id: state?.lastPulledId ?? "00000000-0000-0000-0000-000000000000",
@@ -539,6 +557,7 @@ export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClien
     await refreshServerClock(db, client, scopeId);
     await releaseQuarantinedConflicts(db, scopeId);
     const storageVersion = await extraStorageVersion(scopeId);
+    if (storageVersion >= 10) await CareRepository.adoptLocalFeedingIntervals(db, scopeId);
     await pushMutations(db, client, scopeId, storageVersion);
     await pullChanges(db, client, scopeId, storageVersion);
     await markSyncState(db, scopeId, {
