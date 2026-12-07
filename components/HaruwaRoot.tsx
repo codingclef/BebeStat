@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
@@ -69,8 +70,8 @@ function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: L
         <button className={locale === "ja" ? "active" : ""} onClick={() => onLocale("ja")}>日本語</button>
       </div>
       <section className="auth-panel" aria-labelledby="auth-title">
-        <Image src="/icon.svg" width="68" height="68" alt="" priority />
-        <p className="auth-brand">HARUWA</p>
+        <Image src={appIcon} unoptimized width="68" height="68" alt="" preload />
+        <p className="auth-brand">BebeStat</p>
         <h1 id="auth-title">{step === "email" ? (locale === "ko" ? "가족의 기록을 안전하게" : "家族の記録を安全に") : (locale === "ko" ? "메일을 확인해주세요" : "メールをご確認ください")}</h1>
         <p className="auth-description">
           {step === "email"
@@ -98,8 +99,8 @@ function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }:
   return (
     <main className="auth-screen">
       <section className="auth-panel" aria-labelledby="invite-title">
-        <Image src="/icon.svg" width="68" height="68" alt="" priority />
-        <p className="auth-brand">HARUWA</p>
+        <Image src={appIcon} unoptimized width="68" height="68" alt="" preload />
+        <p className="auth-brand">BebeStat</p>
         <h1 id="invite-title">{locale === "ko" ? "가족 초대코드를 입력해주세요" : "家族の招待コードを入力してください"}</h1>
         <p className="auth-description">{locale === "ko" ? `${email}로 초대받은 8자리 코드를 입력하면 같은 가족 기록에 연결돼요.` : `${email}宛ての8桁のコードを入力すると、同じ家族の記録に接続されます。`}</p>
         <label className="auth-field"><span>{locale === "ko" ? "초대코드" : "招待コード"}</span><input className="invite-code-input" inputMode="text" autoCapitalize="characters" autoComplete="off" autoFocus maxLength={9} value={code} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 9))} placeholder="ABCD-2345" onKeyDown={(event) => { if (event.key === "Enter" && code.replace(/-/g, "").length === 8) void onAccept(code); }} /></label>
@@ -315,7 +316,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
   }
 
   if (!configured) return <HaruwaApp appVersion={appVersion} />;
-  if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src="/icon.svg" alt="" width="64" height="64" priority /><strong>HARUWA</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
+  if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src={appIcon} unoptimized alt="" width="64" height="64" preload /><strong>BebeStat</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   if (!session && !offlineActor) return <div className="prototype-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
   if (needsInvite && session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;

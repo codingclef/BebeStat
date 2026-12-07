@@ -47,7 +47,7 @@ describe("feeding notification sender", () => {
     expect(mocks.rpc).toHaveBeenCalledWith("claim_due_feeding_notifications_v2", { p_limit: 25 });
     expect(mocks.sendNotification).toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: "https://push.example/1" }),
-      JSON.stringify({ title: locale === "ko" ? "하루와 수유 알림" : "HARUWA 授乳のお知らせ", body, babyId: "baby-1" }),
+      JSON.stringify({ title: locale === "ko" ? "BebeStat 수유 알림" : "BebeStat 授乳のお知らせ", body, babyId: "baby-1" }),
       expect.objectContaining({ TTL: 3600, urgency: "normal" }),
     );
     await expect(response.json()).resolves.toEqual({ ok: true, claimed: 1, accepted: 1 });

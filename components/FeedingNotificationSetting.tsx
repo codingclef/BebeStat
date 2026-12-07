@@ -42,11 +42,11 @@ export function FeedingNotificationSetting({ familyId, locale }: { familyId: str
   }
 
   const detail = status === "denied"
-    ? (locale === "ko" ? "기기 설정에서 하루와 알림을 허용해주세요." : "端末設定でHARUWAの通知を許可してください。")
+    ? (locale === "ko" ? "기기 설정에서 BebeStat 알림을 허용해주세요." : "端末設定でBebeStatの通知を許可してください。")
     : status === "unsupported"
       ? (locale === "ko" ? "이 브라우저에서는 지원하지 않아요. iPhone은 홈 화면에 추가한 뒤 사용할 수 있어요." : "このブラウザでは利用できません。iPhoneではホーム画面に追加してからご利用ください。")
       : status === "update-required"
-        ? (locale === "ko" ? "새 알림 기능을 적용하려면 열려 있는 하루와를 모두 닫고 다시 열어주세요." : "新しい通知機能を反映するには、開いているHARUWAをすべて閉じて再度開いてください。")
+        ? (locale === "ko" ? "새 알림 기능을 적용하려면 열려 있는 BebeStat을 모두 닫고 다시 열어주세요." : "新しい通知機能を反映するには、開いているBebeStatをすべて閉じて再度開いてください。")
         : status === "error"
           ? (locale === "ko" ? "알림 설정을 저장하지 못했어요. 연결을 확인하고 다시 시도해주세요." : "通知設定を保存できませんでした。接続を確認して再度お試しください。")
           : null;

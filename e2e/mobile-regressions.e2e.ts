@@ -95,6 +95,29 @@ test("serves restrictive browser security headers", async ({ page }) => {
   expect(headers["content-security-policy"]).toContain("https://api.open-meteo.com https://geocoding-api.open-meteo.com https://photon.komoot.io");
 });
 
+test("serves BebeStat browser and home-screen branding", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("BebeStat");
+  await expect(page.locator('meta[name="application-name"]')).toHaveAttribute("content", "BebeStat");
+  await expect(page.locator('meta[name="apple-mobile-web-app-title"]')).toHaveAttribute("content", "BebeStat");
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/bebestat-icon-32.png");
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute("href", "/bebestat-apple-touch-icon.png");
+
+  const response = await page.request.get("/manifest.webmanifest");
+  expect(response.ok()).toBe(true);
+  expect(await response.json()).toMatchObject({
+    name: "BebeStat",
+    short_name: "BebeStat",
+    start_url: "/",
+    display: "standalone",
+    icons: [
+      { src: "/bebestat-icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/bebestat-icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/bebestat-icon-maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+  });
+});
+
 test("changes home outfit temperature independently and recommends illustrated outdoor accessories", async ({ page }) => {
   const now = new Date("2026-12-05T10:00:00+09:00");
   await page.clock.setFixedTime(now);
@@ -785,7 +808,10 @@ test("prepares the installed app shell and records locally while offline", async
   });
   expect(cachedPaths).toContain("/");
   expect(cachedPaths.some((path) => path.startsWith("/_next/static/"))).toBe(true);
+  expect(cachedPaths.some((path) => path.startsWith("/_next/static/media/bebestat-icon-192."))).toBe(true);
   expect(cachedPaths).toEqual(expect.arrayContaining([
+    "/bebestat-apple-touch-icon.png", "/bebestat-icon-32.png", "/bebestat-icon-192.png", "/bebestat-icon-512.png",
+    "/bebestat-icon-maskable.png", "/bebestat-notification-badge.png",
     "/outfits/clothes-v1.webp", "/outfits/layers-v1.webp", "/outfits/extras-v1.webp", "/outfits/socks-hats-v1.webp", "/outfits/winter-v1.webp",
     "/outfits/terry-sleeper-v2.webp", "/outfits/fleece-sleeper-v2.webp", "/outfits/thick-cover-v2.webp", "/outfits/padded-v2.webp",
     "/outfits/towel-blanket-v2.webp", "/outfits/cape-v2.webp", "/outfits/mittens-v2.webp", "/outfits/umbrella-v2.webp",
@@ -808,6 +834,7 @@ test("prepares the installed app shell and records locally while offline", async
   await page.getByRole("button", { name: "소변", exact: true }).click();
   await expect(page.getByText("기기에 저장됨", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await expect(page.locator(".settings-screen .title-header img")).toHaveJSProperty("naturalWidth", 192);
   await page.getByRole("combobox", { name: "분유 분", exact: true }).selectOption("20");
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "더보기", exact: true }).click();
@@ -2043,12 +2070,12 @@ for (const appearance of [
     await expect(settings.getByRole("button", { name: /병원 모드 열기|病院モードを開く/ })).toHaveCount(0);
     const footer = settings.locator(".version-footer");
     const modeLabel = korean ? "로컬 모드" : "ローカルモード";
-    await expect(footer.getByText(`HARUWA ${version}`, { exact: true })).toBeVisible();
+    await expect(footer.getByText(`BebeStat ${version}`, { exact: true })).toBeVisible();
     await expect(footer.getByText(modeLabel, { exact: true })).toBeVisible();
     await expect(footer.locator("p")).toHaveText(korean ? "기록은 이 기기에 저장돼요." : "記録はこの端末に保存されます。");
 
     const historyLabel = korean ? "업데이트 내역" : "更新履歴";
-    const versionButton = footer.getByRole("button", { name: `HARUWA ${version} ${modeLabel} ${historyLabel}`, exact: true });
+    const versionButton = footer.getByRole("button", { name: `BebeStat ${version} ${modeLabel} ${historyLabel}`, exact: true });
     await context.setOffline(true);
     await versionButton.click();
     const history = page.getByRole("dialog", { name: historyLabel, exact: true });

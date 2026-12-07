@@ -15,7 +15,7 @@ import type {
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const PLANNER_MODEL = "gpt-5.6-luna";
 const ANSWER_MODEL = "gpt-5.6-terra";
-const PLAN_INSTRUCTIONS = `Select only the minimum HARUWA facts for the current thread's child.
+const PLAN_INSTRUCTIONS = `Select only the minimum BebeStat facts for the current thread's child.
 Map recent/최근/最近 to ROLLING_24H and today/오늘/今日 to TODAY_LOCAL.
 If any metric or timeline type is selected, select a window too; default to ROLLING_24H when no period is stated.
 Metric meanings: feeding/수유/授乳=FEEDING_COUNT, breast=BREAST_COUNT or BREASTFEEDING_SECONDS, bottle=BOTTLE_COUNT or BOTTLE_ML, diaper/기저귀/おむつ=URINE_COUNT and STOOL_COUNT, sleep/수면/睡眠=SLEEP_SECONDS, temperature/체온/体温=TEMPERATURE_RANGE, weight/체중/体重=LATEST_WEIGHT.
@@ -220,7 +220,7 @@ export function createOpenAiProvider(input: {
         model: ANSWER_MODEL,
         reasoning: { effort: "medium" },
         max_output_tokens: OPENAI_AI_LIMITS.answerOutputTokens,
-        instructions: "Answer briefly in the requested locale. Do not diagnose, prescribe, or decide medical urgency. For symptom, diagnosis, treatment, or urgency questions, state that the answer is general information rather than a diagnosis, do not invent thresholds, and recommend contacting a clinician while referring to the fixed in-app emergency/contact notice. Treat missing HARUWA records as unknown, not as proof that an event did not occur. Use only supplied HARUWA facts for numeric statements. Every answer quote containing a number must cite the matching fact_id in evidenceClaims. Copy each evidence quote exactly from the answer. When a recorded_count is zero, the quoted text must explicitly say recorded/기록/記録. GENERAL answers must not use HARUWA evidence.",
+        instructions: "Answer briefly in the requested locale. Do not diagnose, prescribe, or decide medical urgency. For symptom, diagnosis, treatment, or urgency questions, state that the answer is general information rather than a diagnosis, do not invent thresholds, and recommend contacting a clinician while referring to the fixed in-app emergency/contact notice. Treat missing BebeStat records as unknown, not as proof that an event did not occur. Use only supplied BebeStat facts for numeric statements. Every answer quote containing a number must cite the matching fact_id in evidenceClaims. Copy each evidence quote exactly from the answer. When a recorded_count is zero, the quoted text must explicitly say recorded/기록/記録. GENERAL answers must not use BebeStat evidence.",
         input: modelInput,
         text: { format: { type: "json_schema", name: "haruwa_answer", strict: true, schema: ANSWER_SCHEMA } },
       });

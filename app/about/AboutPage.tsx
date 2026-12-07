@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import appIcon from "@/public/bebestat-icon-192.png";
 import { useEffect, useState } from "react";
 import type { Locale } from "@/lib/domain";
 import { documentLanguage } from "@/lib/device-preferences";
@@ -104,7 +105,7 @@ export function AboutPage() {
     <div className={styles.page} id="top" lang={lang}>
       <header className={styles.header}>
         <div className={`${styles.container} ${styles.headerInner}`}>
-          <a href="#top" className={styles.brand}><Image src="/icon.svg" width={32} height={32} alt="" />HARUWA</a>
+          <a href="#top" className={styles.brand}><Image src={appIcon} unoptimized width={32} height={32} alt="" />BebeStat</a>
           <div className={styles.headerRight}>
             <a className={styles.headerLink} href="#specs">{copy.features}</a>
             <div className={styles.language} role="group" aria-label={copy.language}>
@@ -152,7 +153,7 @@ export function AboutPage() {
           </div>
         </section>
       </main>
-      <footer><div className={styles.container}>HARUWA</div></footer>
+      <footer><div className={styles.container}>BebeStat</div></footer>
     </div>
   );
 }

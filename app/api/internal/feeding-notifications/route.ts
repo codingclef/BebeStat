@@ -43,7 +43,7 @@ export async function POST(request: Request) {
   for (let offset = 0; offset < claims.length; offset += 5) {
     const batch = claims.slice(offset, offset + 5);
     results.push(...await Promise.all(batch.map(async (claim) => {
-      const title = claim.locale === "ja" ? "HARUWA 授乳のお知らせ" : "하루와 수유 알림";
+      const title = claim.locale === "ja" ? "BebeStat 授乳のお知らせ" : "BebeStat 수유 알림";
       const body = claim.locale === "ja"
         ? `${claim.baby_name}の授乳記録を確認してみてください。`
         : `${claim.baby_name}의 수유 기록을 확인해 보세요.`;

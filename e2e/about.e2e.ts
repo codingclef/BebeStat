@@ -24,7 +24,7 @@ test("visitors can try outfits and records in both languages", async ({ page }) 
 
   await page.getByRole("button", { name: "日本語" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja-JP");
-  await expect(page).toHaveTitle("ハルワ · ふたりで見守る赤ちゃんの一日");
+  await expect(page).toHaveTitle("BebeStat · ふたりで見守る赤ちゃんの一日");
   await expect(page.getByRole("button", { name: "おでかけ", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(temperature).toHaveText("12°C");
   await expect(page.getByText("防寒ケープ", { exact: true })).toBeVisible();

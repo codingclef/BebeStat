@@ -159,7 +159,7 @@ export function DataIssuesView({ locale, babies, issues, blockedCount, onBack, o
   return <div className="screen data-issues-screen">
     <header className="data-issues-header">
       <button className="icon-button" type="button" aria-label={locale === "ko" ? "뒤로" : "戻る"} onClick={onBack}><ArrowLeftIcon /></button>
-      <div><p>HARUWA</p><h1>{locale === "ko" ? "확인 필요한 기록" : "確認が必要な記録"}</h1></div>
+      <div><p>BebeStat</p><h1>{locale === "ko" ? "확인 필요한 기록" : "確認が必要な記録"}</h1></div>
     </header>
     <section className="data-issues-intro">
       <strong>{issues.length > 0 ? (locale === "ko" ? `${issues.length}건의 값을 확인해주세요` : `${issues.length}件の値を確認してください`) : (locale === "ko" ? "현재 값 문제는 모두 정리됐어요" : "現在、値の問題はすべて解消されています")}</strong>

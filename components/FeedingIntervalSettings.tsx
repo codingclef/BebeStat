@@ -163,8 +163,8 @@ function ChildFeedingIntervals({ babyId, locale, intervals, legacy, shared, noti
       {errors.import === "save" && <p role="alert">{locale === "ko" ? "간격을 저장하지 못했어요. 다시 시도해 주세요." : "間隔を保存できませんでした。もう一度お試しください。"}</p>}
     </div>}
     {Object.values(errors).includes("update") && <p className="feeding-interval-hint" role="alert">{locale === "ko"
-      ? "새 수유 간격 설정을 쓰려면 열려 있는 하루와를 모두 닫고 다시 열어 주세요."
-      : "新しい授乳間隔の設定を使うには、開いているHARUWAをすべて閉じてから開き直してください。"}</p>}
+      ? "새 수유 간격 설정을 쓰려면 열려 있는 BebeStat을 모두 닫고 다시 열어 주세요."
+      : "新しい授乳間隔の設定を使うには、開いているBebeStatをすべて閉じてから開き直してください。"}</p>}
     {shared && selected.some((interval) => interval.pending) && <p className="feeding-interval-hint" role="status">{locale === "ko"
       ? (notificationsConfigured ? "이 기기에는 저장했어요. 동기화되면 다른 기기와 수유 알림에도 적용돼요." : "이 기기에는 저장했어요. 동기화되면 다른 기기에도 적용돼요.")
       : (notificationsConfigured ? "この端末に保存しました。同期後にほかの端末と授乳のお知らせにも反映されます。" : "この端末に保存しました。同期後にほかの端末にも反映されます。")}</p>}
