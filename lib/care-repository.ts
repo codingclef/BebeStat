@@ -8,6 +8,7 @@ import type {
   DiaperDetail,
   FeedingSegment,
   ExtraRecord,
+  FeedingIntervalChanges,
   SupplementPreset,
   LocalAppState,
   LocalMutation,
@@ -27,6 +28,7 @@ import { MAX_FUTURE_EVENT_MS } from "./care-validation";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { hasValidSleepKind, isSleepKind, sleepKindEditTime } from "./sleep-kind";
 import { extraStorageVersion, requireExtraStorage } from "./extra-storage";
+import { DEFAULT_FEEDING_INTERVALS, FEEDING_INTERVAL_KEYS, isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes } from "./next-feeding";
 import { blockedExtraEventDraft, blockedPresetDraft, cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraEventType, isExtraRecord, isSolidFoodNote, isSupplementName, latestExtraEdit, nextExtraEditTime } from "./extra-record";
 import { breastFeedingLimitReachedAt } from "./time";
 
@@ -160,7 +162,7 @@ export class CareRepository {
       if (!storageVersion) return;
       const eligible = new Set(await db.babies.where("scopeId").equals(targetScopeId).primaryKeys());
       const stores = [db.extraRecordStores(false)];
-      if (storageVersion === 9) stores.push(db.extraRecordStores(true));
+      if (storageVersion >= 9) stores.push(db.extraRecordStores(true));
       for (const { events, presets, mutations } of stores) {
         const [localEvents, localPresets] = await Promise.all([
           events.where("scopeId").equals(LOCAL_SCOPE_ID).filter((event) => eligible.has(event.babyId)).toArray(),
@@ -173,15 +175,36 @@ export class CareRepository {
         await mutations.bulkPut(edits.map((edit) => ({ ...edit, scopeId: targetScopeId })));
       }
     });
+    if (storageVersion >= 10) await CareRepository.adoptLocalFeedingIntervals(db, targetScopeId);
+  }
+
+  static async adoptLocalFeedingIntervals(db: HaruwaDatabase, scopeId: string) {
+    if (scopeId === LOCAL_SCOPE_ID) return;
+    await db.transaction("rw", [db.appState, db.babies, db.feedingIntervals], async () => {
+      if (!await db.appState.get(scopeId)) return;
+      const source = await db.feedingIntervals.where("scopeId").equals(LOCAL_SCOPE_ID).toArray();
+      if (source.length === 0) return;
+      const babies = await db.babies.bulkGet(source.map((interval) => interval.babyId));
+      await db.feedingIntervals.bulkPut(source.flatMap(({ saved, ...interval }, index) => {
+        const baby = babies[index];
+        if (!saved || baby?.scopeId !== scopeId || baby.archivedAt) return [];
+        return [{ ...interval, scopeId, saved: null, pending: { ...saved, initializeOnly: true } }];
+      }));
+    });
   }
 
   static async purgeScope(db: HaruwaDatabase, scopeId: string) {
-    await db.transaction("rw", [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets,
+    await db.transaction("rw", [db.babies, db.feedingIntervals, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets,
       db.solidFoodEvents, db.solidFoodMutations, db.solidFoodPresets], async () => {
+      const scopedBabies = await db.babies.where("scopeId").equals(scopeId).toArray();
+      const activeBabyIds = new Set(scopedBabies.filter((baby) => !baby.archivedAt).map((baby) => baby.id));
+      const adoptedIntervals = db.feedingIntervals.where("scopeId").equals(LOCAL_SCOPE_ID);
       const pending = await Promise.all([
         db.localMutations.where("scopeId").equals(scopeId).count(),
         db.extraMutations.where("scopeId").equals(scopeId).count(),
         db.solidFoodMutations.where("scopeId").equals(scopeId).count(),
+        db.feedingIntervals.where("scopeId").equals(scopeId).filter((interval) => interval.pending !== null).count(),
+        scopeId === LOCAL_SCOPE_ID ? 0 : adoptedIntervals.clone().filter((interval) => interval.saved !== null && activeBabyIds.has(interval.babyId)).count(),
       ]);
       if (pending.some(Boolean)) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
       const eventIds = await db.careEvents.where("scopeId").equals(scopeId).primaryKeys();
@@ -200,6 +223,11 @@ export class CareRepository {
       await db.solidFoodPresets.where("scopeId").equals(scopeId).delete();
       await db.careEvents.where("scopeId").equals(scopeId).delete();
       await db.babies.where("scopeId").equals(scopeId).delete();
+      await db.feedingIntervals.where("scopeId").equals(scopeId).delete();
+      if (scopeId !== LOCAL_SCOPE_ID) {
+        const babyIds = new Set(scopedBabies.map((baby) => baby.id));
+        await adoptedIntervals.filter((interval) => babyIds.has(interval.babyId)).delete();
+      }
       await db.localMutations.where("scopeId").equals(scopeId).delete();
       await db.localConflicts.where("scopeId").equals(scopeId).delete();
       await db.syncStates.delete(scopeId);
@@ -283,9 +311,10 @@ export class CareRepository {
 
   async snapshot(historyDays = DEFAULT_SNAPSHOT_HISTORY_DAYS): Promise<CareSnapshot> {
     const cutoffIso = new Date(Date.now() - historyDays * 86_400_000).toISOString();
-    const [babies, storedState, events, backdatedOpenSleeps, syncState, pendingMutations, conflictCount,
+    const [babies, feedingIntervals, storedState, events, backdatedOpenSleeps, syncState, pendingMutations, conflictCount,
       extras, olderGrowth, extraEdits, supplementPresets, foodEvents, foodEdits, foodPresets] = await Promise.all([
       this.db.babies.where("scopeId").equals(this.scopeId).filter((baby) => !baby.archivedAt).sortBy("createdAt"),
+      this.db.feedingIntervals.where("scopeId").equals(this.scopeId).toArray(),
       this.db.appState.get(this.scopeId),
       this.db.careEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
       this.db.careEvents.where("updatedAt").aboveOrEqual(cutoffIso)
@@ -343,6 +372,7 @@ export class CareRepository {
       : babies[0]?.id ?? null;
     return {
       babies,
+      feedingIntervals: feedingIntervals.filter((interval) => validBabyIds.has(interval.babyId)),
       activeBabyId,
       activeTimers: state.activeTimers.filter((timer) => validBabyIds.has(timer.babyId)),
       events,
@@ -355,7 +385,7 @@ export class CareRepository {
       supplementPresets: [...visiblePresets.values()].filter((preset) => validBabyIds.has(preset.babyId)),
       solidFoodPresets: [...visibleFoodPresets.values()].filter((preset) => validBabyIds.has(preset.babyId)),
       blockedPresetIds: blocked.filter((edit) => edit.entityType === "SUPPLEMENT_PRESET" || edit.entityType === "SOLID_FOOD_PRESET").map((edit) => edit.entityId),
-      pendingCount: pendingMutations.length + extraEdits.length + foodEdits.length,
+      pendingCount: pendingMutations.length + extraEdits.length + foodEdits.length + feedingIntervals.filter((interval) => interval.pending !== null).length,
       blockedExtraEventIds: blocked.filter((edit) => edit.entityType === "CARE_EVENT").map((edit) => edit.entityId),
       blockedCount: blocked.filter((edit) => edit.entityType === "CARE_EVENT").length + new Set(pendingMutations.filter((item) => item.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX)).map((item) => item.entityId)).size,
       conflictCount,
@@ -390,6 +420,36 @@ export class CareRepository {
     if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Baby not found");
     const state = await this.appState();
     await this.db.appState.put({ ...state, activeBabyId: babyId, updatedAt: nowIso() });
+  }
+
+  async saveFeedingIntervals(babyId: string, changes: FeedingIntervalChanges) {
+    if (await extraStorageVersion(this.scopeId) < 10) throw new Error("FEEDING_INTERVAL_APP_UPDATE");
+    await CareRepository.adoptLocalFeedingIntervals(this.db, this.scopeId);
+    const editedAt = Date.parse(await this.editTimestamp());
+    await this.db.transaction("rw", this.db.babies, this.db.feedingIntervals, async () => {
+      const baby = await this.db.babies.get(babyId);
+      if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Baby not found");
+      for (const kind of ["BREAST_MILK", "FORMULA"] as const) {
+        const change = changes[kind];
+        if (change === undefined) continue;
+        const row = await this.db.feedingIntervals.get([babyId, kind]);
+        if (row && row.scopeId !== this.scopeId) throw new Error("Baby not found");
+        const previous = row?.pending ?? row?.saved;
+        const current = previous?.minutes ?? DEFAULT_FEEDING_INTERVALS[FEEDING_INTERVAL_KEYS[kind]];
+        const initializeOnly = typeof change === "number";
+        if (initializeOnly && previous) continue;
+        const minutes = initializeOnly ? change : change(current, previous?.editId ?? null);
+        if (initializeOnly ? !isStoredFeedingIntervalMinutes(minutes) : !isFeedingIntervalMinutes(minutes)) throw new Error("FEEDING_INTERVAL_INVALID");
+        if (!initializeOnly && minutes === current && !row?.saveFailed) continue;
+        const timestamp = previous ? Math.max(editedAt, Date.parse(previous.editedAt) + 1) : editedAt;
+        const edit = { minutes, editedAt: new Date(timestamp).toISOString(), editId: createUuidV7() };
+        const local = this.scopeId === LOCAL_SCOPE_ID;
+        await this.db.feedingIntervals.put({ scopeId: this.scopeId, babyId, kind,
+          saved: local ? edit : row?.saved ?? null,
+          pending: local ? null : { ...edit, initializeOnly },
+        });
+      }
+    });
   }
 
   async archiveBaby(babyId: string) {

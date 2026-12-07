@@ -4,14 +4,14 @@ import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
-import { documentLanguage, FEEDING_INTERVAL_STORAGE_KEYS, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS, readDevicePreferences, readFeedingIntervals, resolveTheme, saveLocale, saveThemePreference, updateFeedingInterval, type Theme, type ThemePreference } from "@/lib/device-preferences";
+import { documentLanguage, readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
 import { findRecordingIncompleteRange, recordingIncompleteEventRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import { releaseNotes } from "@/lib/release-notes";
-import { FEEDING_INTERVAL_HOURS, FEEDING_INTERVAL_MINUTES, isFeedingIntervalMinutes, MAX_FEEDING_INTERVAL_HOURS, nextFeedingEstimate, type FeedingIntervals, type NextFeedingEstimate } from "@/lib/next-feeding";
+import { feedingIntervalsForBaby, formatFeedingInterval, nextFeedingEstimate, type NextFeedingEstimate } from "@/lib/next-feeding";
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
@@ -46,6 +46,7 @@ import { AnalysisView, OtherRecordSheet, V02EditSheet } from "./V02Views";
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { ExtraRecordIcon, ExtraRecordSheet, extraRecordTitle, extraRecordValue } from "./ExtraRecordSheet";
 import { isExtraEventType } from "@/lib/extra-record";
+import { FeedingIntervalSettings } from "./FeedingIntervalSettings";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "development" | "issues" | "settings";
@@ -56,11 +57,6 @@ type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string;
 type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
 const TIMER_HOME_STORAGE_KEY = "haruwa-timer-home-v1";
-const feedingIntervalFields = [
-  { key: "breastMilkMinutes", ko: "모유·유축 모유", ja: "母乳・搾乳した母乳" },
-  { key: "formulaMinutes", ko: "분유", ja: "ミルク" },
-] as const;
-
 const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> = {
   feeding: "FEEDING",
   diaper: "DIAPER",
@@ -205,13 +201,6 @@ function backupTimeLabel(value: string | null, locale: Locale) {
   return locale === "ko" ? `마지막 파일 저장 요청: ${formatted}` : `最終ファイル保存: ${formatted}`;
 }
 
-function formatFeedingInterval(totalMinutes: number, locale: Locale) {
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return [hours && `${hours}${locale === "ko" ? "시간" : "時間"}`, minutes && `${minutes}${locale === "ko" ? "분" : "分"}`]
-    .filter(Boolean).join(locale === "ko" ? " " : "");
-}
-
 function nextFeedingBasis(estimate: NextFeedingEstimate, locale: Locale) {
   const interval = formatFeedingInterval(estimate.intervalMinutes, locale);
   const source = estimate.source === "FORMULA"
@@ -231,76 +220,6 @@ function nextFeedingTime(expectedAt: number, now: number, locale: Locale) {
   return `${date} ${clock}`;
 }
 
-function FeedingIntervalField({ field, label, locale, savedMinutes, revision, saveFailed, onSave }: {
-  field: keyof FeedingIntervals;
-  label: string;
-  locale: Locale;
-  savedMinutes: number;
-  revision: number;
-  saveFailed?: boolean;
-  onSave: (change: (current: number) => number) => void;
-}) {
-  const [draft, setDraft] = useState<{ revision: number; from: number; minutes: number } | null>(null);
-  const currentDraft = draft?.revision === revision && draft.from === savedMinutes ? draft : null;
-  const displayedMinutes = currentDraft?.minutes ?? savedMinutes;
-  const hours = Math.floor(displayedMinutes / 60);
-  const minutes = displayedMinutes % 60;
-  const atMaximum = hours === MAX_FEEDING_INTERVAL_HOURS;
-  const id = `feeding-interval-${field}`;
-  const showSaved = !isFeedingIntervalMinutes(savedMinutes);
-  const describedBy = [atMaximum && `${id}-limit`, showSaved && `${id}-saved`, saveFailed && `${id}-error`].filter(Boolean).join(" ") || undefined;
-
-  function change(part: "hours" | "minutes", selection: number) {
-    const apply = (current: number) => {
-      const nextHours = part === "hours" ? selection : Math.floor(current / 60);
-      const nextMinutes = part === "minutes" ? selection : current % 60;
-      return nextHours * 60 + (nextHours === MAX_FEEDING_INTERVAL_HOURS ? 0 : nextMinutes);
-    };
-    const value = apply(displayedMinutes);
-    if (!isFeedingIntervalMinutes(value)) {
-      setDraft({ revision, from: savedMinutes, minutes: value });
-      return;
-    }
-    setDraft(null);
-    onSave((latest) => apply(currentDraft?.from === latest ? currentDraft.minutes : latest));
-  }
-
-  const controls = [
-    { unit: locale === "ko" ? "시간" : "時間", choices: FEEDING_INTERVAL_HOURS, value: hours, onChange: (value: number) => change("hours", value) },
-    { unit: locale === "ko" ? "분" : "分", choices: FEEDING_INTERVAL_MINUTES, value: minutes, onChange: (value: number) => change("minutes", value), disabled: atMaximum },
-  ];
-
-  return <div className="feeding-interval-field" role="group" aria-labelledby={`${id}-label`}>
-    <span className="feeding-interval-label" id={`${id}-label`}>{label}</span>
-    <div className="feeding-interval-parts">
-      {controls.map(({ unit, choices, value, onChange, disabled }, index) => (
-        <div className="feeding-interval-select" key={index}>
-          <select
-            aria-label={locale === "ko" ? `${label} ${unit}` : `${label}の${unit}`}
-            aria-describedby={describedBy}
-            disabled={disabled}
-            value={value}
-            onChange={(event) => onChange(Number(event.target.value))}
-          >
-            {!choices.includes(value) && <option value={value} disabled>{value}{unit}</option>}
-            {choices.map((choice) => <option key={choice} value={choice}>{index === 1 ? String(choice).padStart(2, "0") : choice}{unit}</option>)}
-          </select>
-          {!disabled && <ChevronIcon aria-hidden="true" />}
-        </div>
-      ))}
-    </div>
-    {atMaximum && <p id={`${id}-limit`} className="feeding-interval-hint">
-      {locale === "ko" ? "최대 8시간까지 설정할 수 있어요." : "最大8時間まで設定できます。"}
-    </p>}
-    {showSaved && <p id={`${id}-saved`} className="feeding-interval-hint">
-      {locale === "ko" ? `현재 적용 중인 간격은 ${formatFeedingInterval(savedMinutes, locale)}이에요.` : `現在適用中の間隔は${formatFeedingInterval(savedMinutes, locale)}です。`}
-    </p>}
-    {saveFailed && <p id={`${id}-error`} role="alert">
-      {locale === "ko" ? "간격을 저장하지 못했어요. 다시 선택해 주세요." : "間隔を保存できませんでした。もう一度選択してください。"}
-    </p>}
-  </div>;
-}
-
 export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { appVersion: string; scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
@@ -313,9 +232,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   const data = useCareData(scopeId, requestAutomaticSync, actorId);
   const [locale, setLocale] = useState<Locale>("ko");
   const [themePreference, setThemePreference] = useState<ThemePreference>("system");
-  const [feedingIntervals, setFeedingIntervals] = useState<FeedingIntervals | null>(null);
-  const [feedingIntervalRevisions, setFeedingIntervalRevisions] = useState<Partial<Record<keyof FeedingIntervals, number>>>({});
-  const [feedingIntervalErrors, setFeedingIntervalErrors] = useState<Partial<Record<keyof FeedingIntervals, boolean>>>({});
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [view, setView] = useState<View>("home");
   const timerViewRestoredRef = useRef(false);
@@ -371,7 +287,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   const remoteEnabled = scopeId !== LOCAL_SCOPE_ID;
   const feedingNotificationsConfigured = Boolean(process.env.NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY);
   const validationNow = Math.floor(tick / 60_000) * 60_000;
-  const nextFeeding = useMemo(() => activeBaby && feedingIntervals ? nextFeedingEstimate(data.snapshot, activeBaby.id, tick, feedingIntervals) : null, [activeBaby, data.snapshot, tick, feedingIntervals]);
+  const nextFeeding = useMemo(() => activeBaby
+    ? nextFeedingEstimate(data.snapshot, activeBaby.id, tick, feedingIntervalsForBaby(data.snapshot.feedingIntervals, activeBaby.id))
+    : null, [activeBaby, data.snapshot, tick]);
   const validationIssues = useMemo(() => getCareValidationIssues(data.snapshot, validationNow), [data.snapshot, validationNow]);
   const attentionCount = validationIssues.length;
   const syncLabel = attentionCount > 0 ? (locale === "ko" ? `확인 필요 ${attentionCount}건` : `要確認 ${attentionCount}件`)
@@ -417,31 +335,16 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     const preferences = readDevicePreferences(storage);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const applySystemTheme = (event: MediaQueryListEvent | MediaQueryList) => setSystemPrefersDark(event.matches);
-    function updateIntervals(event: StorageEvent) {
-      if (event.storageArea !== storage) return;
-      const fields = feedingIntervalFields.filter(({ key }) => event.key === null
-        || event.key === FEEDING_INTERVAL_STORAGE_KEYS[key] || event.key === LEGACY_FEEDING_INTERVAL_STORAGE_KEYS[key]);
-      if (!fields.length) return;
-      setFeedingIntervals(readFeedingIntervals(storage));
-      setFeedingIntervalRevisions((revisions) => {
-        const next = { ...revisions };
-        for (const { key } of fields) next[key] = (next[key] ?? 0) + 1;
-        return next;
-      });
-    }
     const timeout = window.setTimeout(() => {
       setLocale(preferences.locale);
       setThemePreference(preferences.theme);
-      setFeedingIntervals(readFeedingIntervals(storage));
       setLastBackupAt(storage.getItem(LAST_BACKUP_AT_STORAGE_KEY));
       applySystemTheme(media);
     }, 0);
     media.addEventListener("change", applySystemTheme);
-    window.addEventListener("storage", updateIntervals);
     return () => {
       window.clearTimeout(timeout);
       media.removeEventListener("change", applySystemTheme);
-      window.removeEventListener("storage", updateIntervals);
     };
   }, []);
 
@@ -523,18 +426,6 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   function changeTheme(nextTheme: ThemePreference) {
     setThemePreference(nextTheme);
     saveThemePreference(window.localStorage, nextTheme);
-  }
-
-  async function changeFeedingInterval(field: keyof FeedingIntervals, change: (current: number) => number) {
-    try {
-      const storage = window.localStorage;
-      await updateFeedingInterval(storage, field, change);
-      setFeedingIntervals(readFeedingIntervals(storage));
-    } catch {
-      setFeedingIntervalErrors((errors) => ({ ...errors, [field]: true }));
-      return;
-    }
-    setFeedingIntervalErrors((errors) => ({ ...errors, [field]: false }));
   }
 
   function openBabyEntry() {
@@ -841,20 +732,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
             <div className="setting-copy"><strong>{t.theme}</strong><span>{locale === "ko" ? "새벽에는 어두운 화면을 권장해요" : "夜間はダーク画面がおすすめです"}</span></div>
             <div className="theme-options"><button className={themePreference === "system" ? "active" : ""} aria-pressed={themePreference === "system"} onClick={() => changeTheme("system")}><SystemThemeIcon /><span>{t.system}</span></button><button className={themePreference === "light" ? "active" : ""} aria-pressed={themePreference === "light"} onClick={() => changeTheme("light")}><SunIcon /><span>{t.light}</span></button><button className={themePreference === "dark" ? "active" : ""} aria-pressed={themePreference === "dark"} onClick={() => changeTheme("dark")}><MoonIcon /><span>{t.dark}</span></button></div>
           </section>
-          {feedingIntervals && <section className="setting-section" aria-labelledby="feeding-interval-title">
-            <div className="setting-copy">
-              <strong id="feeding-interval-title">{locale === "ko" ? "다음 수유 예상 간격" : "次の授乳予想までの間隔"}</strong>
-              <span>{locale === "ko" ? "이 브라우저나 홈 화면 앱에서 보는 모든 아이의 홈 예상 시각에 적용돼요." : "このブラウザやホーム画面アプリで表示する、すべての赤ちゃんのホームの授乳予想に適用されます。"}</span>
-              {remoteEnabled && feedingNotificationsConfigured && <span>{locale === "ko"
-                ? "기기 알림의 발송 기준은 아래 ‘수유 알림’에서 확인할 수 있어요."
-                : "端末に届く通知の基準は、下の「授乳のお知らせ」で確認できます。"}</span>}
-            </div>
-            {feedingIntervalFields.map(({ key, [locale]: label }) => (
-              <FeedingIntervalField key={key} field={key} label={label} locale={locale} savedMinutes={feedingIntervals[key]}
-                revision={feedingIntervalRevisions[key] ?? 0} saveFailed={feedingIntervalErrors[key]}
-                onSave={(change) => { void changeFeedingInterval(key, change); }} />
-            ))}
-          </section>}
+          <FeedingIntervalSettings key={scopeId} locale={locale} babies={data.snapshot.babies} activeBaby={activeBaby}
+            intervals={data.snapshot.feedingIntervals} shared={remoteEnabled} notificationsConfigured={feedingNotificationsConfigured}
+            onSave={data.saveFeedingIntervals} />
           {remoteEnabled && feedingNotificationsConfigured && <FeedingNotificationSetting familyId={scopeId} locale={locale} />}
           <section className="baby-settings">
             <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "아이 프로필" : "赤ちゃんのプロフィール"}</p><button onClick={openBabyEntry}>{t.addBaby}</button></div>

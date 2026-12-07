@@ -44,6 +44,7 @@ describe("feeding notification sender", () => {
     }], error: null });
     const response = await POST(new Request("https://haruwa.example/api/internal/feeding-notifications", { method: "POST", headers: { Authorization: "Bearer cron-secret" } }));
     expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith("claim_due_feeding_notifications_v2", { p_limit: 25 });
     expect(mocks.sendNotification).toHaveBeenCalledWith(
       expect.objectContaining({ endpoint: "https://push.example/1" }),
       JSON.stringify({ title: locale === "ko" ? "하루와 수유 알림" : "HARUWA 授乳のお知らせ", body, babyId: "baby-1" }),

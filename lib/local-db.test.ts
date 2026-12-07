@@ -10,6 +10,38 @@ afterEach(async () => {
 });
 
 describe("HaruwaDatabase migrations", () => {
+  it("adds the v10 interval store without rewriting a v9 active feeding or pending edits", async () => {
+    databaseName = `haruwa-migration-v10-${crypto.randomUUID()}`;
+    const legacy = new Dexie(databaseName);
+    legacy.version(9).stores({
+      appState: "scopeId",
+      careEvents: "id, [scopeId+babyId], [scopeId+occurredAt], [babyId+occurredAt], eventType, updatedAt, deletedAt",
+      feedingSegments: "id, eventId, [eventId+sequence]",
+      localMutations: "id, [scopeId+createdAt], entityId, entityType, operation",
+    });
+    await legacy.open();
+    const startedAt = "2026-12-07T01:00:00.000Z";
+    const timer = { eventId: "feeding", babyId: "baby", startedAt, activeSide: "LEFT", paused: false };
+    const appState = { scopeId: "family", activeBabyId: "baby", activeTimers: [timer], deviceId: "device", updatedAt: startedAt };
+    const event = { id: "feeding", scopeId: "family", babyId: "baby", eventType: "FEEDING", occurredAt: startedAt, endedAt: null };
+    const segment = { id: "segment", eventId: "feeding", side: "LEFT", sequence: 1, startedAt, endedAt: null };
+    const pending = { id: "pending", scopeId: "family", entityId: "feeding", entityType: "CARE_EVENT", operation: "CREATE", createdAt: startedAt };
+    await Promise.all([
+      legacy.table("appState").put(appState), legacy.table("careEvents").put(event),
+      legacy.table("feedingSegments").put(segment), legacy.table("localMutations").put(pending),
+    ]);
+    legacy.close();
+
+    const current = new HaruwaDatabase(databaseName);
+    await current.open();
+    expect(await current.feedingIntervals.count()).toBe(0);
+    expect(await current.appState.get("family")).toEqual(appState);
+    expect(await current.careEvents.get("feeding")).toEqual(event);
+    expect(await current.feedingSegments.get("segment")).toEqual(segment);
+    expect(await current.localMutations.toArray()).toEqual([pending]);
+    current.close();
+  });
+
   it.each([4, 6])("rewinds the pull cursor once from schema v%i without changing pending records", async (version) => {
     databaseName = `haruwa-migration-${crypto.randomUUID()}`;
     const legacy = new Dexie(databaseName);

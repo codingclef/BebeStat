@@ -1,9 +1,11 @@
-import Dexie, { type EntityTable } from "dexie";
+import Dexie, { type EntityTable, type Table } from "dexie";
 import type {
   Baby,
+  BabyFeedingInterval,
   CareEvent,
   DiaperDetail,
   FeedingDetail,
+  FeedingIntervalKind,
   FeedingSegment,
   LocalAppState,
   LocalConflict,
@@ -16,6 +18,7 @@ import type {
 
 export class HaruwaDatabase extends Dexie {
   babies!: EntityTable<Baby, "id">;
+  feedingIntervals!: Table<BabyFeedingInterval, [string, FeedingIntervalKind]>;
   careEvents!: EntityTable<CareEvent, "id">;
   feedingDetails!: EntityTable<FeedingDetail, "eventId">;
   feedingSegments!: EntityTable<FeedingSegment, "id">;
@@ -145,6 +148,9 @@ export class HaruwaDatabase extends Dexie {
       solidFoodEvents: "id, scopeId, [scopeId+occurredAt], [babyId+occurredAt]",
       solidFoodMutations: "id, scopeId, entityId",
       solidFoodPresets: "id, scopeId, [scopeId+babyId]",
+    });
+    this.version(10).stores({
+      feedingIntervals: "[babyId+kind], scopeId",
     });
   }
 

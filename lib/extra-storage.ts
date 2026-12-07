@@ -1,16 +1,16 @@
 import { LOCAL_SCOPE_ID } from "./domain";
 
-export const EXTRA_STORAGE_WORKER_URL = "/sw.js?records=9";
-const PREVIOUS_EXTRA_STORAGE_WORKER_URL = "/sw.js?records=8";
+export const EXTRA_STORAGE_WORKER_URL = "/sw.js?records=10";
+export type ExtraStorageVersion = 0 | 8 | 9 | 10;
 
-export async function extraStorageVersion(scopeId: string): Promise<0 | 8 | 9> {
-  if (scopeId === LOCAL_SCOPE_ID || typeof window === "undefined" || process.env.NODE_ENV !== "production") return 9;
+export async function extraStorageVersion(scopeId: string): Promise<ExtraStorageVersion> {
+  if (scopeId === LOCAL_SCOPE_ID || typeof window === "undefined" || process.env.NODE_ENV !== "production") return 10;
   try {
     const registration = await navigator.serviceWorker?.getRegistration("/");
     const worker = registration?.active;
     if (!worker) return 0;
-    const version = worker.scriptURL.endsWith(EXTRA_STORAGE_WORKER_URL) ? 9
-      : worker.scriptURL.endsWith(PREVIOUS_EXTRA_STORAGE_WORKER_URL) ? 8 : 0;
+    const version = worker.scriptURL.endsWith(EXTRA_STORAGE_WORKER_URL) ? 10
+      : worker.scriptURL.endsWith("/sw.js?records=9") ? 9 : worker.scriptURL.endsWith("/sw.js?records=8") ? 8 : 0;
     if (version === 0) return 0;
     return await new Promise<boolean>((resolve) => {
       const channel = new MessageChannel();
