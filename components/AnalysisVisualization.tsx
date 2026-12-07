@@ -35,10 +35,10 @@ const copy = {
     noSleepSample: "집계할 수면 기록이 없어요.", noGapSample: "집계할 간격이 없어요.",
     sleepByKindHelp: "밤잠은 깬 날짜에, 낮잠은 잠든 날짜에 합산해요.", noSleepKinds: "집계할 수면 없음", sleepKindConflict: "분류가 다르게 겹친 기록은 낮잠·밤잠 집계에서 제외했어요.", sleepOverlap: "날짜가 다른 수면 기록이 겹치면 합계에 한 번만 넣어요.", sleepChartOnly: "차트에만 표시", sleepOnAnotherDay: "차트에는 수면 막대가 있지만, 이 날짜에 합산되는 수면은 없어요.", now: "현재",
     sleepChartSpans: "이 날짜의 차트에만 표시된 수면 구간",
-    solidFood: "이유식", solidFoodRecords: "이유식 기록", supplement: "영양제", supplementRecords: "영양제 기록",
+    solidFood: "이유식・간식", solidFoodRecords: "이유식・간식 기록", supplement: "영양제", supplementRecords: "영양제 기록",
     dailyRecords: "날짜별 기록", sleepRecords: "수면 기록", sleepTotal: "수면 합계", feedingRecords: "수유 기록", feedingStartTime: "수유 시작 시각", urineRecords: "소변 기록", stoolRecords: "대변 기록",
     previousFeedingGap: "이전 수유와의 간격",
-    patternDescription: "도쿄 시각 기준 7일 기록. 눈금은 3시간 간격이에요. 세로 막대는 수면, 파란 선은 수유, 숟가락은 이유식, 노란 물방울은 소변, 스티커는 대변, 알약은 영양제 기록이에요. 날짜를 고르면 각 기록을 확인할 수 있어요.",
+    patternDescription: "도쿄 시각 기준 7일 기록. 눈금은 3시간 간격이에요. 세로 막대는 수면, 파란 선은 수유, 숟가락은 이유식・간식, 노란 물방울은 소변, 스티커는 대변, 알약은 영양제 기록이에요. 날짜를 고르면 각 기록을 확인할 수 있어요.",
   },
   ja: {
     today: "今日", recent24: "直近24時間", sevenDays: "7日",
@@ -58,10 +58,10 @@ const copy = {
     noSleepSample: "集計できる睡眠記録がありません。", noGapSample: "集計できる間隔がありません。",
     sleepByKindHelp: "夜の睡眠は起きた日、昼寝は寝始めた日に集計します。", noSleepKinds: "集計できる睡眠なし", sleepKindConflict: "異なる分類で重なった記録は分類別の集計から除きました。", sleepOverlap: "集計日が異なる睡眠記録が重なるときは、合計に一度だけ含めます。", sleepChartOnly: "グラフのみに表示", sleepOnAnotherDay: "グラフに睡眠の帯がありますが、この日の合計に入る睡眠はありません。", now: "現在",
     sleepChartSpans: "この日のグラフのみに表示される睡眠時間帯",
-    solidFood: "離乳食", solidFoodRecords: "離乳食の記録", supplement: "サプリメント", supplementRecords: "サプリメントの記録",
+    solidFood: "離乳食・おやつ", solidFoodRecords: "離乳食・おやつの記録", supplement: "サプリメント", supplementRecords: "サプリメントの記録",
     dailyRecords: "日付ごとの記録", sleepRecords: "睡眠記録", sleepTotal: "睡眠の合計", feedingRecords: "授乳記録", feedingStartTime: "授乳の開始時刻", urineRecords: "おしっこの記録", stoolRecords: "うんちの記録",
     previousFeedingGap: "前回からの間隔",
-    patternDescription: "東京時間での7日間の記録。目盛りは3時間間隔です。縦棒は睡眠、青い線は授乳、スプーンは離乳食、黄色いしずくはおしっこ、ステッカーはうんち、カプセルはサプリメントの記録です。日付を選ぶと詳細を確認できます。",
+    patternDescription: "東京時間での7日間の記録。目盛りは3時間間隔です。縦棒は睡眠、青い線は授乳、スプーンは離乳食・おやつ、黄色いしずくはおしっこ、ステッカーはうんち、カプセルはサプリメントの記録です。日付を選ぶと詳細を確認できます。",
   },
 } as const;
 
