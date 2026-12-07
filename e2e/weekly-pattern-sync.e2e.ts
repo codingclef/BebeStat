@@ -131,11 +131,11 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect(page.locator(".recent-section")).toContainText("가상 영양제");
   await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event").length).toBe(1);
 
-  await page.locator(".quick-grid").getByRole("button", { name: "이유식", exact: true }).click();
-  const food = page.getByRole("dialog", { name: "이유식", exact: true });
+  await page.locator(".quick-grid").getByRole("button", { name: "이유식・간식", exact: true }).click();
+  const food = page.getByRole("dialog", { name: "이유식・간식", exact: true });
   await food.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
-  const foodManager = page.getByRole("dialog", { name: "이유식 종류 관리", exact: true });
-  await foodManager.getByLabel("새 이유식 이름").fill("쌀미음");
+  const foodManager = page.getByRole("dialog", { name: "이유식・간식 종류 관리", exact: true });
+  await foodManager.getByLabel("새 이유식・간식 이름").fill("쌀미음");
   await foodManager.getByRole("button", { name: "추가", exact: true }).click();
   await expect(food.getByRole("button", { name: "쌀미음", exact: true })).toHaveAttribute("aria-pressed", "true");
   await food.getByLabel("메모", { exact: true }).fill("두 숟가락");

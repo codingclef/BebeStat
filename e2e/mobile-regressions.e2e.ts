@@ -1867,7 +1867,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(date).toHaveValue("2026-08-29");
   await expect(date.locator('option[value="2026-08-24"]')).not.toContainText("기록 없음");
   const details = weekly.getByRole("region", { name: "날짜별 기록" });
-  await expect(details.locator("summary > strong")).toHaveText(["수면", "수유", "소변", "대변", "이유식", "영양제"]);
+  await expect(details.locator("summary > strong")).toHaveText(["수면", "수유", "소변", "대변", "이유식・간식", "영양제"]);
   await expect(details.locator("summary").first()).toContainText("수면 합계 9시간 0분");
   const sleepPeriod = details.getByText("8/28 21:00 ~ 8/29 06:00", { exact: true });
   await expect(sleepPeriod).toBeHidden();
@@ -2169,15 +2169,15 @@ test("uses three home columns and lets each solid food record be reopened from a
   const quick = home.locator(".quick-grid");
   await expect(home.locator(".summary-section")).toHaveCount(0);
   await expect(quick.getByRole("button")).toHaveText([
-    "모유 수유 시작", "젖병 수유", "이유식", "수면 시작", "소변", "대변", "영양제", "키·몸무게", "다른 기록",
+    "모유 수유 시작", "젖병 수유", "이유식・간식", "수면 시작", "소변", "대변", "영양제", "키·몸무게", "다른 기록",
   ]);
   expect(await quick.evaluate((grid) => new Set([...grid.children].map((button) => button.getBoundingClientRect().top)).size)).toBe(3);
 
-  const openFood = () => quick.getByRole("button", { name: "이유식", exact: true }).click();
+  const openFood = () => quick.getByRole("button", { name: "이유식・간식", exact: true }).click();
   await openFood();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
-  await sheet.getByLabel("새 이유식 이름").fill("쌀미음");
+  await sheet.getByLabel("새 이유식・간식 이름").fill("쌀미음");
   await sheet.getByRole("button", { name: "추가", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "쌀미음", exact: true })).toHaveAttribute("aria-pressed", "true");
   await sheet.getByLabel("먹인 시각").fill("2026-12-07T12:00");
@@ -2191,8 +2191,9 @@ test("uses three home columns and lets each solid food record be reopened from a
 
   await page.getByRole("button", { name: "분석", exact: true }).click();
   await page.getByRole("button", { name: "오늘", exact: true }).click();
+  await expect(page.locator(".flow-row > strong").getByText("이유식・간식", { exact: true })).toBeVisible();
   await page.locator(".flow-solid-food-records summary").click();
-  const flow = page.getByRole("list", { name: "이유식 기록" });
+  const flow = page.getByRole("list", { name: "이유식・간식 기록" });
   await expect(flow.getByRole("button")).toHaveCount(2);
   await flow.getByRole("button", { name: /세 숟가락/ }).click();
   await expect(sheet.getByLabel("메모")).toHaveValue("세 숟가락");
@@ -2205,8 +2206,8 @@ test("uses three home columns and lets each solid food record be reopened from a
   await expect(todayColumn.locator(".pattern-solid-food")).toHaveCount(2);
   await expect(todayColumn.locator("svg.pattern-solid-food").first()).toHaveCSS("color", "rgb(133, 89, 38)");
   const weekly = page.getByRole("region", { name: "날짜별 기록", exact: true });
-  await weekly.locator("summary").getByText("이유식", { exact: true }).click();
-  const foodRecords = weekly.getByRole("list", { name: "이유식 기록" });
+  await weekly.locator("summary").getByText("이유식・간식", { exact: true }).click();
+  const foodRecords = weekly.getByRole("list", { name: "이유식・간식 기록" });
   await expect(foodRecords.getByRole("button")).toHaveCount(2);
   await expect(foodRecords.getByText("한 숟가락", { exact: true })).toBeVisible();
 

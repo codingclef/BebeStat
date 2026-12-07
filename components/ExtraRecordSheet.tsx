@@ -11,7 +11,7 @@ import { SpoonIcon } from "./Icons";
 
 const copy = {
   ko: {
-    titles: { GROWTH: "키·몸무게", SUPPLEMENT: "영양제", SOLID_FOOD: "이유식" },
+    titles: { GROWTH: "키·몸무게", SUPPLEMENT: "영양제", SOLID_FOOD: "이유식・간식" },
     growthHelp: "측정한 값만 입력해요.", height: "키", weight: "몸무게", measuredAt: "측정 시각",
     givenAt: "먹인 시각", given: "먹인 영양제", now: "지금", manage: "종류 관리",
     manageTitle: "영양제 종류 관리", manageHelp: "이름을 바꾸거나 목록에서 지워도 이전 기록은 그대로 남아요.",
@@ -29,7 +29,7 @@ const copy = {
     error: "저장하지 못했어요. 다시 시도해 주세요.",
   },
   ja: {
-    titles: { GROWTH: "身長・体重", SUPPLEMENT: "サプリメント", SOLID_FOOD: "離乳食" },
+    titles: { GROWTH: "身長・体重", SUPPLEMENT: "サプリメント", SOLID_FOOD: "離乳食・おやつ" },
     growthHelp: "測った値だけ入力してください。", height: "身長", weight: "体重", measuredAt: "測定時刻",
     givenAt: "与えた時刻", given: "与えたサプリメント", now: "今", manage: "種類を管理",
     manageTitle: "サプリメントの種類", manageHelp: "名前を変えたり一覧から削除したりしても、過去の記録は残ります。",
@@ -50,17 +50,17 @@ const copy = {
 
 const solidFoodCopy = {
   ko: {
-    given: "먹인 이유식", manageTitle: "이유식 종류 관리",
-    empty: "이유식 이름을 추가하면 다음에 바로 고를 수 있어요.",
-    newName: "새 이유식 이름", name: "이유식 이름", nameExample: "예: 단호박 퓌레",
-    invalidName: "이유식 이름을 1~40자로 입력해 주세요.", deleteHelp: "이전에 남긴 이유식 기록은 그대로 남아요.",
+    given: "먹인 이유식・간식", manageTitle: "이유식・간식 종류 관리",
+    empty: "이유식・간식 이름을 추가하면 다음에 바로 고를 수 있어요.",
+    newName: "새 이유식・간식 이름", name: "이유식・간식 이름", nameExample: "예: 단호박 퓌레",
+    invalidName: "이유식・간식 이름을 1~40자로 입력해 주세요.", deleteHelp: "이전에 남긴 이유식・간식 기록은 그대로 남아요.",
     memo: "메모", memoExample: "예: 3숟가락, 잘 먹었어요",
   },
   ja: {
-    given: "食べた離乳食", manageTitle: "離乳食の種類",
-    empty: "離乳食の名前を追加すると、次から一覧で選べます。",
-    newName: "新しい離乳食の名前", name: "離乳食の名前", nameExample: "例: かぼちゃペースト",
-    invalidName: "離乳食の名前を1〜40文字で入力してください。", deleteHelp: "過去の離乳食の記録は残ります。",
+    given: "食べた離乳食・おやつ", manageTitle: "離乳食・おやつの種類",
+    empty: "離乳食・おやつの名前を追加すると、次から一覧で選べます。",
+    newName: "新しい離乳食・おやつの名前", name: "離乳食・おやつの名前", nameExample: "例: かぼちゃペースト",
+    invalidName: "離乳食・おやつの名前を1〜40文字で入力してください。", deleteHelp: "過去の離乳食・おやつの記録は残ります。",
     memo: "メモ", memoExample: "例: 3さじ、よく食べた",
   },
 } as const;
