@@ -1,4 +1,4 @@
-# HARUWA 제품 로드맵
+# BebeStat 제품 로드맵
 
 > 갱신일: 2026-12-05
 > 현재 production 사양: [`current-v0.3-spec-ko.md`](current-v0.3-spec-ko.md)

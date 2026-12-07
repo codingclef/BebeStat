@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   adminClient: null as unknown as {
@@ -49,7 +49,7 @@ function request(email: string) {
 
 describe("OTP beta authorization", () => {
   beforeEach(() => {
-    vi.stubEnv("HARUWA_BETA_ALLOWED_EMAILS", "owner@example.com");
+    vi.stubEnv("BEBESTAT_BETA_ALLOWED_EMAILS", "owner@example.com");
     mocks.adminClient = {
       rpc: vi.fn(),
       from: vi.fn(),
@@ -62,6 +62,23 @@ describe("OTP beta authorization", () => {
       },
     };
     mocks.publicClient = { auth: { signInWithOtp: vi.fn().mockResolvedValue({ error: null }) } };
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("uses the BebeStat owner list before the legacy list", async () => {
+    vi.stubEnv("HARUWA_BETA_ALLOWED_EMAILS", "legacy-owner@example.com");
+    mocks.adminClient.auth.admin.createUser.mockResolvedValue({ data: { user: { id: "new-owner" } }, error: null });
+
+    const response = await POST(request("owner@example.com"));
+
+    expect(response.status).toBe(200);
+    expect(mocks.adminClient.rpc).not.toHaveBeenCalled();
+    expect(mocks.adminClient.auth.admin.createUser).toHaveBeenCalledWith({
+      email: "owner@example.com",
+      email_confirm: true,
+      app_metadata: { haruwa_onboarding: "OWNER" },
+    });
   });
 
   it("lets an accepted parent request another OTP without an active invite", async () => {

@@ -17,7 +17,7 @@ import { POST } from "./route";
 
 describe("feeding notification sender", () => {
   beforeEach(() => {
-    vi.stubEnv("HARUWA_NOTIFICATION_CRON_SECRET", "cron-secret");
+    vi.stubEnv("BEBESTAT_NOTIFICATION_CRON_SECRET", "cron-secret");
     vi.stubEnv("NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY", "public-key");
     vi.stubEnv("WEB_PUSH_PRIVATE_KEY", "private-key");
     vi.stubEnv("WEB_PUSH_SUBJECT", "https://haruwa.example");

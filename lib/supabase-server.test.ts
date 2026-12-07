@@ -8,12 +8,14 @@ describe("getServerConfig", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "public-key");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
-    vi.stubEnv("HARUWA_INVITE_SECRET", "");
+    vi.stubEnv("BEBESTAT_INVITE_SECRET", "");
+    vi.stubEnv("HARUWA_INVITE_SECRET", "legacy-fixture");
 
     expect(getServerConfig()).toMatchObject({
       supabaseUrl: "https://example.supabase.co",
       publishableKey: "public-key",
       serviceRoleKey: "service-key",
+      inviteSecret: "",
     });
   });
 });

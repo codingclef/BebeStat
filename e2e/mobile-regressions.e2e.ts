@@ -2081,6 +2081,7 @@ for (const appearance of [
     const history = page.getByRole("dialog", { name: historyLabel, exact: true });
     const versions = history.getByRole("heading", { level: 3 });
     await expect(versions.first()).toHaveText(`v${version}`);
+    await expect(history.getByText(/하루와|ハルワ|HARUWA/)).toHaveCount(0);
     await expect(history.getByRole("heading", { name: "v0.3.13", exact: true })).toBeVisible();
     await expect(history.getByText(korean ? /파스텔 색상/ : /パステルカラー/)).toBeVisible();
     await versions.last().scrollIntoViewIfNeeded();
