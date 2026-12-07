@@ -1546,6 +1546,11 @@ button.sync-status {
   min-width: 0;
 }
 
+.feeding-interval-field .text-action {
+  justify-self: start;
+  text-align: start;
+}
+
 .feeding-interval-label {
   font-size: 0.85rem;
   font-weight: 700;

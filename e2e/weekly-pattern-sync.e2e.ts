@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { version } from "../package.json";
+import { EXTRA_STORAGE_WORKER_URL } from "../lib/extra-storage";
 
 test("keeps weekly pattern interactions read-only with family sync enabled", async ({ page, baseURL }) => {
   const familyId = "00000000-0000-4000-8000-000000000001";
@@ -112,7 +113,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect(footer.getByText("가족 베타", { exact: true })).toBeVisible();
   await expect(footer.locator("p")).toHaveCount(0);
 
-  await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL.endsWith("/sw.js?records=9"));
+  await page.waitForFunction(async (url) => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL.endsWith(url), EXTRA_STORAGE_WORKER_URL);
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await page.locator(".quick-grid").getByRole("button", { name: "영양제", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "영양제", exact: true });
@@ -143,4 +144,90 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event_v2").length).toBe(1);
   await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_solid_food_preset").length).toBe(1);
 
+});
+
+test("shares an offline child interval edit with the other parent after reconnecting", async ({ page, browser, baseURL }) => {
+  const familyId = "00000000-0000-4000-8000-000000000010";
+  const ownerId = "00000000-0000-4000-8000-000000000011";
+  const parentId = "00000000-0000-4000-8000-000000000012";
+  const firstId = "00000000-0000-4000-8000-000000000013";
+  const secondId = "00000000-0000-4000-8000-000000000014";
+  const now = new Date("2026-12-07T01:00:00Z");
+  const created = now.toISOString();
+  const occurred = "2026-12-07T00:30:00Z";
+  const babies = [{ id: firstId, name: "첫째" }, { id: secondId, name: "둘째" }];
+  const members = [{ user_id: ownerId, role: "owner", family_id: familyId }, { user_id: parentId, role: "parent", family_id: familyId }];
+  const saved = new Map([[secondId, { kind: "FORMULA", minutes: 300, edited_at: created, edit_id: "00000000-0000-4000-8000-000000000015" }]]);
+
+  async function openAs(tab: typeof page, accountId: string) {
+    const user = { id: accountId, email: `${accountId}@example.invalid`, aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, created_at: created };
+    const expiration = now.getTime() / 1000 + 3_600;
+    const token = `e30.${Buffer.from(JSON.stringify({ sub: accountId, exp: expiration })).toString("base64url")}.fixture`;
+    await tab.clock.install({ time: now });
+    await tab.addInitScript(({ user, token, expiration }) => {
+      localStorage.setItem("haruwa-locale", "ko");
+      localStorage.setItem("haruwa-auth", JSON.stringify({ access_token: token, expires_at: expiration, refresh_token: "fixture", user }));
+    }, { user, token, expiration });
+    await tab.route("https://weekly-sync.invalid/**", async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS",
+        "access-control-allow-headers": request.headers()["access-control-request-headers"] ?? "authorization, apikey, content-type, x-client-info" };
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      if (url.pathname === "/rest/v1/rpc/set_baby_feeding_interval") {
+        const { p_baby_id, p_kind, p_minutes, p_edited_at, p_edit_id } = request.postDataJSON();
+        const row = { kind: p_kind, minutes: p_minutes, edited_at: p_edited_at, edit_id: p_edit_id };
+        saved.set(p_baby_id, row);
+        return route.fulfill({ headers, json: { outcome: "SAVED", interval: row } });
+      }
+      const fixtures: Record<string, unknown> = {
+        "/auth/v1/user": user,
+        "/rest/v1/family_members": url.searchParams.has("user_id") ? members.filter((member) => member.user_id === accountId) : members,
+        "/rest/v1/rpc/haruwa_server_time": created,
+        "/rest/v1/babies": babies.map(({ id, name }) => ({ id, family_id: familyId, display_name: name, birth_date: "2026-08-20",
+          birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created,
+          baby_feeding_intervals: saved.has(id) ? [saved.get(id)] : [] })),
+        "/rest/v1/rpc/pull_haruwa_records": { extras: [], legacy: babies.map(({ id }, index) => ({
+          id: `00000000-0000-4000-8000-00000000002${index}`, family_id: familyId, baby_id: id, event_type: "FEEDING",
+          occurred_at: occurred, ended_at: null, version: 1, note: null, created_at: occurred, updated_at: occurred,
+          feeding_details: [{ method: "BOTTLE", milk_type: "FORMULA", amount_known: false, offered_ml: null, consumed_ml: null }],
+        })) },
+      };
+      const fixture = url.pathname === "/rest/v1/rpc/pull_haruwa_records_v2" ? "/rest/v1/rpc/pull_haruwa_records" : url.pathname;
+      return route.fulfill(fixture in fixtures ? { headers, json: fixtures[fixture] } : { status: 404, headers });
+    });
+    await tab.goto("/");
+    await expect(tab.locator(".next-feeding-estimate")).toBeVisible();
+    await tab.waitForFunction(async (url) => (await navigator.serviceWorker.getRegistration("/"))?.active?.scriptURL.endsWith(url), EXTRA_STORAGE_WORKER_URL);
+  }
+
+  const secondDevice = await browser.newContext({ baseURL, locale: "ko-KR", timezoneId: "Asia/Tokyo", viewport: page.viewportSize() ?? undefined });
+  try {
+    const other = await secondDevice.newPage();
+    await openAs(page, ownerId);
+    await openAs(other, parentId);
+    await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 3시간");
+
+    await page.getByRole("button", { name: "더보기", exact: true }).click();
+    await expect(page.getByText("같은 가족의 부모가 이 설정을 공유해요.", { exact: false })).toBeVisible();
+    await page.context().setOffline(true);
+    await page.getByRole("combobox", { name: "분유 시간", exact: true }).selectOption("4");
+    await expect(page.getByRole("status").filter({ hasText: "이 기기에는 저장했어요." })).toBeVisible();
+    expect(saved.has(firstId)).toBe(false);
+    await page.getByRole("button", { name: "홈", exact: true }).click();
+    await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 4시간");
+    await page.context().setOffline(false);
+    await expect.poll(() => saved.get(firstId)?.minutes).toBe(240);
+
+    await other.clock.fastForward(11_000);
+    await other.getByRole("button", { name: "지금 동기화" }).click();
+    await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 4시간");
+    await other.getByRole("combobox", { name: "아이 선택" }).selectOption({ label: "둘째" });
+    await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 5시간");
+    await other.getByRole("button", { name: "더보기", exact: true }).click();
+    await expect(other.getByRole("combobox", { name: "설정할 아이" }).locator("option:checked")).toHaveText("둘째");
+    await expect(other.getByRole("combobox", { name: "분유 시간", exact: true })).toHaveValue("5");
+  } finally {
+    await secondDevice.close();
+  }
 });

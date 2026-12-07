@@ -235,11 +235,11 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
 
   async function signOut() {
     if (!client) return;
-    await disableFeedingNotifications(true).catch(() => undefined);
     if (family) {
       await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
       try { clearOutfitFeedback(window.localStorage, family.familyId); } catch { /* Device storage access can be blocked. */ }
     }
+    await disableFeedingNotifications(true).catch(() => undefined);
     clearCachedFamilyIdentity(window.localStorage);
     if (session) await client.auth.signOut();
     setOfflineActor(null);

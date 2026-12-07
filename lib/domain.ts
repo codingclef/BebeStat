@@ -43,6 +43,21 @@ export type Baby = {
   archivedAt: string | null;
 };
 
+export type FeedingIntervalKind = "BREAST_MILK" | "FORMULA";
+export type FeedingIntervalChange = (minutes: number, revision: string | null) => number;
+export type FeedingIntervalChanges = Partial<Record<FeedingIntervalKind, number | FeedingIntervalChange>>;
+
+export type FeedingIntervalEdit = { minutes: number; editedAt: string; editId: string };
+
+export type BabyFeedingInterval = {
+  scopeId: string;
+  babyId: string;
+  kind: FeedingIntervalKind;
+  saved: FeedingIntervalEdit | null;
+  pending: (FeedingIntervalEdit & { initializeOnly: boolean }) | null;
+  saveFailed?: boolean;
+};
+
 export type SyncStatus = "IDLE" | "SYNCING" | "OFFLINE" | "ERROR";
 
 export type LocalSyncState = {
@@ -171,6 +186,7 @@ export type LocalMutation = {
 
 export type CareSnapshot = {
   babies: Baby[];
+  feedingIntervals?: BabyFeedingInterval[];
   activeBabyId: string | null;
   activeTimers: ActiveTimer[];
   events: CareEvent[];

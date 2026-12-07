@@ -168,7 +168,7 @@ export async function loadRevisionHistory(scopeId: string, requestedLimit = 30):
   if (!client) throw new Error("Supabase 연결 설정이 없어요");
   const limit = Math.min(30, Math.max(1, Math.floor(requestedLimit)));
   const storageVersion = await extraStorageVersion(scopeId);
-  const { data, error } = await client.rpc(storageVersion === 9 ? "list_care_revisions_v2" : "list_care_revisions", {
+  const { data, error } = await client.rpc(storageVersion >= 9 ? "list_care_revisions_v2" : "list_care_revisions", {
     p_family_id: scopeId, p_limit: limit,
   });
   if (error) throw error;

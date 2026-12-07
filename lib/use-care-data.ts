@@ -62,17 +62,17 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
     };
   }, [actorId, scopeId]);
 
-  const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>) => {
+  const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>, reportError = true) => {
     const repository = repositoryRef.current;
     if (!repository) throw new Error("로컬 저장소를 준비하고 있어요");
     try {
-      setError(null);
+      if (reportError) setError(null);
       const result = await action(repository);
       afterWrite?.();
       return result;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "기록을 저장하지 못했어요";
-      setError(message);
+      if (reportError) setError(message);
       throw cause;
     }
   }, [afterWrite]);
@@ -84,6 +84,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
     clearError: () => setError(null),
     createBaby: (input: CreateBabyInput) => run((repository) => repository.createBaby(input)),
     setActiveBaby: (babyId: string) => run((repository) => repository.setActiveBaby(babyId)),
+    saveFeedingIntervals: (...args: Parameters<CareRepository["saveFeedingIntervals"]>) => run((repository) => repository.saveFeedingIntervals(...args), false),
     archiveBaby: (babyId: string) => run((repository) => repository.archiveBaby(babyId)),
     recordBottle: (input: RecordBottleInput) => run((repository) => repository.recordBottle(input)),
     recordDiaper: (input: RecordDiaperInput) => run((repository) => repository.recordDiaper(input)),
