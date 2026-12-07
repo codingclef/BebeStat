@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { version } from "../package.json";
 import { EXTRA_STORAGE_WORKER_URL } from "../lib/extra-storage";
+import { AUTOMATIC_SYNC_INTERVAL_MS } from "../lib/remote-sync";
 
 test("keeps weekly pattern interactions read-only with family sync enabled", async ({ page, baseURL }) => {
   const familyId = "00000000-0000-4000-8000-000000000001";
@@ -20,6 +21,10 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
 
   const appOrigin = baseURL && new URL(baseURL).origin;
   const requests: string[] = [];
+  const supplementPresetRpc = "/rest/v1/rpc/sync_supplement_preset";
+  const supplementRecordRpc = "/rest/v1/rpc/sync_extra_care_event";
+  const solidFoodPresetRpc = "/rest/v1/rpc/sync_solid_food_preset";
+  const solidFoodRecordRpc = "/rest/v1/rpc/sync_extra_care_event_v2";
   page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.origin === appOrigin && url.pathname.startsWith("/api/")) requests.push(url.pathname);
@@ -35,10 +40,10 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
       "/auth/v1/user": user,
       "/rest/v1/family_members": [{ family_id: familyId, user_id: userId, role: "owner" }],
       "/rest/v1/rpc/haruwa_server_time": new Date(now.getTime() + 120_000).toISOString(),
-      "/rest/v1/rpc/sync_supplement_preset": null,
-      "/rest/v1/rpc/sync_extra_care_event": { _syncOutcome: "APPLIED" },
-      "/rest/v1/rpc/sync_solid_food_preset": null,
-      "/rest/v1/rpc/sync_extra_care_event_v2": { _syncOutcome: "APPLIED" },
+      [supplementPresetRpc]: null,
+      [supplementRecordRpc]: { _syncOutcome: "APPLIED" },
+      [solidFoodPresetRpc]: null,
+      [solidFoodRecordRpc]: { _syncOutcome: "APPLIED" },
       "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
         birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
       "/rest/v1/rpc/pull_haruwa_records": { extras: [], legacy: [
@@ -54,7 +59,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
     return route.fulfill(fixture in fixtures ? { headers, json: fixtures[fixture] } : { status: 404, headers });
   });
 
-  const readSyncState = () => page.evaluate((scope) => new Promise<{ lastAttemptedAt: string; lastSuccessfulSyncAt: string }>((resolve, reject) => {
+  const readSyncState = () => page.evaluate((scope) => new Promise<{ lastAttemptedAt: string; lastSuccessfulSyncAt: string; status: string }>((resolve, reject) => {
     const open = indexedDB.open("haruwa-local");
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
@@ -64,6 +69,25 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
       read.onerror = () => { db.close(); reject(read.error); };
     };
   }), familyId);
+
+  const waitForSyncToFinish = () => expect.poll(async () => {
+    if ((await readSyncState())?.status !== "IDLE") return false;
+    return page.evaluate(async (name) => {
+      const { held = [], pending = [] } = await navigator.locks?.query() ?? {};
+      return ![...held, ...pending].some((lock) => lock.name === name);
+    }, `haruwa-sync:${familyId}`);
+  }).toBe(true);
+
+  const expectSyncRequests = async (...paths: string[]) => {
+    await waitForSyncToFinish();
+    // A write made during a sync can be sent by the next scheduled pass.
+    await page.clock.fastForward(AUTOMATIC_SYNC_INTERVAL_MS);
+    const received = () => requests.filter((request) => paths.includes(request)).sort();
+    const expected = paths.sort();
+    await expect.poll(received).toEqual(expected);
+    await waitForSyncToFinish();
+    expect(received()).toEqual(expected);
+  };
 
   // Open one app page before a worker is active, as can happen on a first
   // install or upgrade when a previous page is still open.
@@ -122,15 +146,15 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await manager.getByLabel("새 영양제 이름").fill("가상 영양제");
   await manager.getByRole("button", { name: "추가", exact: true }).click();
   await expect(manager.getByRole("alert")).toContainText("앱 화면을 모두 닫았다가 다시");
-  expect(requests).not.toContain("/rest/v1/rpc/sync_supplement_preset");
+  expect(requests).not.toContain(supplementPresetRpc);
 
   await previous.close();
   await manager.getByRole("button", { name: "추가", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "가상 영양제", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_supplement_preset").length).toBe(1);
+  await expectSyncRequests(supplementPresetRpc);
   await sheet.getByRole("button", { name: "기록하기", exact: true }).click();
   await expect(page.locator(".recent-section")).toContainText("가상 영양제");
-  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event").length).toBe(1);
+  await expectSyncRequests(supplementRecordRpc);
 
   await page.locator(".quick-grid").getByRole("button", { name: "이유식・간식", exact: true }).click();
   const food = page.getByRole("dialog", { name: "이유식・간식", exact: true });
@@ -141,9 +165,9 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await expect(food.getByRole("button", { name: "쌀미음", exact: true })).toHaveAttribute("aria-pressed", "true");
   await food.getByLabel("메모", { exact: true }).fill("두 숟가락");
   await food.getByRole("button", { name: "기록하기", exact: true }).click();
-  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_extra_care_event_v2").length).toBe(1);
-  await expect.poll(() => requests.filter((request) => request === "/rest/v1/rpc/sync_solid_food_preset").length).toBe(1);
-
+  await expect(food).toBeHidden();
+  await expect(page.locator(".recent-section")).toContainText("쌀미음");
+  await expectSyncRequests(supplementPresetRpc, supplementRecordRpc, solidFoodPresetRpc, solidFoodRecordRpc);
 });
 
 test("shares an offline child interval edit with the other parent after reconnecting", async ({ page, browser, baseURL }) => {
