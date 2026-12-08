@@ -1,5 +1,11 @@
 export const releaseNotes = [
   {
+    version: "0.3.29",
+    changes: [
+      { ko: "BebeStat 로고의 테두리를 없애고 하늘색 배경을 가장자리까지 채웠어요.", ja: "BebeStatロゴの縁取りをなくし、水色の背景を端まで広げました。" },
+    ],
+  },
+  {
     version: "0.3.28",
     changes: [
       { ko: "새 백업에는 .bebestat-backup을 사용합니다. 기존 백업 파일도 계속 선택해 열 수 있습니다.", ja: "新しいバックアップには.bebestat-backupを使います。これまでのバックアップファイルも引き続き選んで開けます。" },
