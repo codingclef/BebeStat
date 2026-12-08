@@ -255,7 +255,9 @@ test("shares an offline child interval edit with the other parent after reconnec
     await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 4시간");
     await openAs(other, parentId);
     await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 3시간");
+    await page.bringToFront();
     await page.context().setOffline(false);
+    await page.clock.fastForward(AUTOMATIC_SYNC_INTERVAL_MS);
     await expect.poll(() => saved.get(firstId)?.minutes).toBe(240);
 
     await other.clock.fastForward(11_000);
