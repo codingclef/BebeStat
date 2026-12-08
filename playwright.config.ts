@@ -2,11 +2,12 @@ import { defineConfig } from "@playwright/test";
 
 const syncSmoke = (process.env.BEBESTAT_E2E_SYNC ?? process.env.HARUWA_E2E_SYNC) === "1";
 const syncEnvironment = "NEXT_PUBLIC_SUPABASE_URL=https://weekly-sync.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=weekly-sync-fixture BEBESTAT_AI_FEATURE_ENABLED=true BEBESTAT_AI_PROVIDER=mock BEBESTAT_AI_NEW_TURNS_ENABLED=false";
+const supabaseSpecs = ["**/weekly-pattern-sync.e2e.ts", "**/login-layout.e2e.ts"];
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: syncSmoke ? "**/weekly-pattern-sync.e2e.ts" : "**/*.e2e.ts",
-  testIgnore: syncSmoke ? [] : ["**/weekly-pattern-sync.e2e.ts"],
+  testMatch: syncSmoke ? supabaseSpecs : "**/*.e2e.ts",
+  testIgnore: syncSmoke ? [] : supabaseSpecs,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 2 : 0,
