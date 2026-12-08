@@ -26,7 +26,8 @@ export async function POST(request: Request) {
   if (!config) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
 
   const adminClient = createAdminClient(config);
-  const isOwner = parseAllowedEmails(process.env.HARUWA_BETA_ALLOWED_EMAILS).has(email);
+  const allowedEmails = process.env.BEBESTAT_BETA_ALLOWED_EMAILS ?? process.env.HARUWA_BETA_ALLOWED_EMAILS;
+  const isOwner = parseAllowedEmails(allowedEmails).has(email);
   let isExistingMember = false;
   if (!isOwner) {
     const { data: memberRows, error: memberError } = await adminClient.rpc("haruwa_member_for_email", { p_email: email });

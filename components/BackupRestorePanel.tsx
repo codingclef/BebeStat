@@ -148,7 +148,7 @@ export function BackupRestorePanel({ locale, scopeId, onRestored }: { locale: Lo
         {!preview ? (
           <>
             <div className="backup-restore-intro"><strong>{locale === "ko" ? "부모 두 기기의 백업을 함께 선택하세요" : "保護者2台のバックアップを一緒に選択"}</strong><p>{locale === "ko" ? "한 파일만 선택해도 되고, 여러 파일은 이 기기에서 먼저 비교해요." : "1ファイルだけでも、複数ファイルでも、この端末内で先に比較します。"}</p></div>
-            <label className="backup-file-picker"><span>{locale === "ko" ? "백업 파일 · 여러 개 선택 가능" : "バックアップファイル・複数選択可"}</span><input type="file" multiple accept=".haruwa-backup,application/json" onChange={(event) => selectFiles(event.target.files)} /></label>
+            <label className="backup-file-picker"><span>{locale === "ko" ? "백업 파일 · 여러 개 선택 가능" : "バックアップファイル・複数選択可"}</span><input type="file" multiple accept=".bebestat-backup,.haruwa-backup,application/json" onChange={(event) => selectFiles(event.target.files)} /></label>
             {files.length > 0 && <div className="backup-source-list" aria-label={locale === "ko" ? "선택한 백업" : "選択したバックアップ"}>{files.map((item, index) => <div key={item.id}><i>{index + 1}</i><span><strong>{item.file.name}</strong><small>{Math.max(1, Math.round(item.file.size / 1024))}KB</small></span></div>)}</div>}
             {files.length > 1 && <label className="backup-password-mode"><input type="checkbox" checked={samePassword} onChange={(event) => setSamePassword(event.target.checked)} /><span>{locale === "ko" ? "모든 파일에 같은 비밀번호를 사용했어요" : "すべて同じパスワードを使用しました"}</span></label>}
             {files.length > 0 && (samePassword || files.length === 1 ? (

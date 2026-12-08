@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { HaruwaDatabase } from "./local-db";
-import { analyzeLocalBackupMerge, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup, type LocalBackupPayload } from "./local-backup";
+import { analyzeLocalBackupMerge, backupFileName, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup, type LocalBackupPayload } from "./local-backup";
 
 const databases: HaruwaDatabase[] = [];
 
@@ -70,6 +70,11 @@ describe("local rescue backup", () => {
     expect(encrypted.ciphertext).not.toContain("HARUWA_LOCAL_BACKUP");
     expect(restored).toEqual(backup);
     await expect(decryptLocalBackup(encrypted, "wrong-password")).rejects.toBeTruthy();
+  });
+
+  it("names new files with the BebeStat extension", () => {
+    expect(backupFileName("2026-12-07T09:10:11.123Z"))
+      .toBe("bebestat-device-backup-2026-12-07T09-10-11-123Z.bebestat-backup");
   });
 
   it("restores only selected babies into a fresh family with a new mutation queue", async () => {

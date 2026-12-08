@@ -1,19 +1,20 @@
-# HARUWA 가족 beta 운영 runbook
+# BebeStat 가족 beta 운영 runbook
 
 > 대상: v0.3 가족 2인 production
 > 갱신일: 2026-09-09
 
 ## 평상시
 
-- GitHub `Production health`가 6시간마다 앱 shell을 확인한다.
-- repository secret `HARUWA_SUPABASE_URL`, `HARUWA_SUPABASE_PUBLISHABLE_KEY`를 설정하면 같은 workflow가 Auth와 Data API도 확인한다.
+- GitHub `Production health`가 6시간마다 대표 주소와 기존 설치 주소의 앱 shell을 확인한다.
+- repository secret `BEBESTAT_SUPABASE_URL`, `BEBESTAT_SUPABASE_PUBLISHABLE_KEY`를 설정하면 같은 workflow가 Auth와 Data API도 확인한다.
+- 환경 변수는 새 `BEBESTAT_*` 이름을 우선 사용한다. 전환 중에는 기존 이름의 값도 지원한다. 초대 서명 키와 수유 알림 cron 키의 이름을 옮길 때는 기존 값을 사용한다. cron 키는 Supabase Vault의 값과 일치해야 한다.
 - workflow 실패 알림에는 건강정보·이메일·record payload를 넣지 않는다.
 - Supabase schema/RPC/RLS 변경은 local `npm run db:test`와 GitHub `Database security`가 모두 성공한 뒤 production에 적용한다.
 - 동기화 코드를 바꾼 배포만 Supabase dashboard의 API 요청량, DB CPU, 5xx를 배포 직후 수동 확인한다. 가족 beta에서 별도 유료 관측 stack은 운영하지 않는다.
 
 ## AI 비용 알림
 
-- HARUWA 전용 OpenAI project에 월 20달러 hard limit과 25%(5달러)·50%(10달러) spend email alert를 설정한다. project·organization owner가 알림을 받는다.
+- BebeStat 전용 OpenAI project에 월 20달러 hard limit과 25%(5달러)·50%(10달러) spend email alert를 설정한다. project·organization owner가 알림을 받는다.
 - Supabase service-role key를 GitHub에 저장하지 않는다. DB의 `ai_cost_alerts` 표식은 서버 비용 제어에만 사용하고 외부 알림 workflow가 읽지 않는다.
 - 5달러 알림은 사용량 추세와 중복 호출을 확인하고, 10달러 알림은 신규 AI turn 중단 여부를 검토한다. 15달러 application kill과 OpenAI 전용 project의 20달러 hard limit은 알림과 별개로 유지한다.
 - OpenAI 알림 미수신은 AI 비용 관측 문제로 처리하며 기록 저장·조회·동기화 또는 `Production health` 재시도를 유발하지 않는다.
@@ -36,7 +37,7 @@
 
 ### 수유 알림 최초 설정
 
-1. `web-push generate-vapid-keys`로 한 쌍을 만들고 Vercel에 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT=https://haruwa.vercel.app`, 무작위 `HARUWA_NOTIFICATION_CRON_SECRET`을 설정한다.
+1. `web-push generate-vapid-keys`로 한 쌍을 만들고 Vercel에 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT=https://haruwa.vercel.app`, 무작위 `BEBESTAT_NOTIFICATION_CRON_SECRET`을 설정한다.
 2. Supabase Vault에 production URL을 `haruwa_app_url`, 같은 cron secret을 `haruwa_notification_cron_secret` 이름으로 저장한다.
 3. migration 적용 뒤 service role로 `select public.configure_feeding_notification_jobs();`를 한 번 실행한다. `cron.job`에서 1분 발송 job과 매일 03:17 UTC cleanup job이 각각 하나인지 확인한다.
 4. 발송 실패를 조사할 때 `feeding_notification_deliveries`의 식별자·상태·HTTP code만 확인한다. endpoint나 key를 출력하거나 알림 문구·아이 이름을 별도 log에 남기지 않는다.

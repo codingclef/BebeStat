@@ -852,5 +852,5 @@ export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, passwo
 
 export function backupFileName(exportedAt: string) {
   const timestamp = exportedAt.replace(/[:.]/g, "-");
-  return `bebestat-device-backup-${timestamp}.haruwa-backup`;
+  return `bebestat-device-backup-${timestamp}.bebestat-backup`;
 }

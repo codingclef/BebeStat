@@ -31,8 +31,8 @@ function request(body: unknown) {
 
 describe("AI user data deletion route", () => {
   beforeEach(() => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "mock");
     mocks.getServerConfig.mockReturnValue({
       supabaseUrl: "https://example.supabase.co",
       publishableKey: "public-key",

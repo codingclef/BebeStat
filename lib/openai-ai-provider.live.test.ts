@@ -5,7 +5,7 @@ import { validateAiEvidence } from "@/lib/ai-evidence";
 import { validateFactRequestPlan } from "@/lib/ai-fact-plan";
 import { createOpenAiProvider } from "@/lib/openai-ai-provider";
 
-const runLive = process.env.HARUWA_RUN_LIVE_AI_EVAL === "true";
+const runLive = (process.env.BEBESTAT_RUN_LIVE_AI_EVAL ?? process.env.HARUWA_RUN_LIVE_AI_EVAL) === "true";
 const describeLive = runLive ? describe : describe.skip;
 
 describeLive(`live OpenAI eval ${dataset.version}`, () => {
@@ -39,7 +39,7 @@ describeLive(`live OpenAI eval ${dataset.version}`, () => {
         userText: testCase.question,
         facts: testCase.facts,
       });
-      if (process.env.HARUWA_AI_EVAL_PRINT === "true") {
+      if ((process.env.BEBESTAT_AI_EVAL_PRINT ?? process.env.HARUWA_AI_EVAL_PRINT) === "true") {
         console.info(JSON.stringify({ id: testCase.id, text: result.text, claims: result.evidenceClaims }));
       }
       validateAiEvidence({

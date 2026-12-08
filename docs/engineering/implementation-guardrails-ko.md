@@ -1,4 +1,4 @@
-# HARUWA 구현 안전수칙과 회귀 방지 기준
+# BebeStat 구현 안전수칙과 회귀 방지 기준
 
 > 상태: 구현 시 반드시 지켜야 하는 필수 규칙
 > 갱신일: 2026-09-01
@@ -134,7 +134,7 @@ revision history 필수 회귀 테스트:
 
 - 공개 signup은 비활성화한다.
 - 초대 code는 지정 이메일과 일치하고 1시간만 유효하며 새 code 발급 시 이전 code를 무효화한다.
-- `SUPABASE_SERVICE_ROLE_KEY`, SMTP app password, `HARUWA_INVITE_SECRET`은 client bundle, Git, browser storage, 로그, backup에 넣지 않는다.
+- `SUPABASE_SERVICE_ROLE_KEY`, SMTP app password, `BEBESTAT_INVITE_SECRET`은 client bundle, Git, browser storage, 로그, backup에 넣지 않는다.
 - 브라우저에는 Supabase URL과 publishable key만 노출한다.
 - RLS 우회가 필요한 작업은 server route 또는 제한된 security-definer RPC에서만 수행한다.
 - migration마다 unrelated family read/write 차단 test를 유지한다.
@@ -148,7 +148,7 @@ revision history 필수 회귀 테스트:
 - worker 설치 시 production HTML이 참조하는 `/_next/static/` asset을 명시적으로 준비한다. 최초 page가 아직 worker control을 받지 않는다는 이유로 필요한 chunk가 누락되면 회귀다.
 - `/api`, Supabase, 인증·건강정보 응답을 Cache Storage에 넣지 않는다.
 - `skipWaiting`, 자동 `registration.update()`, `controllerchange` 강제 새로고침을 사용하지 않는다.
-- 새 worker는 기존 HARUWA page가 모두 닫힌 뒤 기본 browser lifecycle로 활성화한다.
+- 새 worker는 기존 앱 페이지가 모두 닫힌 뒤 기본 browser lifecycle로 활성화한다.
 - service worker는 IndexedDB schema migration, 기록 삭제, mutation 전송을 담당하지 않는다.
 - offline 시작용 identity cache에는 마지막으로 서버에서 확인된 사용자·가족 UUID, 이메일, 역할만 versioned metadata로 저장한다. 기록 payload, token, 초대 code와 비밀정보는 넣지 않고 로그아웃 시 제거한다.
 - 로그인된 online 시작에서 가족 권한 조회가 실패했다고 `navigator.onLine`이 true인 상태로 오래된 identity를 적용하지 않는다. 명시적인 offline 상태에서만 마지막 검증 identity로 local scope를 연다.
@@ -242,7 +242,7 @@ revision history 필수 회귀 테스트:
 - API는 feature flag와 허용 provider(`mock | openai`)를 모두 명시해야만 열리는 fail-closed 상태여야 한다. 신규 turn은 별도 new-turn flag가 켜져야 하며 환경 변수가 없거나 provider 값이 다르면 인증·DB 접근 전에 종료한다. `openai`는 server-only API key가 없으면 provider 호출 없이 종료한다.
 - 같은 `client_turn_id`를 다시 받아 `created=false`인 경우 planner, fact builder와 provider를 다시 호출하지 않는다. provider·plan·DB 실패를 자동 재시도하거나 다른 scope 답변으로 fallback하지 않는다.
 - `CONTEXT_READY → GENERATING → COMPLETED`와 assistant message 저장은 service-only bounded RPC를 사용한다. 완료 응답은 assistant message와 terminal 상태가 같은 transaction에서 저장되어야 하며 실패·취소 turn에는 부분 assistant text를 남기지 않는다.
-- assistant의 숫자 문장은 같은 immutable snapshot 안의 실제 `fact_id`와 연결돼야 한다. 존재하지 않는 fact, 답변에 없는 인용문, GENERAL의 HARUWA fact 연결 또는 연결 없는 숫자 문장은 저장 전에 fail-closed한다.
+- assistant의 숫자 문장은 같은 immutable snapshot 안의 실제 `fact_id`와 연결돼야 한다. 존재하지 않는 fact, 답변에 없는 인용문, GENERAL 답변의 앱 기록 fact 연결 또는 연결 없는 숫자 문장은 저장 전에 fail-closed한다.
 - 사용자 전체 AI 대화 삭제는 현재 로그인 사용자의 `ai_threads`만 cascade 삭제한다. 아이 기록, 사용자 동의와 다른 부모의 thread를 삭제하거나 자동 재시도하면 회귀다.
 - AI mutation API는 JSON content type, 실제 body byte 상한과 same-origin `Origin`/`Sec-Fetch-Site`를 확인한다. API 오류에는 DB/provider 원문, prompt, fact payload와 stack을 포함하지 않는다.
 - `FactRequestPlan`은 exact-shape allowlist로 검증한다. 아이·가족 ID, 자유 filter·SQL·table 이름, 중복 enum, 상한을 넘는 timeline을 허용하거나 validation 실패를 광범위 조회로 fallback하면 회귀다.

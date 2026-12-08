@@ -4,7 +4,7 @@ BebeStat은 일본에서 생활하는 한국인 부모가 함께 쓰는 신생�
 
 현재는 부모 2명이 실제 기기에서 사용하는 **비공개 가족용 v0.3 beta**입니다.
 
-- Live prototype: https://haruwa.vercel.app
+- [운영 앱 BebeStat](https://bebestat.vercel.app)
 
 ## 현재 구현
 
@@ -67,13 +67,13 @@ GitHub PR은 `Code quality`, `Database security`, `Mobile regressions` 검사를
 
 모바일 CI는 두 워커로 iPhone 크기의 WebKit과 Galaxy Z Flip 접힘 크기의 Chromium에서 같은 테스트를 실행한다. 기본 E2E는 local-only production build를 사용하고, 가족 동기화 검사는 별도 build에서 모의 Supabase 응답을 사용한다. 실제 Safari/Chrome picker와 물리적 hinge는 변경 화면 실기기 확인표로 보완한다.
 
-Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬 `npm run db:test`를 모두 통과해야 한다. DB CI는 `supabase/` 변경을 포함한 PR과 `main` push에서 전체 Supabase 스택을 시작한다. 그 외 테스트 대상 PR은 `supabase db start`로 PostgreSQL을 시작하고 같은 SQL 테스트를 실행한다. `Production health`는 6시간마다 앱 shell을 확인하고, `HARUWA_SUPABASE_URL`과 `HARUWA_SUPABASE_PUBLISHABLE_KEY` repository secret이 있으면 Auth/Data API도 확인한다. 운영 확인 절차는 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따른다.
+Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬 `npm run db:test`를 모두 통과해야 한다. DB CI는 `supabase/` 변경을 포함한 PR과 `main` push에서 전체 Supabase 스택을 시작한다. 그 외 테스트 대상 PR은 `supabase db start`로 PostgreSQL을 시작하고 같은 SQL 테스트를 실행한다. `Production health`는 6시간마다 앱 shell을 확인하고, `BEBESTAT_SUPABASE_URL`과 `BEBESTAT_SUPABASE_PUBLISHABLE_KEY` repository secret이 있으면 Auth/Data API도 확인한다. 운영 확인 절차는 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따른다.
 
-Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `HARUWA_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `HARUWA_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
+Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `BEBESTAT_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `BEBESTAT_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
 
-AI flag는 기본 비활성이다. 내부 검증은 `HARUWA_AI_PROVIDER=mock`을 사용한다. [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)의 부모 2인 가족 beta를 활성화하는 환경은 `HARUWA_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `HARUWA_AI_UI_PREVIEW_ENABLED=true`일 때만 직접 열 수 있으며, 실제 provider를 켜면 두 부모가 `family-beta-v2`에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
+AI flag는 기본 비활성이다. 내부 검증은 `BEBESTAT_AI_PROVIDER=mock`을 사용한다. [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)의 부모 2인 가족 beta를 활성화하는 환경은 `BEBESTAT_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `BEBESTAT_AI_UI_PREVIEW_ENABLED=true`일 때만 직접 열 수 있으며, 실제 provider를 켜면 두 부모가 `family-beta-v2`에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
 
-가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
+가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `BEBESTAT_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
 
 ## 상태
 

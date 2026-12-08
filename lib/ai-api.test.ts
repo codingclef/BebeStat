@@ -1,10 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { aiError, readAiMutationJson } from "@/lib/ai-api";
 import { AiStoreError } from "@/lib/ai-supabase-turn-store";
 import { assertAiFeatureEnabled, assertAiNewTurnsEnabled } from "@/lib/ai-runtime";
 
 describe("AI API boundary", () => {
+  beforeEach(() => {
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", undefined);
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", undefined);
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", undefined);
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -34,6 +40,16 @@ describe("AI API boundary", () => {
     expect(assertAiFeatureEnabled()).toMatchObject({ featureEnabled: true, provider: "mock" });
     expect(() => assertAiNewTurnsEnabled()).toThrowError(expect.objectContaining({
       code: "AI_NEW_TURNS_DISABLED",
+    }));
+  });
+
+  it("honors an explicit BebeStat setting over an enabled legacy flag", () => {
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "false");
+
+    expect(() => assertAiFeatureEnabled()).toThrowError(expect.objectContaining({
+      code: "AI_NOT_AVAILABLE",
     }));
   });
 

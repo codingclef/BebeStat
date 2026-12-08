@@ -64,6 +64,9 @@ describe("POST /api/ai/turns", () => {
   });
 
   it("is a closed 404 and performs no auth or DB work by default", async () => {
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", undefined);
+    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", undefined);
+
     const response = await POST(request(validBody));
 
     expect(response.status).toBe(404);
@@ -73,9 +76,9 @@ describe("POST /api/ai/turns", () => {
   });
 
   it("runs only the mock path when all hidden flags are explicit", async () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "mock");
 
     const response = await POST(request(validBody));
 
@@ -98,9 +101,9 @@ describe("POST /api/ai/turns", () => {
   });
 
   it("uses the server-only OpenAI adapter when the evaluated provider is explicit", async () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "openai");
     vi.stubEnv("OPENAI_API_KEY", "server-only-test-key");
 
     const response = await POST(request(validBody));
@@ -114,9 +117,10 @@ describe("POST /api/ai/turns", () => {
   });
 
   it("fails closed before a provider call when the OpenAI key is missing", async () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "openai");
+    vi.stubEnv("OPENAI_API_KEY", undefined);
 
     const response = await POST(request(validBody));
 
@@ -126,9 +130,9 @@ describe("POST /api/ai/turns", () => {
   });
 
   it("rejects client-supplied IDs outside the fixed request contract", async () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "mock");
 
     const response = await POST(request({ ...validBody, babyId: "attacker-selected-baby" }));
 
