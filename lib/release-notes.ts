@@ -1,5 +1,11 @@
 export const releaseNotes = [
   {
+    version: "0.3.31",
+    changes: [
+      { ko: "기기에서 기록을 저장하는 방식을 정리했어요.", ja: "端末で記録を保存する仕組みを見直しました。" },
+    ],
+  },
+  {
     version: "0.3.30",
     changes: [
       { ko: "BebeStat 로고의 테두리를 없애고 하늘색 배경을 가장자리까지 채웠어요.", ja: "BebeStatロゴの縁取りをなくし、水色の背景を端まで広げました。" },
