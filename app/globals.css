@@ -4833,6 +4833,24 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
     box-shadow: 0 2rem 5rem rgb(24 26 30 / 16%);
   }
 
+  .login-root {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .login-root > .app-frame {
+    max-width: 52rem;
+  }
+
+  .login-root .auth-screen {
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .login-root .auth-panel h1 {
+    max-width: none;
+  }
+
   .bottom-nav,
   .snackbar,
   .entry-backdrop {
