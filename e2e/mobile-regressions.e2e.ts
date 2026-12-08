@@ -316,7 +316,7 @@ test("keeps outfit feedback quiet and changes a recommendation only after consen
   }
   await proposal.click();
   await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith("haruwa-outfit-feedback-v1:"));
+    const key = Object.keys(localStorage).find((name) => name.startsWith("bebestat-outfit-feedback-v1:"));
     if (!key) throw new Error("Missing outfit feedback fixture");
     localStorage.removeItem(key);
     window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));

@@ -1,6 +1,6 @@
-import { HaruwaRoot } from "@/components/HaruwaRoot";
+import { BebeStatRoot } from "@/components/BebeStatRoot";
 import { version } from "@/package.json";
 
 export default function Home() {
-  return <HaruwaRoot appVersion={version} />;
+  return <BebeStatRoot appVersion={version} />;
 }

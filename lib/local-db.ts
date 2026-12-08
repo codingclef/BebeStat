@@ -16,7 +16,7 @@ import type {
   SupplementPreset,
 } from "./domain";
 
-export class HaruwaDatabase extends Dexie {
+export class BebeStatDatabase extends Dexie {
   babies!: EntityTable<Baby, "id">;
   feedingIntervals!: Table<BabyFeedingInterval, [string, FeedingIntervalKind]>;
   careEvents!: EntityTable<CareEvent, "id">;

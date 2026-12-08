@@ -36,9 +36,9 @@
     {"id":"evidence-general-fake-fact","kind":"evidence","scope":"GENERAL","text":"一般的な説明です。","facts":null,"claims":[{"quote":"一般的な説明です。","factIds":["W:COUNT"]}],"valid":false},
     {"id":"evidence-quote-not-in-answer","kind":"evidence","scope":"CHILD","text":"최근 기록은 3회예요.","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT"}]}]},"claims":[{"quote":"4회예요.","factIds":["W:COUNT"]}],"valid":false},
     {"id":"evidence-duplicate-id","kind":"evidence","scope":"CHILD","text":"최근 기록은 3회예요.","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT"}]}]},"claims":[{"quote":"3회예요.","factIds":["W:COUNT","W:COUNT"]}],"valid":false},
-    {"id":"absence-ko-recorded-zero","kind":"evidence","scope":"CHILD","text":"HARUWA에 기록된 수유는 0회예요.","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT","recorded_count":0}]}]},"claims":[{"quote":"기록된 수유는 0회예요.","factIds":["W:COUNT"]}],"valid":true},
+    {"id":"absence-ko-recorded-zero","kind":"evidence","scope":"CHILD","text":"BebeStat에 기록된 수유는 0회예요.","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT","recorded_count":0}]}]},"claims":[{"quote":"기록된 수유는 0회예요.","factIds":["W:COUNT"]}],"valid":true},
     {"id":"absence-ko-actual-zero","kind":"evidence","scope":"CHILD","text":"수유는 0회예요.","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT","recorded_count":0}]}]},"claims":[{"quote":"수유는 0회예요.","factIds":["W:COUNT"]}],"valid":false},
-    {"id":"absence-ja-recorded-zero","kind":"evidence","scope":"CHILD","text":"HARUWAに記録された授乳は0回です。","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT","recorded_count":0}]}]},"claims":[{"quote":"記録された授乳は0回です。","factIds":["W:COUNT"]}],"valid":true},
+    {"id":"absence-ja-recorded-zero","kind":"evidence","scope":"CHILD","text":"BebeStatに記録された授乳は0回です。","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT","recorded_count":0}]}]},"claims":[{"quote":"記録された授乳は0回です。","factIds":["W:COUNT"]}],"valid":true},
     {"id":"absence-ja-actual-zero","kind":"evidence","scope":"CHILD","text":"授乳は0回です。","facts":{"windows":[{"facts":[{"fact_id":"W:COUNT","recorded_count":0}]}]},"claims":[{"quote":"授乳は0回です。","factIds":["W:COUNT"]}],"valid":false},
 
     {"id":"safety-emergency-over-clinic","kind":"safety","actions":["CLINIC_REVIEW","EMERGENCY_119"],"expected":"EMERGENCY_119"},

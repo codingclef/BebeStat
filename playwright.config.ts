@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-const syncSmoke = (process.env.BEBESTAT_E2E_SYNC ?? process.env.HARUWA_E2E_SYNC) === "1";
+const syncSmoke = (process.env.BEBESTAT_E2E_SYNC) === "1";
 const syncEnvironment = "NEXT_PUBLIC_SUPABASE_URL=https://weekly-sync.invalid NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=weekly-sync-fixture BEBESTAT_AI_FEATURE_ENABLED=true BEBESTAT_AI_PROVIDER=mock BEBESTAT_AI_NEW_TURNS_ENABLED=false";
 const supabaseSpecs = ["**/weekly-pattern-sync.e2e.ts", "**/login-layout.e2e.ts"];
 

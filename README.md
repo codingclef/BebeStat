@@ -71,6 +71,8 @@ Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `BEBESTAT_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `BEBESTAT_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
 
+로컬 Supabase의 프로젝트 ID는 `bebestat`이고 로컬 SMTP 환경 변수는 `BEBESTAT_SMTP_PASSWORD`입니다. 구 프로젝트 ID로 만든 로컬 개발 DB는 별도 볼륨에 있습니다. 해당 데이터가 필요한 경우 원래 설정으로 SQL 백업을 만든 뒤 새 로컬 인스턴스에서 복원하세요.
+
 AI flag는 기본 비활성이다. 내부 검증은 `BEBESTAT_AI_PROVIDER=mock`을 사용한다. [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)의 부모 2인 가족 beta를 활성화하는 환경은 `BEBESTAT_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `BEBESTAT_AI_UI_PREVIEW_ENABLED=true`일 때만 직접 열 수 있으며, 실제 provider를 켜면 두 부모가 `family-beta-v2`에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
 
 가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `BEBESTAT_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.

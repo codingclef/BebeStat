@@ -2,15 +2,15 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 import { applyRemoteEvent, automaticSyncBackoffMs, AUTOMATIC_SYNC_INTERVAL_MS, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeRestoredBacklog, synchronizeScope } from "./remote-sync";
 
 const scopeId = "local-family";
-let db: HaruwaDatabase;
+let db: BebeStatDatabase;
 let repository: CareRepository;
 
 beforeEach(async () => {
-  db = new HaruwaDatabase(`haruwa-sync-test-${crypto.randomUUID()}`);
+  db = new BebeStatDatabase(`haruwa-sync-test-${crypto.randomUUID()}`);
   repository = new CareRepository(db, scopeId);
   await repository.initialize();
 });

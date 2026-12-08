@@ -22,12 +22,12 @@ const threadId = "10000000-0000-4000-8000-000000000001";
 const context = { params: Promise.resolve({ threadId }) };
 
 function request(method: "PATCH" | "DELETE", body: unknown) {
-  return new Request(`https://haruwa.example/api/ai/threads/${threadId}`, {
+  return new Request(`https://bebestat.example/api/ai/threads/${threadId}`, {
     method,
     headers: {
       Authorization: "Bearer access-token",
       "Content-Type": "application/json",
-      Origin: "https://haruwa.example",
+      Origin: "https://bebestat.example",
     },
     body: JSON.stringify(body),
   });
@@ -83,7 +83,7 @@ describe("AI thread management route", () => {
       .mockReturnValueOnce(threadQuery)
       .mockReturnValueOnce(messageQuery);
 
-    const response = await GET(new Request(`https://haruwa.example/api/ai/threads/${threadId}`, {
+    const response = await GET(new Request(`https://bebestat.example/api/ai/threads/${threadId}`, {
       headers: { Authorization: "Bearer access-token" },
     }), context);
 

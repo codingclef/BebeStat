@@ -44,10 +44,10 @@ export class AiRuntimeError extends Error {
 }
 
 export function getAiRuntimeFlags() {
-  const provider = process.env.BEBESTAT_AI_PROVIDER ?? process.env.HARUWA_AI_PROVIDER;
+  const provider = process.env.BEBESTAT_AI_PROVIDER;
   return {
-    featureEnabled: (process.env.BEBESTAT_AI_FEATURE_ENABLED ?? process.env.HARUWA_AI_FEATURE_ENABLED) === "true",
-    newTurnsEnabled: (process.env.BEBESTAT_AI_NEW_TURNS_ENABLED ?? process.env.HARUWA_AI_NEW_TURNS_ENABLED) === "true",
+    featureEnabled: (process.env.BEBESTAT_AI_FEATURE_ENABLED) === "true",
+    newTurnsEnabled: (process.env.BEBESTAT_AI_NEW_TURNS_ENABLED) === "true",
     provider: provider === "mock" || provider === "openai" ? provider : null,
   };
 }

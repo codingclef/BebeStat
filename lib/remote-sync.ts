@@ -6,8 +6,8 @@ import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, Feeding
 import { createUuidV7, nowIso } from "./domain";
 import { CareRepository, clearRejectedPresetsForArchivedBaby } from "./care-repository";
 import { findCareValidationIssue } from "./care-validation";
-import { getHaruwaDatabase } from "./device-database";
-import type { HaruwaDatabase } from "./local-db";
+import { getBebeStatDatabase } from "./device-database";
+import type { BebeStatDatabase } from "./local-db";
 import { LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
 import { extraStorageVersion, type ExtraStorageVersion } from "./extra-storage";
@@ -83,7 +83,7 @@ function many<T extends RemoteRow>(value: unknown): T[] {
   return Array.isArray(value) ? value as T[] : [];
 }
 
-async function markSyncState(db: HaruwaDatabase, scopeId: string, patch: Partial<NonNullable<Awaited<ReturnType<typeof db.syncStates.get>>>>) {
+async function markSyncState(db: BebeStatDatabase, scopeId: string, patch: Partial<NonNullable<Awaited<ReturnType<typeof db.syncStates.get>>>>) {
   const current = await db.syncStates.get(scopeId);
   await db.syncStates.put({
     scopeId,
@@ -100,7 +100,7 @@ async function markSyncState(db: HaruwaDatabase, scopeId: string, patch: Partial
   });
 }
 
-async function currentCarePayload(db: HaruwaDatabase, event: CareEvent) {
+async function currentCarePayload(db: BebeStatDatabase, event: CareEvent) {
   const [feeding, segments, diaper, measurement, observations, state] = await Promise.all([
     db.feedingDetails.get(event.id),
     db.feedingSegments.where("eventId").equals(event.id).sortBy("sequence"),
@@ -112,13 +112,13 @@ async function currentCarePayload(db: HaruwaDatabase, event: CareEvent) {
   return { event, feeding: feeding ?? null, segments, diaper: diaper ?? null, measurement: measurement ?? null, observations, deviceId: state?.deviceId };
 }
 
-async function currentMutationPayload(db: HaruwaDatabase, mutation: LocalMutation) {
+async function currentMutationPayload(db: BebeStatDatabase, mutation: LocalMutation) {
   if (mutation.entityType === "BABY") return (await db.babies.get(mutation.entityId)) ?? null;
   const event = await db.careEvents.get(mutation.entityId);
   return event ? currentCarePayload(db, event) : null;
 }
 
-async function quarantineConflict(db: HaruwaDatabase, scopeId: string, group: LocalMutation[], localPayload: unknown) {
+async function quarantineConflict(db: BebeStatDatabase, scopeId: string, group: LocalMutation[], localPayload: unknown) {
   return db.transaction("rw", [db.localMutations, db.localConflicts], async () => {
     const mutationIds = group.map((item) => item.id);
     const stillPending = (await db.localMutations.bulkGet(mutationIds)).filter((item): item is LocalMutation => Boolean(item));
@@ -144,7 +144,7 @@ async function quarantineConflict(db: HaruwaDatabase, scopeId: string, group: Lo
   });
 }
 
-export async function releaseQuarantinedConflicts(db: HaruwaDatabase, scopeId: string) {
+export async function releaseQuarantinedConflicts(db: BebeStatDatabase, scopeId: string) {
   const conflicts = await db.localConflicts.where("scopeId").equals(scopeId)
     .filter((item) => !item.resolvedAt).toArray();
   if (conflicts.length === 0) return;
@@ -179,7 +179,7 @@ export async function releaseQuarantinedConflicts(db: HaruwaDatabase, scopeId: s
   });
 }
 
-async function markMutationFailure(db: HaruwaDatabase, group: LocalMutation[], message: string) {
+async function markMutationFailure(db: BebeStatDatabase, group: LocalMutation[], message: string) {
   await db.transaction("rw", db.localMutations, async () => {
     const current = (await db.localMutations.bulkGet(group.map((item) => item.id)))
       .filter((item): item is LocalMutation => Boolean(item));
@@ -188,7 +188,7 @@ async function markMutationFailure(db: HaruwaDatabase, group: LocalMutation[], m
   });
 }
 
-async function markMutationBlocked(db: HaruwaDatabase, group: LocalMutation[], message: string) {
+async function markMutationBlocked(db: BebeStatDatabase, group: LocalMutation[], message: string) {
   await db.transaction("rw", db.localMutations, async () => {
     const current = (await db.localMutations.bulkGet(group.map((item) => item.id)))
       .filter((item): item is LocalMutation => Boolean(item));
@@ -220,7 +220,7 @@ function remotePreset(row: RemoteRow, scopeId: string): SupplementPreset {
   };
 }
 
-async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, group: LocalMutation[], solidFood: boolean) {
+async function pushExtraMutation(db: BebeStatDatabase, client: SupabaseClient, group: LocalMutation[], solidFood: boolean) {
   const { events, mutations, presets } = db.extraRecordStores(solidFood);
   const latest = latestExtraEdit(group)!;
   const payload = await db.transaction("r", [mutations, events, presets, db.appState], async () => {
@@ -279,7 +279,7 @@ async function pushExtraMutation(db: HaruwaDatabase, client: SupabaseClient, gro
   }
 }
 
-export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: ExtraStorageVersion = 10) {
+export async function pushMutations(db: BebeStatDatabase, client: SupabaseClient, scopeId: string, storageVersion: ExtraStorageVersion = 10) {
   const [mutations, extras, foods, intervals] = await Promise.all([
     db.localMutations.where("scopeId").equals(scopeId).sortBy("createdAt"),
     storageVersion >= 8 ? db.extraMutations.where("scopeId").equals(scopeId).toArray() : Promise.resolve([]),
@@ -406,7 +406,7 @@ export async function pushMutations(db: HaruwaDatabase, client: SupabaseClient, 
   }
 }
 
-async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {
+async function refreshServerClock(db: BebeStatDatabase, client: SupabaseClient, scopeId: string) {
   const current = await db.syncStates.get(scopeId);
   const lastCheckedAt = current?.serverClockCheckedAt ? new Date(current.serverClockCheckedAt).getTime() : 0;
   if (Date.now() - lastCheckedAt < 21_600_000) return;
@@ -423,7 +423,7 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
   });
 }
 
-export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row: RemoteRow) {
+export async function applyRemoteEvent(db: BebeStatDatabase, scopeId: string, row: RemoteRow) {
   const event = remoteEvent(row, scopeId);
   const feedingRow = one<RemoteRow>(row.feeding_details);
   const diaperRow = one<RemoteRow>(row.diaper_details);
@@ -488,7 +488,7 @@ export async function applyRemoteEvent(db: HaruwaDatabase, scopeId: string, row:
   });
 }
 
-async function applyExtraDelta(db: HaruwaDatabase, scopeId: string, row: RemoteRow, kind: unknown) {
+async function applyExtraDelta(db: BebeStatDatabase, scopeId: string, row: RemoteRow, kind: unknown) {
   const solidFood = (kind === "event" ? row.event_type : row.kind) === "SOLID_FOOD";
   const { events, mutations, presets } = db.extraRecordStores(solidFood);
   return db.transaction("rw", [events, presets, mutations], async () => {
@@ -510,7 +510,7 @@ async function applyExtraDelta(db: HaruwaDatabase, scopeId: string, row: RemoteR
   });
 }
 
-async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: string, storageVersion: ExtraStorageVersion) {
+async function pullChanges(db: BebeStatDatabase, client: SupabaseClient, scopeId: string, storageVersion: ExtraStorageVersion) {
   const columns = storageVersion >= 10 ? "*, baby_feeding_intervals(kind, minutes, edited_at, edit_id)" : "*";
   const { data: babyRows, error: babyError } = await client.from("babies").select(columns).eq("family_id", scopeId).order("updated_at").order("id");
   if (babyError) throw babyError;
@@ -548,7 +548,7 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
   if (Object.keys(patch).length > 0) await markSyncState(db, scopeId, patch);
 }
 
-export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClient, scopeId: string) {
+export async function synchronizeScope(db: BebeStatDatabase, client: SupabaseClient, scopeId: string) {
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     await markSyncState(db, scopeId, { status: "OFFLINE", lastAttemptedAt: nowIso(), lastError: null });
     return;
@@ -588,7 +588,7 @@ export function useRemoteSync(scopeId: string | null) {
     const synchronize = async () => {
       const client = await getSupabaseClient();
       if (!client) return;
-      const db = await getHaruwaDatabase();
+      const db = await getBebeStatDatabase();
       const state = await db.syncStates.get(scopeId);
       const now = Date.now();
       if (options.manual) {

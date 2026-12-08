@@ -1,7 +1,7 @@
 "use client";
 
 import type { DiaperDetail, FeedingDetail, FeedingSegment, ExtraRecord, LocalConflict, MeasurementDetail, ObservationCode, SleepKind, UpdateEventInput } from "./domain";
-import { getHaruwaDatabase } from "./device-database";
+import { getBebeStatDatabase } from "./device-database";
 import { getSupabaseClient } from "./supabase-client";
 import { isExtraEventType, isExtraRecord, isSolidFoodNote } from "./extra-record";
 import { extraStorageVersion } from "./extra-storage";
@@ -185,7 +185,7 @@ export async function loadRevisionHistory(scopeId: string, requestedLimit = 30):
 }
 
 export async function loadUnresolvedConflicts(scopeId: string): Promise<LocalConflict[]> {
-  return (await getHaruwaDatabase()).localConflicts.where("scopeId").equals(scopeId)
+  return (await getBebeStatDatabase()).localConflicts.where("scopeId").equals(scopeId)
     .filter((conflict) => !conflict.resolvedAt)
     .limit(20)
     .toArray();

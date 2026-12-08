@@ -72,7 +72,7 @@ describe("OpenAI AI provider adapter", () => {
       scope: "CHILD",
       locale: "ko-KR",
       question: "최근 수유는?",
-      haruwaFacts: facts,
+      bebestatFacts: facts,
     });
     expect(request.instructions).toContain("Do not diagnose, prescribe, or decide medical urgency.");
     expect(JSON.stringify(request.text.format.schema)).not.toContain("uniqueItems");

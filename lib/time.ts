@@ -4,7 +4,7 @@ export const TOKYO_DAY_MS = 86_400_000;
 const TOKYO_OFFSET_MS = 9 * 3_600_000;
 export const FAMILY_TIME_ZONE = "Asia/Tokyo";
 
-/** Calendar-day boundary used by HARUWA's family beta, independent of device travel timezone. */
+/** Calendar-day boundary used by the BebeStat family beta, independent of device travel timezone. */
 export function tokyoDayStart(value: number | Date) {
   const timestamp = value instanceof Date ? value.getTime() : value;
   const shifted = new Date(timestamp + TOKYO_OFFSET_MS);

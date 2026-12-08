@@ -16,9 +16,9 @@ describe("AI API boundary", () => {
   });
 
   it("stays unavailable unless the feature and a supported provider are explicit", () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "unsupported");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "unsupported");
 
     expect(() => assertAiFeatureEnabled()).toThrowError(expect.objectContaining({
       code: "AI_NOT_AVAILABLE",
@@ -26,16 +26,16 @@ describe("AI API boundary", () => {
   });
 
   it("accepts the evaluated OpenAI provider only when explicitly enabled", () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "openai");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "openai");
 
     expect(assertAiFeatureEnabled()).toMatchObject({ featureEnabled: true, provider: "openai" });
   });
 
   it("lets the kill switch block only new turns after the hidden feature is enabled", () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
-    vi.stubEnv("HARUWA_AI_NEW_TURNS_ENABLED", "false");
+    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "true");
+    vi.stubEnv("BEBESTAT_AI_PROVIDER", "mock");
+    vi.stubEnv("BEBESTAT_AI_NEW_TURNS_ENABLED", "false");
 
     expect(assertAiFeatureEnabled()).toMatchObject({ featureEnabled: true, provider: "mock" });
     expect(() => assertAiNewTurnsEnabled()).toThrowError(expect.objectContaining({
@@ -43,18 +43,8 @@ describe("AI API boundary", () => {
     }));
   });
 
-  it("honors an explicit BebeStat setting over an enabled legacy flag", () => {
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", "true");
-    vi.stubEnv("HARUWA_AI_PROVIDER", "mock");
-    vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", "false");
-
-    expect(() => assertAiFeatureEnabled()).toThrowError(expect.objectContaining({
-      code: "AI_NOT_AVAILABLE",
-    }));
-  });
-
   it("rejects cross-origin mutation requests before parsing the payload", async () => {
-    const request = new Request("https://haruwa.example/api/ai/turns", {
+    const request = new Request("https://bebestat.example/api/ai/turns", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

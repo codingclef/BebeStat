@@ -1,6 +1,6 @@
 import Dexie from "dexie";
 import { EXTRA_STORAGE_WORKER_URL } from "./extra-storage";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 
 export const LOCAL_DATABASE_NAME = "bebestat-local";
 const LEGACY_DATABASE_NAME = "haruwa-local";
@@ -10,7 +10,7 @@ const BOOTSTRAP_LOCK = "bebestat-device-storage";
 const RETIRED_KEY_PATH = "__bebestatRetiredKey";
 const SCHEMA_BLOCK_TIMEOUT_MS = 2_000;
 
-let database: Promise<HaruwaDatabase> | undefined;
+let database: Promise<BebeStatDatabase> | undefined;
 
 async function openExistingDatabase(name: string) {
   const exists = typeof indexedDB.databases === "function"
@@ -99,7 +99,7 @@ export async function soleWindowCanMigrate() {
 }
 
 export async function openDeviceDatabase(canMigrate: () => Promise<boolean>) {
-  const target = new HaruwaDatabase(LOCAL_DATABASE_NAME);
+  const target = new BebeStatDatabase(LOCAL_DATABASE_NAME);
   const tables = target.tables.filter(({ name }) => name !== "storageMigrations").map(({ name }) => name);
   if (await target.storageMigrations.get(MIGRATION_KEY)) return target;
   const legacy = await openLegacyDatabase();
@@ -108,12 +108,12 @@ export async function openDeviceDatabase(canMigrate: () => Promise<boolean>) {
 
   if (!alreadyArchived && !await canMigrate()) {
     target.close();
-    return new HaruwaDatabase(LEGACY_DATABASE_NAME);
+    return new BebeStatDatabase(LEGACY_DATABASE_NAME);
   }
 
   if (!alreadyArchived) {
     // Use the existing forward upgrades before archiving an older schema.
-    const original = await new HaruwaDatabase(LEGACY_DATABASE_NAME).open();
+    const original = await new BebeStatDatabase(LEGACY_DATABASE_NAME).open();
     await changeArchive(original, tables, true);
   }
 
@@ -139,7 +139,7 @@ export async function openDeviceDatabase(canMigrate: () => Promise<boolean>) {
     try {
       await changeArchive(source, tables, false);
       target.close();
-      return new HaruwaDatabase(LEGACY_DATABASE_NAME);
+      return new BebeStatDatabase(LEGACY_DATABASE_NAME);
     } catch {
       throw cause;
     }
@@ -148,7 +148,7 @@ export async function openDeviceDatabase(canMigrate: () => Promise<boolean>) {
   }
 }
 
-export function getHaruwaDatabase(): Promise<HaruwaDatabase> {
+export function getBebeStatDatabase(): Promise<BebeStatDatabase> {
   if (typeof window === "undefined") throw new Error("BebeStat device database is only available in the browser");
   // The chosen database is fixed for the life of this document, including when
   // the service worker installs while the app is still open.
@@ -171,7 +171,7 @@ export async function readDeviceDatabaseForBackup<T>(read: (db: Dexie, prefix?: 
   } finally {
     canonical?.close();
   }
-  const legacy = await openLegacyDatabase() ?? new HaruwaDatabase(LEGACY_DATABASE_NAME);
+  const legacy = await openLegacyDatabase() ?? new BebeStatDatabase(LEGACY_DATABASE_NAME);
   try {
     return await read(legacy, isArchived(legacy) ? ARCHIVE_PREFIX : undefined);
   } finally {
@@ -179,7 +179,7 @@ export async function readDeviceDatabaseForBackup<T>(read: (db: Dexie, prefix?: 
   }
 }
 
-export async function clearRetiredDeviceRecords(active: HaruwaDatabase) {
+export async function clearRetiredDeviceRecords(active: BebeStatDatabase) {
   if (active.name !== LOCAL_DATABASE_NAME) return;
   const retired = await openLegacyDatabase();
   if (!retired) return;

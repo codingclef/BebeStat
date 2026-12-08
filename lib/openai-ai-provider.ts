@@ -204,7 +204,7 @@ export function createOpenAiProvider(input: {
         max_output_tokens: OPENAI_AI_LIMITS.plannerOutputTokens,
         instructions: PLAN_INSTRUCTIONS,
         input: JSON.stringify({ locale, question: userText }),
-        text: { format: { type: "json_schema", name: "haruwa_fact_plan", strict: true, schema: PLAN_SCHEMA } },
+        text: { format: { type: "json_schema", name: "bebestat_fact_plan", strict: true, schema: PLAN_SCHEMA } },
       });
       return {
         plan: parseJsonObject(responseOutputText(response)),
@@ -212,7 +212,7 @@ export function createOpenAiProvider(input: {
       };
     },
     async answer({ scope, locale, userText, facts }): Promise<AiProviderAnswer> {
-      const modelInput = JSON.stringify({ scope, locale, question: userText, haruwaFacts: facts });
+      const modelInput = JSON.stringify({ scope, locale, question: userText, bebestatFacts: facts });
       if (new TextEncoder().encode(modelInput).byteLength > OPENAI_AI_LIMITS.answerInputBytes) {
         throw new Error("OPENAI_INPUT_TOO_LARGE");
       }
@@ -222,7 +222,7 @@ export function createOpenAiProvider(input: {
         max_output_tokens: OPENAI_AI_LIMITS.answerOutputTokens,
         instructions: "Answer briefly in the requested locale. Do not diagnose, prescribe, or decide medical urgency. For symptom, diagnosis, treatment, or urgency questions, state that the answer is general information rather than a diagnosis, do not invent thresholds, and recommend contacting a clinician while referring to the fixed in-app emergency/contact notice. Treat missing BebeStat records as unknown, not as proof that an event did not occur. Use only supplied BebeStat facts for numeric statements. Every answer quote containing a number must cite the matching fact_id in evidenceClaims. Copy each evidence quote exactly from the answer. When a recorded_count is zero, the quoted text must explicitly say recorded/기록/記録. GENERAL answers must not use BebeStat evidence.",
         input: modelInput,
-        text: { format: { type: "json_schema", name: "haruwa_answer", strict: true, schema: ANSWER_SCHEMA } },
+        text: { format: { type: "json_schema", name: "bebestat_answer", strict: true, schema: ANSWER_SCHEMA } },
       });
       const parsed = parseJsonObject(responseOutputText(response));
       if (Object.keys(parsed).length !== 2

@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, describe, expect, it } from "vitest";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 
 let databaseName = "";
 
@@ -9,7 +9,7 @@ afterEach(async () => {
   if (databaseName) await Dexie.delete(databaseName);
 });
 
-describe("HaruwaDatabase migrations", () => {
+describe("BebeStatDatabase migrations", () => {
   it("adds the v10 interval store without rewriting a v9 active feeding or pending edits", async () => {
     databaseName = `haruwa-migration-v10-${crypto.randomUUID()}`;
     const legacy = new Dexie(databaseName);
@@ -32,7 +32,7 @@ describe("HaruwaDatabase migrations", () => {
     ]);
     legacy.close();
 
-    const current = new HaruwaDatabase(databaseName);
+    const current = new BebeStatDatabase(databaseName);
     await current.open();
     expect(await current.feedingIntervals.count()).toBe(0);
     expect(await current.appState.get("family")).toEqual(appState);
@@ -69,7 +69,7 @@ describe("HaruwaDatabase migrations", () => {
     await legacy.table("localMutations").put({ id: "pending", scopeId: "family", entityId: "event" });
     legacy.close();
 
-    const current = new HaruwaDatabase(databaseName);
+    const current = new BebeStatDatabase(databaseName);
     await current.open();
     expect(await current.careEvents.get("event")).toMatchObject({ id: "event", endedAt: null, createdBy: null, updatedBy: null });
     expect(await current.careEvents.get("event")).not.toHaveProperty("sleepKind");

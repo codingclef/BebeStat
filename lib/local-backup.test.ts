@@ -1,9 +1,9 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 import { analyzeLocalBackupMerge, backupFileName, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup, type LocalBackupPayload } from "./local-backup";
 
-const databases: HaruwaDatabase[] = [];
+const databases: BebeStatDatabase[] = [];
 
 function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babies"], careEvents: LocalBackupPayload["tables"]["careEvents"], details: Partial<Pick<LocalBackupPayload["tables"], "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems">> = {}): LocalBackupPayload {
   return {
@@ -34,7 +34,7 @@ afterEach(async () => {
 
 describe("local rescue backup", () => {
   it("collects every scope and summarizes active care records", async () => {
-    const database = new HaruwaDatabase(`backup-${crypto.randomUUID()}`);
+    const database = new BebeStatDatabase(`backup-${crypto.randomUUID()}`);
     databases.push(database);
     await database.open();
 
@@ -59,7 +59,7 @@ describe("local rescue backup", () => {
   });
 
   it("encrypts and decrypts a backup with the chosen password", async () => {
-    const database = new HaruwaDatabase(`encrypted-${crypto.randomUUID()}`);
+    const database = new BebeStatDatabase(`encrypted-${crypto.randomUUID()}`);
     databases.push(database);
     await database.open();
     const backup = await collectLocalBackup(database);
@@ -67,9 +67,32 @@ describe("local rescue backup", () => {
     const encrypted = await encryptLocalBackup(backup, "family-safe-password");
     const restored = await decryptLocalBackup(encrypted, "family-safe-password");
 
-    expect(encrypted.ciphertext).not.toContain("HARUWA_LOCAL_BACKUP");
+    expect(encrypted.format).toBe("BEBESTAT_ENCRYPTED_BACKUP");
+    expect(backup.format).toBe("BEBESTAT_LOCAL_BACKUP");
+    expect(encrypted.ciphertext).not.toContain(backup.format);
     expect(restored).toEqual(backup);
     await expect(decryptLocalBackup(encrypted, "wrong-password")).rejects.toBeTruthy();
+  });
+
+  it("reads an encrypted backup produced with the legacy markers", async () => {
+    const restored = await decryptLocalBackup({
+      format: "HARUWA_ENCRYPTED_BACKUP",
+      version: 1,
+      encryption: {
+        algorithm: "AES-GCM",
+        keyLength: 256,
+        kdf: "PBKDF2-SHA-256",
+        iterations: 250_000,
+        salt: "AAAAAAAAAAAAAAAAAAAAAA==",
+        iv: "AAAAAAAAAAAAAAAA",
+      },
+      ciphertext: "N/LwaYDpRZJGQzQKsRdcJPNmPPNCknkyM+gAbSPxwpJma8u4qHSKQnHlTKtR7P/trsBfj96+4rpcCT5zrXdZpfDi8VRIW1QXnL8xKZXuzR5eaH+/NdjdMPU/70WpzSK7zwrkD5c4QdrbtFEvvsUlDNs=",
+    }, "legacy-test-password");
+
+    expect(restored).toMatchObject({
+      format: "HARUWA_LOCAL_BACKUP",
+      database: { name: "legacy-local", schemaVersion: 2 },
+    });
   });
 
   it("names new files with the BebeStat extension", () => {
@@ -78,8 +101,8 @@ describe("local rescue backup", () => {
   });
 
   it("restores only selected babies into a fresh family with a new mutation queue", async () => {
-    const source = new HaruwaDatabase(`restore-source-${crypto.randomUUID()}`);
-    const target = new HaruwaDatabase(`restore-target-${crypto.randomUUID()}`);
+    const source = new BebeStatDatabase(`restore-source-${crypto.randomUUID()}`);
+    const target = new BebeStatDatabase(`restore-target-${crypto.randomUUID()}`);
     databases.push(source, target);
     await Promise.all([source.open(), target.open()]);
     await source.babies.bulkAdd([
@@ -110,8 +133,8 @@ describe("local rescue backup", () => {
   });
 
   it("backs up and restores v0.2 detail tables while accepting older version-1 files", async () => {
-    const source = new HaruwaDatabase(`restore-v02-source-${crypto.randomUUID()}`);
-    const target = new HaruwaDatabase(`restore-v02-target-${crypto.randomUUID()}`);
+    const source = new BebeStatDatabase(`restore-v02-source-${crypto.randomUUID()}`);
+    const target = new BebeStatDatabase(`restore-v02-target-${crypto.randomUUID()}`);
     databases.push(source, target);
     await Promise.all([source.open(), target.open()]);
     const baby = { id: "baby-v02", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null };
@@ -137,7 +160,7 @@ describe("local rescue backup", () => {
   });
 
   it("restores bottle records from backups created before feeding duration existed", async () => {
-    const target = new HaruwaDatabase(`restore-legacy-bottle-${crypto.randomUUID()}`);
+    const target = new BebeStatDatabase(`restore-legacy-bottle-${crypto.randomUUID()}`);
     databases.push(target);
     await target.open();
     await target.appState.add({ scopeId: "new-family", activeBabyId: null, activeTimers: [], deviceId: "new-device", updatedAt: "2026-09-02T00:00:00.000Z" });
@@ -164,8 +187,8 @@ describe("local rescue backup", () => {
   });
 
   it("refuses to merge a backup into a non-empty family", async () => {
-    const source = new HaruwaDatabase(`restore-nonempty-source-${crypto.randomUUID()}`);
-    const target = new HaruwaDatabase(`restore-nonempty-target-${crypto.randomUUID()}`);
+    const source = new BebeStatDatabase(`restore-nonempty-source-${crypto.randomUUID()}`);
+    const target = new BebeStatDatabase(`restore-nonempty-target-${crypto.randomUUID()}`);
     databases.push(source, target);
     await Promise.all([source.open(), target.open()]);
     const baby = { id: "backup-baby", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-20", birthTime: null, birthTimezone: "Asia/Tokyo", version: 1, createdAt: "2026-08-20T00:00:00.000Z", updatedAt: "2026-08-20T00:00:00.000Z", archivedAt: null } as const;

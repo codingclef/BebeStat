@@ -3,13 +3,13 @@ import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
 import { getWeightRecords, weeklyPointLayout } from "./analysis-visualization";
 import { CareRepository } from "./care-repository";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 import { analyzeLocalBackupMerge, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup } from "./local-backup";
 
 describe("supplement and growth records", () => {
   it("stores offline records independently of presets and keeps old weight points across backup and restore", async () => {
-    const source = new HaruwaDatabase("extra-record-source");
-    const target = new HaruwaDatabase("extra-record-target");
+    const source = new BebeStatDatabase("extra-record-source");
+    const target = new BebeStatDatabase("extra-record-target");
     try {
       const repo = new CareRepository(source);
       await repo.initialize();
@@ -81,8 +81,8 @@ describe("supplement and growth records", () => {
 });
 
 it("isolates food presets and retains distinct memos across editing, deletion, and backup merge", async () => {
-  const source = new HaruwaDatabase("solid-food-source");
-  const target = new HaruwaDatabase("solid-food-target");
+  const source = new BebeStatDatabase("solid-food-source");
+  const target = new BebeStatDatabase("solid-food-target");
   try {
     const repo = new CareRepository(source);
     await repo.initialize();

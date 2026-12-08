@@ -1,13 +1,13 @@
 # BebeStat 가족 beta 운영 runbook
 
 > 대상: v0.3 가족 2인 production
-> 갱신일: 2026-09-09
+> 갱신일: 2026-12-08
 
 ## 평상시
 
 - GitHub `Production health`가 6시간마다 운영 앱 shell을 확인한다.
 - repository secret `BEBESTAT_SUPABASE_URL`, `BEBESTAT_SUPABASE_PUBLISHABLE_KEY`를 설정하면 같은 workflow가 Auth와 Data API도 확인한다.
-- 환경 변수는 새 `BEBESTAT_*` 이름을 우선 사용한다. 전환 중에는 기존 이름의 값도 지원한다. 초대 서명 키와 수유 알림 cron 키의 이름을 옮길 때는 기존 값을 사용한다. cron 키는 Supabase Vault의 값과 일치해야 한다.
+- 운영 환경 변수는 `BEBESTAT_*` 이름을 사용한다. 초대 서명 키와 수유 알림 cron 키의 이름을 옮길 때는 기존 값을 사용한다. cron 키는 Supabase Vault의 값과 일치해야 한다.
 - workflow 실패 알림에는 건강정보·이메일·record payload를 넣지 않는다.
 - Supabase schema/RPC/RLS 변경은 local `npm run db:test`와 GitHub `Database security`가 모두 성공한 뒤 production에 적용한다.
 - 동기화 코드를 바꾼 배포만 Supabase dashboard의 API 요청량, DB CPU, 5xx를 배포 직후 수동 확인한다. 가족 beta에서 별도 유료 관측 stack은 운영하지 않는다.
@@ -38,8 +38,8 @@
 ### 수유 알림 최초 설정
 
 1. `web-push generate-vapid-keys`로 한 쌍을 만들고 Vercel에 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT=https://bebestat.vercel.app`, 무작위 `BEBESTAT_NOTIFICATION_CRON_SECRET`을 설정한다.
-2. Supabase Vault에 production URL을 `haruwa_app_url`, 같은 cron secret을 `haruwa_notification_cron_secret` 이름으로 저장한다.
-3. migration 적용 뒤 service role로 `select public.configure_feeding_notification_jobs();`를 한 번 실행한다. `cron.job`에서 1분 발송 job과 매일 03:17 UTC cleanup job이 각각 하나인지 확인한다.
+2. Supabase Vault에 production URL을 `bebestat_app_url`, 같은 cron secret을 `bebestat_notification_cron_secret` 이름으로 저장한다.
+3. migration 적용 뒤 service role로 `select public.configure_feeding_notification_jobs();`를 한 번 실행한다. `cron.job`에서 `bebestat-feeding-notifications`가 1분마다, `bebestat-feeding-notification-cleanup`이 매일 03:17 UTC에 실행되도록 각각 하나씩 등록되었는지 확인한다.
 4. 발송 실패를 조사할 때 `feeding_notification_deliveries`의 식별자·상태·HTTP code만 확인한다. endpoint나 key를 출력하거나 알림 문구·아이 이름을 별도 log에 남기지 않는다.
 5. 장애 시 두 cron job을 먼저 중지한다. 기록 원자료와 활성 구독은 삭제하지 않으며, 전달 이력·비활성 구독 cleanup은 14일·회당 500건 상한을 유지한다.
 

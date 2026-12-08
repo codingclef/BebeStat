@@ -66,8 +66,7 @@ describe("OTP beta authorization", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it("uses the BebeStat owner list before the legacy list", async () => {
-    vi.stubEnv("HARUWA_BETA_ALLOWED_EMAILS", "legacy-owner@example.com");
+  it("marks a new allowed owner with BebeStat onboarding metadata", async () => {
     mocks.adminClient.auth.admin.createUser.mockResolvedValue({ data: { user: { id: "new-owner" } }, error: null });
 
     const response = await POST(request("owner@example.com"));
@@ -77,7 +76,7 @@ describe("OTP beta authorization", () => {
     expect(mocks.adminClient.auth.admin.createUser).toHaveBeenCalledWith({
       email: "owner@example.com",
       email_confirm: true,
-      app_metadata: { haruwa_onboarding: "OWNER" },
+      app_metadata: { bebestat_onboarding: "OWNER" },
     });
   });
 
