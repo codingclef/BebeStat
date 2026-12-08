@@ -5,7 +5,7 @@
 
 ## 평상시
 
-- GitHub `Production health`가 6시간마다 대표 주소와 기존 설치 주소의 앱 shell을 확인한다.
+- GitHub `Production health`가 6시간마다 운영 앱 shell을 확인한다.
 - repository secret `BEBESTAT_SUPABASE_URL`, `BEBESTAT_SUPABASE_PUBLISHABLE_KEY`를 설정하면 같은 workflow가 Auth와 Data API도 확인한다.
 - 환경 변수는 새 `BEBESTAT_*` 이름을 우선 사용한다. 전환 중에는 기존 이름의 값도 지원한다. 초대 서명 키와 수유 알림 cron 키의 이름을 옮길 때는 기존 값을 사용한다. cron 키는 Supabase Vault의 값과 일치해야 한다.
 - workflow 실패 알림에는 건강정보·이메일·record payload를 넣지 않는다.
@@ -37,7 +37,7 @@
 
 ### 수유 알림 최초 설정
 
-1. `web-push generate-vapid-keys`로 한 쌍을 만들고 Vercel에 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT=https://haruwa.vercel.app`, 무작위 `BEBESTAT_NOTIFICATION_CRON_SECRET`을 설정한다.
+1. `web-push generate-vapid-keys`로 한 쌍을 만들고 Vercel에 `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, `WEB_PUSH_SUBJECT=https://bebestat.vercel.app`, 무작위 `BEBESTAT_NOTIFICATION_CRON_SECRET`을 설정한다.
 2. Supabase Vault에 production URL을 `haruwa_app_url`, 같은 cron secret을 `haruwa_notification_cron_secret` 이름으로 저장한다.
 3. migration 적용 뒤 service role로 `select public.configure_feeding_notification_jobs();`를 한 번 실행한다. `cron.job`에서 1분 발송 job과 매일 03:17 UTC cleanup job이 각각 하나인지 확인한다.
 4. 발송 실패를 조사할 때 `feeding_notification_deliveries`의 식별자·상태·HTTP code만 확인한다. endpoint나 key를 출력하거나 알림 문구·아이 이름을 별도 log에 남기지 않는다.
@@ -57,3 +57,8 @@
 - 자동 원격 백업과 정기 복구 훈련
 - session 목록·원격 철회, owner 본인확인과 계정 복구
 - 전용 transaction email provider와 도메인
+
+### BebeStat 운영 주소와 저장소 이전
+
+- 운영 Supabase Auth의 기본 URL과 허용 주소를 `https://bebestat.vercel.app`으로 확인한다. Vault의 URL 값과 Vercel의 `WEB_PUSH_SUBJECT`도 새 주소를 사용한다. 인증과 수유 알림 라우트가 준비된 뒤 이전 Vercel 도메인 연결을 해제한다.
+- RPC 이름 migration을 운영 DB에 먼저 적용하고 상태 점검 두 이름과 실행 권한을 확인한 뒤 앱을 배포한다. 브라우저에 새 IndexedDB가 활성화된 뒤에는 이전 Vercel 배포로 복구하면 기존 데이터가 표시되지 않는다. 같은 저장소 이름을 유지하는 수정으로 복구한다. [ADR 0031](../decisions/0031-bebestat-storage-cutover.md)

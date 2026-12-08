@@ -76,13 +76,13 @@ begin
     or not exists (select 1 from public.list_care_revisions(family, 30) where entity_id = event_id and payload #>> '{extra,name}' = 'Vitamin D') then
     raise exception 'revision failed legacy visibility or detail preservation';
   end if;
-  delta := public.pull_haruwa_records(family, '-infinity', '00000000-0000-0000-0000-000000000000', 0);
+  delta := public.pull_bebestat_records(family, '-infinity', '00000000-0000-0000-0000-000000000000', 0);
   if jsonb_array_length(delta -> 'legacy') <> 0
     or jsonb_array_length(delta -> 'extras') <> 2
     or delta #>> '{extras,1,row,extra,name}' is distinct from 'Vitamin D' then
     raise exception 'unexpected scoped delta or retroactive name edit';
   end if;
-  if jsonb_array_length(public.pull_haruwa_records(family, '-infinity', '00000000-0000-0000-0000-000000000000', (delta #>> '{extras,1,sequence}')::bigint) -> 'extras') <> 0 then
+  if jsonb_array_length(public.pull_bebestat_records(family, '-infinity', '00000000-0000-0000-0000-000000000000', (delta #>> '{extras,1,sequence}')::bigint) -> 'extras') <> 0 then
     raise exception 'delta did not advance';
   end if;
   event := event || jsonb_build_object(
@@ -105,7 +105,7 @@ begin
   end if;
 
   begin
-    perform public.pull_haruwa_records(gen_random_uuid(), '-infinity', '00000000-0000-0000-0000-000000000000', 0);
+    perform public.pull_bebestat_records(gen_random_uuid(), '-infinity', '00000000-0000-0000-0000-000000000000', 0);
     raise exception 'unrelated family read was accepted';
   exception when insufficient_privilege then null;
   end;

@@ -263,10 +263,10 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
 
   useEffect(() => {
     if (!connectApi) return;
-    const client = getSupabaseClient();
     let cancelled = false;
 
     async function initializeRuntime() {
+      const client = await getSupabaseClient();
       if (!client) throw new Error("AI_UNAVAILABLE");
       const { data: auth, error: authError } = await client.auth.getSession();
       if (authError || !auth.session) throw new Error("AI_AUTH_REQUIRED");

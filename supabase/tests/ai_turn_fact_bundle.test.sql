@@ -5,7 +5,7 @@ select no_plan();
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_build_turn_facts(uuid,uuid,jsonb)',
+    'public.bebestat_ai_build_turn_facts(uuid,uuid,jsonb)',
     'execute'
   ),
   'browser role cannot build raw AI fact snapshots'
@@ -13,7 +13,7 @@ select ok(
 select ok(
   has_function_privilege(
     'service_role',
-    'public.haruwa_ai_build_turn_facts(uuid,uuid,jsonb)',
+    'public.bebestat_ai_build_turn_facts(uuid,uuid,jsonb)',
     'execute'
   ),
   'service role can build a bounded AI fact snapshot'
@@ -61,7 +61,7 @@ grant select, insert on ai_fact_test_ids to service_role;
 set local role service_role;
 
 select lives_ok(
-  $$select * from public.haruwa_ai_upsert_consent(
+  $$select * from public.bebestat_ai_upsert_consent(
     'e1000000-0000-4000-8000-000000000001', 'family-beta-v1', 'ko-KR'
   )$$,
   'fact owner accepts AI consent'
@@ -69,7 +69,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_fact_test_ids
     select 'child-thread', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'e1000000-0000-4000-8000-000000000001',
       'e2000000-0000-4000-8000-000000000001',
       'CHILD',
@@ -81,7 +81,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_fact_test_ids
     select 'child-turn', turn_id
-    from public.haruwa_ai_create_turn(
+    from public.bebestat_ai_create_turn(
       'e1000000-0000-4000-8000-000000000001',
       (select id from ai_fact_test_ids where label = 'child-thread'),
       'e4000000-0000-4000-8000-000000000001',
@@ -219,7 +219,7 @@ grant select, insert on ai_fact_test_bundle to service_role;
 set local role service_role;
 
 select throws_ok(
-  $$select public.haruwa_ai_build_turn_facts(
+  $$select public.bebestat_ai_build_turn_facts(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_fact_test_ids where label = 'child-turn'),
     '{"windows":["ROLLING_24H"],"metrics":[],"timeline_event_types":[],"timeline_limit":0,"guide_topics":[],"baby_id":"e3000000-0000-4000-8000-000000000001"}'::jsonb
@@ -230,7 +230,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$select public.haruwa_ai_build_turn_facts(
+  $$select public.bebestat_ai_build_turn_facts(
     'e1000000-0000-4000-8000-000000000002',
     (select id from ai_fact_test_ids where label = 'child-turn'),
     '{"windows":[],"metrics":[],"timeline_event_types":[],"timeline_limit":0,"guide_topics":[]}'::jsonb
@@ -242,7 +242,7 @@ select throws_ok(
 
 select lives_ok(
   $$insert into ai_fact_test_bundle
-    select 'first', public.haruwa_ai_build_turn_facts(
+    select 'first', public.bebestat_ai_build_turn_facts(
       'e1000000-0000-4000-8000-000000000001',
       (select id from ai_fact_test_ids where label = 'child-turn'),
       '{
@@ -374,7 +374,7 @@ values ('e5000000-0000-4000-8000-000000000009', true, false);
 
 set local role service_role;
 select is(
-  public.haruwa_ai_build_turn_facts(
+  public.bebestat_ai_build_turn_facts(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_fact_test_ids where label = 'child-turn'),
     '{"windows":[],"metrics":[],"timeline_event_types":[],"timeline_limit":0,"guide_topics":[]}'::jsonb
@@ -395,7 +395,7 @@ set local role service_role;
 select lives_ok(
   $$insert into ai_fact_test_ids
     select 'general-thread', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'e1000000-0000-4000-8000-000000000001',
       'e2000000-0000-4000-8000-000000000001',
       'GENERAL', null, 'family-beta-v1'
@@ -405,7 +405,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_fact_test_ids
     select 'general-turn', turn_id
-    from public.haruwa_ai_create_turn(
+    from public.bebestat_ai_create_turn(
       'e1000000-0000-4000-8000-000000000001',
       (select id from ai_fact_test_ids where label = 'general-thread'),
       'e4000000-0000-4000-8000-000000000002',
@@ -414,7 +414,7 @@ select lives_ok(
   'owner creates a separate GENERAL turn'
 );
 select throws_ok(
-  $$select public.haruwa_ai_build_turn_facts(
+  $$select public.bebestat_ai_build_turn_facts(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_fact_test_ids where label = 'general-turn'),
     '{"windows":[],"metrics":[],"timeline_event_types":[],"timeline_limit":0,"guide_topics":[]}'::jsonb
@@ -431,7 +431,7 @@ where family_id = 'e2000000-0000-4000-8000-000000000001'
 
 set local role service_role;
 select throws_ok(
-  $$select public.haruwa_ai_build_turn_facts(
+  $$select public.bebestat_ai_build_turn_facts(
     'e1000000-0000-4000-8000-000000000001',
     (select id from ai_fact_test_ids where label = 'child-turn'),
     '{"windows":[],"metrics":[],"timeline_event_types":[],"timeline_limit":0,"guide_topics":[]}'::jsonb

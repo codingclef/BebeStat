@@ -16,7 +16,7 @@ select ok(not has_table_privilege('anon', 'public.ai_messages', 'select'), 'anon
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_create_thread(uuid,uuid,text,uuid,text)',
+    'public.bebestat_ai_create_thread(uuid,uuid,text,uuid,text)',
     'execute'
   ),
   'browser role cannot execute the server-only thread creation RPC'
@@ -24,7 +24,7 @@ select ok(
 select ok(
   has_function_privilege(
     'service_role',
-    'public.haruwa_ai_create_thread(uuid,uuid,text,uuid,text)',
+    'public.bebestat_ai_create_thread(uuid,uuid,text,uuid,text)',
     'execute'
   ),
   'service role can execute the bounded thread creation RPC'
@@ -65,22 +65,22 @@ grant select, insert, update on ai_test_ids to authenticated, service_role;
 set local role service_role;
 
 select lives_ok(
-  $$select * from public.haruwa_ai_upsert_consent('a1000000-0000-4000-8000-000000000001', 'family-beta-v1', 'ko-KR')$$,
+  $$select * from public.bebestat_ai_upsert_consent('a1000000-0000-4000-8000-000000000001', 'family-beta-v1', 'ko-KR')$$,
   'first parent can accept the current AI consent'
 );
 select lives_ok(
-  $$select * from public.haruwa_ai_upsert_consent('b1000000-0000-4000-8000-000000000002', 'family-beta-v1', 'ja-JP')$$,
+  $$select * from public.bebestat_ai_upsert_consent('b1000000-0000-4000-8000-000000000002', 'family-beta-v1', 'ja-JP')$$,
   'second parent has an independent AI consent'
 );
 select lives_ok(
-  $$select * from public.haruwa_ai_upsert_consent('c1000000-0000-4000-8000-000000000003', 'family-beta-v1', 'ko-KR')$$,
+  $$select * from public.bebestat_ai_upsert_consent('c1000000-0000-4000-8000-000000000003', 'family-beta-v1', 'ko-KR')$$,
   'unrelated family owner can accept consent independently'
 );
 
 select lives_ok(
   $$insert into ai_test_ids
     select 'a-general', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'a1000000-0000-4000-8000-000000000001',
       'fa000000-0000-4000-8000-000000000001',
       'GENERAL', null, 'family-beta-v1'
@@ -90,7 +90,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_test_ids
     select 'a-child', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'a1000000-0000-4000-8000-000000000001',
       'fa000000-0000-4000-8000-000000000001',
       'CHILD', 'ba000000-0000-4000-8000-000000000001', 'family-beta-v1'
@@ -100,7 +100,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_test_ids
     select 'b-child', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'b1000000-0000-4000-8000-000000000002',
       'fa000000-0000-4000-8000-000000000001',
       'CHILD', 'ba000000-0000-4000-8000-000000000001', 'family-beta-v1'
@@ -110,7 +110,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_test_ids
     select 'c-general', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'c1000000-0000-4000-8000-000000000003',
       'fb000000-0000-4000-8000-000000000002',
       'GENERAL', null, 'family-beta-v1'
@@ -119,7 +119,7 @@ select lives_ok(
 );
 
 select throws_ok(
-  $$select * from public.haruwa_ai_create_thread(
+  $$select * from public.bebestat_ai_create_thread(
     'd1000000-0000-4000-8000-000000000004',
     'fa000000-0000-4000-8000-000000000001',
     'GENERAL', null, 'family-beta-v1'
@@ -129,7 +129,7 @@ select throws_ok(
   'a family member without personal consent cannot create a thread'
 );
 select throws_ok(
-  $$select * from public.haruwa_ai_create_thread(
+  $$select * from public.bebestat_ai_create_thread(
     'a1000000-0000-4000-8000-000000000001',
     'fa000000-0000-4000-8000-000000000001',
     'CHILD', 'bb000000-0000-4000-8000-000000000002', 'family-beta-v1'
@@ -139,7 +139,7 @@ select throws_ok(
   'a child thread cannot bind a baby from another family'
 );
 select throws_ok(
-  $$select * from public.haruwa_ai_create_thread(
+  $$select * from public.bebestat_ai_create_thread(
     'a1000000-0000-4000-8000-000000000001',
     'fa000000-0000-4000-8000-000000000001',
     null, null, 'family-beta-v1'
@@ -182,7 +182,7 @@ select is((select count(*) from public.ai_threads), 0::bigint, 'removing family 
 reset role;
 set local role service_role;
 select throws_ok(
-  $$select * from public.haruwa_ai_thread_context(
+  $$select * from public.bebestat_ai_thread_context(
     'b1000000-0000-4000-8000-000000000002',
     (select id from ai_test_ids where label = 'b-child')
   )$$,
@@ -197,7 +197,7 @@ values ('fa000000-0000-4000-8000-000000000001', 'b1000000-0000-4000-8000-0000000
 
 set local role service_role;
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-child'),
     null,
@@ -212,7 +212,7 @@ select throws_ok(
 select lives_ok(
   $$insert into ai_test_ids
     select 'a-turn', turn_id
-    from public.haruwa_ai_create_turn(
+    from public.bebestat_ai_create_turn(
       'a1000000-0000-4000-8000-000000000001',
       (select id from ai_test_ids where label = 'a-child'),
       'ca000000-0000-4000-8000-000000000001',
@@ -228,7 +228,7 @@ select is(
   'new turn has exactly one user message'
 );
 select results_eq(
-  $$select created from public.haruwa_ai_create_turn(
+  $$select created from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-child'),
     'ca000000-0000-4000-8000-000000000001',
@@ -245,7 +245,7 @@ select is(
   'idempotent retry leaves one turn row'
 );
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-child'),
     'ca000000-0000-4000-8000-000000000002',
@@ -258,7 +258,7 @@ select throws_ok(
   'a thread cannot have two active turns'
 );
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-general'),
     'ca000000-0000-4000-8000-000000000005',
@@ -273,7 +273,7 @@ select throws_ok(
 select lives_ok(
   $$insert into ai_test_ids
     select 'b-turn', turn_id
-    from public.haruwa_ai_create_turn(
+    from public.bebestat_ai_create_turn(
       'b1000000-0000-4000-8000-000000000002',
       (select id from ai_test_ids where label = 'b-child'),
       'cb000000-0000-4000-8000-000000000001',
@@ -284,7 +284,7 @@ select lives_ok(
   'a second parent can hold the second active family turn'
 );
 select lives_ok(
-  $$select * from public.haruwa_ai_upsert_consent(
+  $$select * from public.bebestat_ai_upsert_consent(
     'd1000000-0000-4000-8000-000000000004',
     'family-beta-v1',
     'ko-KR'
@@ -294,7 +294,7 @@ select lives_ok(
 select lives_ok(
   $$insert into ai_test_ids
     select 'd-general', thread_id
-    from public.haruwa_ai_create_thread(
+    from public.bebestat_ai_create_thread(
       'd1000000-0000-4000-8000-000000000004',
       'fa000000-0000-4000-8000-000000000001',
       'GENERAL', null, 'family-beta-v1'
@@ -302,7 +302,7 @@ select lives_ok(
   'third family member can create an isolated thread'
 );
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'd1000000-0000-4000-8000-000000000004',
     (select id from ai_test_ids where label = 'd-general'),
     'cd000000-0000-4000-8000-000000000001',
@@ -365,7 +365,7 @@ select
   clock_timestamp()
 from generate_series(1, 14);
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-general'),
     'ca000000-0000-4000-8000-000000000006',
@@ -389,7 +389,7 @@ select
   clock_timestamp()
 from generate_series(1, 9);
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'd1000000-0000-4000-8000-000000000004',
     (select id from ai_test_ids where label = 'd-general'),
     'cd000000-0000-4000-8000-000000000002',
@@ -448,7 +448,7 @@ set local role service_role;
 update public.ai_threads set archived_at = clock_timestamp()
 where id = (select id from ai_test_ids where label = 'a-general');
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-general'),
     'ca000000-0000-4000-8000-000000000003',
@@ -460,14 +460,14 @@ select throws_ok(
 );
 
 select ok(
-  public.haruwa_ai_revoke_consent(
+  public.bebestat_ai_revoke_consent(
     'a1000000-0000-4000-8000-000000000001',
     'family-beta-v1'
   ),
   'user can revoke the active consent through the server workflow'
 );
 select throws_ok(
-  $$select * from public.haruwa_ai_create_turn(
+  $$select * from public.bebestat_ai_create_turn(
     'a1000000-0000-4000-8000-000000000001',
     (select id from ai_test_ids where label = 'a-child'),
     'ca000000-0000-4000-8000-000000000004',
@@ -514,7 +514,7 @@ select
 from public.ai_turns
 where id = 'ce000000-0000-4000-8000-000000000001';
 
-select is(public.haruwa_ai_cleanup_expired(1), 1, 'bounded cleanup deletes one expired turn');
+select is(public.bebestat_ai_cleanup_expired(1), 1, 'bounded cleanup deletes one expired turn');
 select is(
   (select count(*) from public.ai_messages where turn_id = 'ce000000-0000-4000-8000-000000000001'),
   0::bigint,

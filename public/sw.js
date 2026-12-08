@@ -1,4 +1,4 @@
-const CACHE_NAME = "haruwa-app-shell-v9";
+const CACHE_NAME = "bebestat-app-shell-v10";
 const APP_SHELL = [
   "/",
   "/rescue",
@@ -59,7 +59,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith("haruwa-app-shell-") && key !== CACHE_NAME)
+      keys.filter((key) => /^((haruwa)|(bebestat))-app-shell-/.test(key) && key !== CACHE_NAME)
         .map((key) => caches.delete(key)),
     )),
   );
@@ -78,6 +78,13 @@ self.addEventListener("message", (event) => {
       return url.origin !== self.location.origin || !["/", "/rescue"].includes(url.pathname) || active.has(client.id);
     });
     event.ports[0].postMessage(ready);
+  }));
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data !== "CHECK_BEBESTAT_STORAGE_CUTOVER" || !event.source?.id || !event.ports[0]) return;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+    event.ports[0].postMessage(windows.length === 1 && windows[0].id === event.source.id);
   }));
 });
 

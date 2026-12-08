@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CareRepository } from "./care-repository";
 import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "./domain";
 import { LOCAL_SCOPE_ID } from "./domain";
-import { getHaruwaDatabase } from "./local-db";
+import { getHaruwaDatabase } from "./device-database";
 import { requestPersistentStorage } from "./storage-persistence";
 
 const emptySnapshot: CareSnapshot = {
@@ -31,12 +31,13 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const repository = new CareRepository(getHaruwaDatabase(), scopeId, actorId);
-    repositoryRef.current = repository;
     let cancelled = false;
     let subscription: { unsubscribe: () => void } | null = null;
-    void repository.initialize().then(() => {
+    void getHaruwaDatabase().then(async (db) => {
+      const repository = new CareRepository(db, scopeId, actorId);
+      await repository.initialize();
       if (cancelled) return;
+      repositoryRef.current = repository;
       void requestPersistentStorage();
       subscription = liveQuery(() => repository.snapshot()).subscribe({
         next: (nextSnapshot) => {

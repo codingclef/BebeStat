@@ -10,7 +10,7 @@ function applicationServerKey(value: string) {
 }
 
 async function accessToken() {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClient();
   const { data } = await client?.auth.getSession() ?? { data: { session: null } };
   if (!data.session) throw new Error("AUTH_REQUIRED");
   return data.session.access_token;

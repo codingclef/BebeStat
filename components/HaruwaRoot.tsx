@@ -3,13 +3,13 @@
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
 import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
 import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
 import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyIdentity } from "@/lib/family-identity-cache";
-import { getHaruwaDatabase } from "@/lib/local-db";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
+import { clearRetiredDeviceRecords, getHaruwaDatabase } from "@/lib/device-database";
+import { clearRetiredAuthSession, getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { disableFeedingNotifications } from "@/lib/feeding-notifications-client";
 import { clearOutfitFeedback } from "@/lib/outfit-feedback";
 import { HaruwaApp } from "./HaruwaApp";
@@ -18,8 +18,7 @@ type FamilyIdentity = { familyId: string; role: FamilyRole; members: FamilyRecor
 type OfflineActor = { userId: string; email: string };
 type InviteResponse = { code: string; expiresAt: string; invitedEmail: string };
 
-function AuthScreen({ locale, onLocale }: { locale: Locale; onLocale: (locale: Locale) => void }) {
-  const client = getSupabaseClient();
+function AuthScreen({ client, locale, onLocale }: { client: SupabaseClient; locale: Locale; onLocale: (locale: Locale) => void }) {
   const [email, setEmail] = useState("");
   const [token, setToken] = useState("");
   const [step, setStep] = useState<"email" | "otp">("email");
@@ -115,7 +114,7 @@ function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }:
 
 export function HaruwaRoot({ appVersion }: { appVersion: string }) {
   const configured = isSupabaseConfigured();
-  const client = getSupabaseClient();
+  const [client, setClient] = useState<SupabaseClient | null>(null);
   const [locale, setLocale] = useState<Locale>("ko");
   const [session, setSession] = useState<Session | null>(null);
   const [offlineActor, setOfflineActor] = useState<OfflineActor | null>(null);
@@ -146,6 +145,18 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
   useEffect(() => {
     document.documentElement.lang = documentLanguage(locale);
   }, [locale]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void getSupabaseClient()?.then((next) => {
+      if (!cancelled) setClient(next);
+    }).catch((cause: unknown) => {
+      if (cancelled) return;
+      setError(cause instanceof Error ? cause.message : "가족 기록을 불러오지 못했어요");
+      setReady(true);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!client) return;
@@ -211,7 +222,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
       const { data: memberRows, error: membersError } = await client!.from("family_members").select("user_id, role").eq("family_id", identity.familyId).order("joined_at");
       if (membersError) throw membersError;
       const members = (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole }));
-      await CareRepository.adoptLocalScope(getHaruwaDatabase(), identity.familyId);
+      await CareRepository.adoptLocalScope(await getHaruwaDatabase(), identity.familyId);
       if (!cancelled) {
         const nextFamily = { ...identity, members };
         setFamily(nextFamily);
@@ -236,10 +247,16 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
 
   async function signOut() {
     if (!client) return;
+    const db = await getHaruwaDatabase();
     if (family) {
-      await CareRepository.purgeScope(getHaruwaDatabase(), family.familyId);
+      await CareRepository.assertScopeHasNoPendingRecords(db, family.familyId);
+    }
+    await clearRetiredDeviceRecords(db);
+    if (family) {
+      await CareRepository.purgeScope(db, family.familyId);
       try { clearOutfitFeedback(window.localStorage, family.familyId); } catch { /* Device storage access can be blocked. */ }
     }
+    try { clearRetiredAuthSession(window.localStorage); } catch { /* Device storage access can be blocked. */ }
     await disableFeedingNotifications(true).catch(() => undefined);
     clearCachedFamilyIdentity(window.localStorage);
     if (session) await client.auth.signOut();
@@ -275,7 +292,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
         };
         throw new Error(messages[result.code ?? ""]?.[locale] ?? (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
       }
-      await CareRepository.adoptLocalScope(getHaruwaDatabase(), result.familyId);
+      await CareRepository.adoptLocalScope(await getHaruwaDatabase(), result.familyId);
       const { data: memberRows, error: membersError } = await client.from("family_members").select("user_id, role").eq("family_id", result.familyId).order("joined_at");
       if (membersError) throw membersError;
       const nextFamily: FamilyIdentity = { familyId: result.familyId, role: "parent", members: (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole })) };
@@ -317,7 +334,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
 
   if (!configured) return <HaruwaApp appVersion={appVersion} />;
   if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src={appIcon} unoptimized alt="" width="64" height="64" preload /><strong>BebeStat</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
-  if (!session && !offlineActor) return <div className="prototype-root login-root" data-theme="light"><div className="app-frame"><AuthScreen locale={locale} onLocale={changeLocale} /></div></div>;
+  if (!session && !offlineActor && client) return <div className="prototype-root login-root" data-theme="light"><div className="app-frame"><AuthScreen client={client} locale={locale} onLocale={changeLocale} /></div></div>;
   if (needsInvite && session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   const actorId = session?.user.id ?? offlineActor?.userId ?? null;

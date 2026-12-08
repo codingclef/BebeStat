@@ -1,7 +1,7 @@
 "use client";
 
 import type { DiaperDetail, FeedingDetail, FeedingSegment, ExtraRecord, LocalConflict, MeasurementDetail, ObservationCode, SleepKind, UpdateEventInput } from "./domain";
-import { getHaruwaDatabase } from "./local-db";
+import { getHaruwaDatabase } from "./device-database";
 import { getSupabaseClient } from "./supabase-client";
 import { isExtraEventType, isExtraRecord, isSolidFoodNote } from "./extra-record";
 import { extraStorageVersion } from "./extra-storage";
@@ -164,7 +164,7 @@ export function revisionToUpdateEventInput(payload: unknown): RecoverableRevisio
 }
 
 export async function loadRevisionHistory(scopeId: string, requestedLimit = 30): Promise<RevisionHistoryRow[]> {
-  const client = getSupabaseClient();
+  const client = await getSupabaseClient();
   if (!client) throw new Error("Supabase 연결 설정이 없어요");
   const limit = Math.min(30, Math.max(1, Math.floor(requestedLimit)));
   const storageVersion = await extraStorageVersion(scopeId);
@@ -185,7 +185,7 @@ export async function loadRevisionHistory(scopeId: string, requestedLimit = 30):
 }
 
 export async function loadUnresolvedConflicts(scopeId: string): Promise<LocalConflict[]> {
-  return getHaruwaDatabase().localConflicts.where("scopeId").equals(scopeId)
+  return (await getHaruwaDatabase()).localConflicts.where("scopeId").equals(scopeId)
     .filter((conflict) => !conflict.resolvedAt)
     .limit(20)
     .toArray();

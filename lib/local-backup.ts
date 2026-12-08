@@ -1,3 +1,4 @@
+import type Dexie from "dexie";
 import type {
   Baby,
   CareEvent,
@@ -20,6 +21,7 @@ import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
 import type { HaruwaDatabase } from "./local-db";
+import { readDeviceDatabaseForBackup } from "./device-database";
 
 const BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
 const ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
@@ -198,63 +200,51 @@ async function deriveBackupKey(password: string, salt: Uint8Array, usage: KeyUsa
   );
 }
 
-export async function collectLocalBackup(db: HaruwaDatabase): Promise<LocalBackupPayload> {
-  const tables = await db.transaction(
-    "r",
-    [
-      db.babies,
-      db.careEvents,
-      db.feedingDetails,
-      db.feedingSegments,
-      db.diaperDetails,
-      db.measurementDetails,
-      db.healthObservationItems,
-      db.appState,
-      db.localMutations,
-      db.syncStates,
-      db.localConflicts,
-      db.extraCareEvents,
-      db.extraMutations,
-      db.supplementPresets,
-      db.solidFoodEvents,
-      db.solidFoodPresets,
-      db.solidFoodMutations,
-    ],
-    async () => {
-      const babies = await db.babies.toArray();
-      const scopesByBaby = new Map(babies.map((baby) => [baby.id, baby.scopeId]));
-      const extraCareEvents = await db.extraCareEvents.filter((event) => scopesByBaby.get(event.babyId) === event.scopeId
-        && (!event.deletedAt || (event.endedAt === null && isExtraRecord(event.extra, event.eventType)))).toArray();
-      const supplementPresets = await db.supplementPresets.filter((preset) => scopesByBaby.get(preset.babyId) === preset.scopeId).toArray();
-      const [foodEvents, solidFoodPresets] = await Promise.all([
-        db.solidFoodEvents.filter((event) => scopesByBaby.get(event.babyId) === event.scopeId && (!event.deletedAt
-          || (event.endedAt === null && isExtraRecord(event.extra, event.eventType) && isSolidFoodNote(event.note)))).toArray(),
-        db.solidFoodPresets.filter((preset) => scopesByBaby.get(preset.babyId) === preset.scopeId).toArray(),
-      ]);
-      const extraIds = new Set([...extraCareEvents, ...supplementPresets].map(({ id }) => id));
-      const foodScopeById = new Map([...foodEvents, ...solidFoodPresets].map(({ id, scopeId }) => [id, scopeId]));
-      return {
-        babies,
-        careEvents: [...await db.careEvents.toArray(), ...extraCareEvents, ...foodEvents],
-        supplementPresets,
-        solidFoodPresets,
-        feedingDetails: await db.feedingDetails.toArray(),
-        feedingSegments: await db.feedingSegments.toArray(),
-        diaperDetails: await db.diaperDetails.toArray(),
-        measurementDetails: await db.measurementDetails.toArray(),
-        healthObservationItems: await db.healthObservationItems.toArray(),
-        appState: await db.appState.toArray(),
-        localMutations: [
-          ...await db.localMutations.toArray(),
-          ...await db.extraMutations.filter((edit) => extraIds.has(edit.entityId)).toArray(),
-          ...await db.solidFoodMutations.filter((edit) => foodScopeById.get(edit.entityId) === edit.scopeId).toArray(),
-        ],
-        syncStates: await db.syncStates.toArray(),
-        localConflicts: await db.localConflicts.toArray(),
-      };
-    },
-  );
+export async function collectLocalBackup(db: Dexie, prefix = ""): Promise<LocalBackupPayload> {
+  const backupStores = [
+    "babies", "careEvents", "feedingDetails", "feedingSegments", "diaperDetails", "measurementDetails",
+    "healthObservationItems", "appState", "localMutations", "syncStates", "localConflicts", "extraCareEvents",
+    "extraMutations", "supplementPresets", "solidFoodEvents", "solidFoodPresets", "solidFoodMutations",
+  ];
+  await db.open();
+  const names = new Set(db.tables.map(({ name }) => name));
+  const stores = backupStores.map((name) => prefix + name).filter((name) => names.has(name));
+  function read<T>(name: string): Promise<T[]> {
+    return names.has(prefix + name) ? db.table<T>(prefix + name).toArray() : Promise.resolve([]);
+  }
 
+  async function readTables() {
+    const babies = await read<Baby>("babies");
+    const scopesByBaby = new Map(babies.map((baby) => [baby.id, baby.scopeId]));
+    const extraCareEvents = (await read<CareEvent>("extraCareEvents")).filter((event) => scopesByBaby.get(event.babyId) === event.scopeId
+      && (!event.deletedAt || (event.endedAt === null && isExtraRecord(event.extra, event.eventType))));
+    const supplementPresets = (await read<SupplementPreset>("supplementPresets")).filter((preset) => scopesByBaby.get(preset.babyId) === preset.scopeId);
+    const foodEvents = (await read<CareEvent>("solidFoodEvents")).filter((event) => scopesByBaby.get(event.babyId) === event.scopeId && (!event.deletedAt
+      || (event.endedAt === null && isExtraRecord(event.extra, event.eventType) && isSolidFoodNote(event.note))));
+    const solidFoodPresets = (await read<SupplementPreset>("solidFoodPresets")).filter((preset) => scopesByBaby.get(preset.babyId) === preset.scopeId);
+    const extraIds = new Set([...extraCareEvents, ...supplementPresets].map(({ id }) => id));
+    const foodScopeById = new Map([...foodEvents, ...solidFoodPresets].map(({ id, scopeId }) => [id, scopeId]));
+    return {
+      babies,
+      careEvents: [...await read<CareEvent>("careEvents"), ...extraCareEvents, ...foodEvents],
+      supplementPresets,
+      solidFoodPresets,
+      feedingDetails: await read<FeedingDetail>("feedingDetails"),
+      feedingSegments: await read<FeedingSegment>("feedingSegments"),
+      diaperDetails: await read<DiaperDetail>("diaperDetails"),
+      measurementDetails: await read<MeasurementDetail>("measurementDetails"),
+      healthObservationItems: await read<HealthObservationItem>("healthObservationItems"),
+      appState: await read<LocalAppState>("appState"),
+      localMutations: [
+        ...await read<LocalMutation>("localMutations"),
+        ...(await read<LocalMutation>("extraMutations")).filter((edit) => extraIds.has(edit.entityId)),
+        ...(await read<LocalMutation>("solidFoodMutations")).filter((edit) => foodScopeById.get(edit.entityId) === edit.scopeId),
+      ],
+      syncStates: await read<LocalSyncState>("syncStates"),
+      localConflicts: await read<LocalConflict>("localConflicts"),
+    };
+  }
+  const tables = stores.length ? await db.transaction("r", stores, readTables) : await readTables();
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -262,6 +252,10 @@ export async function collectLocalBackup(db: HaruwaDatabase): Promise<LocalBacku
     database: { name: db.name, schemaVersion: db.verno },
     tables,
   };
+}
+
+export function collectDeviceBackup(): Promise<LocalBackupPayload> {
+  return readDeviceDatabaseForBackup(collectLocalBackup);
 }
 
 export function summarizeLocalBackup(backup: LocalBackupPayload): LocalBackupSummary {

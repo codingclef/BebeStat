@@ -1,6 +1,6 @@
 import { LOCAL_SCOPE_ID } from "./domain";
 
-export const EXTRA_STORAGE_WORKER_URL = "/sw.js?records=10";
+export const EXTRA_STORAGE_WORKER_URL = "/sw.js?records=10&storage=bebestat";
 export type ExtraStorageVersion = 0 | 8 | 9 | 10;
 
 export async function extraStorageVersion(scopeId: string): Promise<ExtraStorageVersion> {
@@ -9,7 +9,7 @@ export async function extraStorageVersion(scopeId: string): Promise<ExtraStorage
     const registration = await navigator.serviceWorker?.getRegistration("/");
     const worker = registration?.active;
     if (!worker) return 0;
-    const version = worker.scriptURL.endsWith(EXTRA_STORAGE_WORKER_URL) ? 10
+    const version = worker.scriptURL.endsWith(EXTRA_STORAGE_WORKER_URL) || worker.scriptURL.endsWith("/sw.js?records=10") ? 10
       : worker.scriptURL.endsWith("/sw.js?records=9") ? 9 : worker.scriptURL.endsWith("/sw.js?records=8") ? 8 : 0;
     if (version === 0) return 0;
     return await new Promise<boolean>((resolve) => {

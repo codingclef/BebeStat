@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     }
 
     const { user, adminClient } = await authenticateAiRequest(request);
-    const { data, error } = await adminClient.rpc("haruwa_ai_create_thread_v2", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_create_thread_v2", {
       p_user_id: user.id,
       p_family_id: body.familyId,
       p_scope: body.scope,

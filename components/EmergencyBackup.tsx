@@ -5,13 +5,12 @@ import appIcon from "@/public/bebestat-icon-192.png";
 import { useEffect, useMemo, useState } from "react";
 import {
   backupFileName,
-  collectLocalBackup,
+  collectDeviceBackup,
   encryptLocalBackup,
   LAST_BACKUP_AT_STORAGE_KEY,
   summarizeLocalBackup,
   type LocalBackupPayload,
 } from "@/lib/local-backup";
-import { getHaruwaDatabase } from "@/lib/local-db";
 
 type PreparedBackup = { file: File; url: string };
 
@@ -46,7 +45,7 @@ export function EmergencyBackup() {
 
   useEffect(() => {
     let cancelled = false;
-    void collectLocalBackup(getHaruwaDatabase())
+    void collectDeviceBackup()
       .then((value) => { if (!cancelled) setBackup(value); })
       .catch(() => { if (!cancelled) setError("이 기기의 기록을 읽지 못했어요. 앱을 삭제하지 말고 알려주세요."); });
     return () => { cancelled = true; };
@@ -65,7 +64,7 @@ export function EmergencyBackup() {
     setError("");
     setMessage("");
     try {
-      const latest = await collectLocalBackup(getHaruwaDatabase());
+      const latest = await collectDeviceBackup();
       const encrypted = await encryptLocalBackup(latest, password);
       const blob = new Blob([JSON.stringify(encrypted)], { type: "application/json" });
       const file = new File([blob], backupFileName(latest.exportedAt), { type: "application/json" });

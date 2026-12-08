@@ -4,7 +4,7 @@ import { liveQuery } from "dexie";
 import { useEffect, useState } from "react";
 import { CareRepository, type TimelineSnapshot } from "./care-repository";
 import type { CareEvent } from "./domain";
-import { getHaruwaDatabase } from "./local-db";
+import { getHaruwaDatabase } from "./device-database";
 
 const emptyTimeline: TimelineSnapshot = {
   events: [],
@@ -22,12 +22,19 @@ export function useTimelineData(scopeId: string, babyId: string | null, from: nu
 
   useEffect(() => {
     if (!babyId) return;
-    const repository = new CareRepository(getHaruwaDatabase(), scopeId);
-    const subscription = liveQuery(() => repository.timelineSnapshot(babyId, from, eventType)).subscribe({
-      next: (snapshot) => setResult({ key: queryKey, snapshot }),
-      error: () => setResult({ key: queryKey, snapshot: emptyTimeline }),
+    let cancelled = false;
+    let subscription: { unsubscribe: () => void } | undefined;
+    void getHaruwaDatabase().then((db) => {
+      if (cancelled) return;
+      const repository = new CareRepository(db, scopeId);
+      subscription = liveQuery(() => repository.timelineSnapshot(babyId, from, eventType)).subscribe({
+        next: (snapshot) => setResult({ key: queryKey, snapshot }),
+        error: () => setResult({ key: queryKey, snapshot: emptyTimeline }),
+      });
+    }).catch(() => {
+      if (!cancelled) setResult({ key: queryKey, snapshot: emptyTimeline });
     });
-    return () => subscription.unsubscribe();
+    return () => { cancelled = true; subscription?.unsubscribe(); };
   }, [babyId, eventType, from, queryKey, scopeId]);
 
   return result.key === queryKey ? result.snapshot : emptyTimeline;

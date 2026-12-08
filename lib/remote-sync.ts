@@ -6,7 +6,8 @@ import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, Feeding
 import { createUuidV7, nowIso } from "./domain";
 import { CareRepository, clearRejectedPresetsForArchivedBaby } from "./care-repository";
 import { findCareValidationIssue } from "./care-validation";
-import { getHaruwaDatabase, type HaruwaDatabase } from "./local-db";
+import { getHaruwaDatabase } from "./device-database";
+import type { HaruwaDatabase } from "./local-db";
 import { LOCAL_VALIDATION_ERROR_PREFIX } from "./measurement-validation";
 import { getSupabaseClient } from "./supabase-client";
 import { extraStorageVersion, type ExtraStorageVersion } from "./extra-storage";
@@ -411,7 +412,7 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
   if (Date.now() - lastCheckedAt < 21_600_000) return;
 
   const startedAt = Date.now();
-  const { data, error } = await client.rpc("haruwa_server_time");
+  const { data, error } = await client.rpc("bebestat_server_time");
   const finishedAt = Date.now();
   if (error || typeof data !== "string") return;
   const serverTime = new Date(data).getTime();
@@ -526,7 +527,7 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
   if (!babyRows?.length || !await db.appState.get(scopeId)) return;
   const state = await db.syncStates.get(scopeId);
   const cursor = storageVersion >= 9 ? "extraPulledSequenceV2" : "extraPulledSequence";
-  const { data, error } = await client.rpc(storageVersion >= 9 ? "pull_haruwa_records_v2" : "pull_haruwa_records", {
+  const { data, error } = await client.rpc(storageVersion >= 9 ? "pull_bebestat_records_v2" : "pull_bebestat_records", {
     p_family_id: scopeId,
     p_updated_at: state?.lastPulledUpdatedAt ?? "1970-01-01T00:00:00.000Z",
     p_event_id: state?.lastPulledId ?? "00000000-0000-0000-0000-000000000000",
@@ -580,13 +581,14 @@ export async function synchronizeScope(db: HaruwaDatabase, client: SupabaseClien
 export function useRemoteSync(scopeId: string | null) {
   const running = useRef<Promise<void> | null>(null);
   const syncNow = useCallback((options: { manual?: boolean } = {}): Promise<void> => {
-    const client = getSupabaseClient();
-    if (!scopeId || !client) return Promise.resolve();
+    if (!scopeId) return Promise.resolve();
     const activeSync = running.current;
     if (activeSync) return activeSync;
 
     const synchronize = async () => {
-      const db = getHaruwaDatabase();
+      const client = await getSupabaseClient();
+      if (!client) return;
+      const db = await getHaruwaDatabase();
       const state = await db.syncStates.get(scopeId);
       const now = Date.now();
       if (options.manual) {
