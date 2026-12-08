@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { clearRetiredDeviceRecords, openDeviceDatabase, openLegacyDatabase, readDeviceDatabaseForBackup } from "./device-database";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 import { collectDeviceBackup } from "./local-backup";
 import { browserAuthStorage, clearRetiredAuthSession, migrateAuthSession } from "./supabase-client";
 
@@ -36,7 +36,7 @@ describe("device storage cutover", () => {
     expect(await current.localMutations.get("pending")).toEqual(pending);
     expect(await current.feedingIntervals.get(["baby", "FORMULA"])).toEqual(interval);
     expect(await current.syncStates.get("family")).toEqual(cursor);
-    const cached = await new HaruwaDatabase("haruwa-local").open();
+    const cached = await new BebeStatDatabase("haruwa-local").open();
     await expect(cached.table("appState").put(active)).rejects.toMatchObject({ name: "DataError" });
     await expect(cached.table("feedingIntervals").put(interval)).rejects.toMatchObject({ name: "DataError" });
     cached.close();
@@ -74,12 +74,12 @@ describe("device storage cutover", () => {
   });
 
   it("restores the old stores after an aborted copy and retries on a later eligible launch", async () => {
-    const original = await new HaruwaDatabase("haruwa-local").open();
+    const original = await new BebeStatDatabase("haruwa-local").open();
     const record = { scopeId: "family", activeTimers: [] };
     await original.table("appState").put(record);
     original.close();
 
-    const target = await new HaruwaDatabase().open();
+    const target = await new BebeStatDatabase().open();
     await target.table("appState").put({ scopeId: "family", activeTimers: ["collision"] });
     target.close();
     const fallback = await openDeviceDatabase(async () => true);

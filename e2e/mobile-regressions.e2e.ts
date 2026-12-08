@@ -3,8 +3,8 @@ import { version } from "../package.json";
 
 async function configureDevice(page: Page, locale: "ko" | "ja" = "ko", theme: "light" | "dark" = "light") {
   await page.addInitScript(({ localeValue, themeValue }) => {
-    window.localStorage.setItem("haruwa-locale", localeValue);
-    window.localStorage.setItem("haruwa-theme", themeValue);
+    window.localStorage.setItem("bebestat-locale", localeValue);
+    window.localStorage.setItem("bebestat-theme", themeValue);
   }, { localeValue: locale, themeValue: theme });
 }
 
@@ -316,7 +316,7 @@ test("keeps outfit feedback quiet and changes a recommendation only after consen
   }
   await proposal.click();
   await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith("haruwa-outfit-feedback-v1:"));
+    const key = Object.keys(localStorage).find((name) => name.startsWith("bebestat-outfit-feedback-v1:"));
     if (!key) throw new Error("Missing outfit feedback fixture");
     localStorage.removeItem(key);
     window.dispatchEvent(new StorageEvent("storage", { key, storageArea: localStorage }));
@@ -500,8 +500,8 @@ test("imports old intervals explicitly and preserves them until a complete new c
   const readSaved = () => page.evaluate(() => [
     window.localStorage.getItem("haruwa-next-feeding-breast-minutes"),
     window.localStorage.getItem("haruwa-next-feeding-formula-minutes"),
-    window.localStorage.getItem("haruwa-next-feeding-breast-minutes-v2"),
-    window.localStorage.getItem("haruwa-next-feeding-formula-minutes-v2"),
+    window.localStorage.getItem("bebestat-next-feeding-breast-minutes-v2"),
+    window.localStorage.getItem("bebestat-next-feeding-formula-minutes-v2"),
   ]);
   await page.reload();
   await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
@@ -2286,7 +2286,7 @@ test("uses three home columns and lets each solid food record be reopened from a
   await expect(quick.getByRole("button")).toHaveText([
     "모유 수유 시작", "젖병 수유", "이유식・간식", "수면 시작", "소변", "대변", "영양제", "키·몸무게", "다른 기록",
   ]);
-  expect(await quick.evaluate((grid) => new Set([...grid.children].map((button) => button.getBoundingClientRect().top)).size)).toBe(3);
+  await expect.poll(() => quick.evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(" ").length)).toBe(3);
 
   const openFood = () => quick.getByRole("button", { name: "이유식・간식", exact: true }).click();
   await openFood();

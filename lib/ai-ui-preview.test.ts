@@ -6,7 +6,6 @@ describe("AI UI preview gate", () => {
 
   it("stays closed unless the server flag is explicitly true", () => {
     vi.stubEnv("BEBESTAT_AI_UI_PREVIEW_ENABLED", undefined);
-    vi.stubEnv("HARUWA_AI_UI_PREVIEW_ENABLED", undefined);
     expect(isAiUiPreviewEnabled()).toBe(false);
     expect(isAiUiPreviewEnabled("")).toBe(false);
     expect(isAiUiPreviewEnabled("false")).toBe(false);

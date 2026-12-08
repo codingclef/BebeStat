@@ -20,19 +20,21 @@ import { isMeasurementValueValid } from "./measurement-validation";
 import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
-import type { HaruwaDatabase } from "./local-db";
+import type { BebeStatDatabase } from "./local-db";
 import { readDeviceDatabaseForBackup } from "./device-database";
 
-const BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
-const ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
+const BACKUP_FORMAT = "BEBESTAT_LOCAL_BACKUP";
+const LEGACY_BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
+const ENCRYPTED_BACKUP_FORMAT = "BEBESTAT_ENCRYPTED_BACKUP";
+const LEGACY_ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
 const BACKUP_VERSION = 3;
 type BackupVersion = 1 | 2 | typeof BACKUP_VERSION;
 const PBKDF2_ITERATIONS = 250_000;
 
-export const LAST_BACKUP_AT_STORAGE_KEY = "haruwa-last-backup-at";
+export const LAST_BACKUP_AT_STORAGE_KEY = "bebestat-last-backup-at";
 
 export type LocalBackupPayload = {
-  format: typeof BACKUP_FORMAT;
+  format: typeof BACKUP_FORMAT | typeof LEGACY_BACKUP_FORMAT;
   version: BackupVersion;
   exportedAt: string;
   database: {
@@ -59,7 +61,7 @@ export type LocalBackupPayload = {
 };
 
 export type EncryptedLocalBackup = {
-  format: typeof ENCRYPTED_BACKUP_FORMAT;
+  format: typeof ENCRYPTED_BACKUP_FORMAT | typeof LEGACY_ENCRYPTED_BACKUP_FORMAT;
   version: BackupVersion;
   encryption: {
     algorithm: "AES-GCM";
@@ -603,7 +605,7 @@ export function buildMergedLocalBackup(
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    database: { name: "haruwa-merged-backup", schemaVersion: 3 },
+    database: { name: "bebestat-merged-backup", schemaVersion: 3 },
     tables: {
       babies,
       careEvents: events,
@@ -623,7 +625,7 @@ export function buildMergedLocalBackup(
 }
 
 function assertRestorableBackup(backup: LocalBackupPayload) {
-  if (backup.format !== BACKUP_FORMAT || (backup.version !== 1 && backup.version !== 2 && backup.version !== BACKUP_VERSION) || !backup.tables) {
+  if ((backup.format !== BACKUP_FORMAT && backup.format !== LEGACY_BACKUP_FORMAT) || (backup.version !== 1 && backup.version !== 2 && backup.version !== BACKUP_VERSION) || !backup.tables) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
   const babyIds = new Set(backup.tables.babies.map((baby) => baby.id));
@@ -664,7 +666,7 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
 }
 
 export async function restoreLocalBackup(
-  db: HaruwaDatabase,
+  db: BebeStatDatabase,
   backup: LocalBackupPayload,
   targetScopeId: string,
   selectedBabyIds: string[],
@@ -804,7 +806,7 @@ export async function encryptLocalBackup(backup: LocalBackupPayload, password: s
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveBackupKey(password, salt, "encrypt");
-  const plaintext = new TextEncoder().encode(JSON.stringify(backup));
+  const plaintext = new TextEncoder().encode(JSON.stringify({ ...backup, format: BACKUP_FORMAT }));
   const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plaintext);
 
   return {
@@ -823,7 +825,7 @@ export async function encryptLocalBackup(backup: LocalBackupPayload, password: s
 }
 
 export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, password: string): Promise<LocalBackupPayload> {
-  if (encrypted.format !== ENCRYPTED_BACKUP_FORMAT || (encrypted.version !== 1 && encrypted.version !== 2 && encrypted.version !== BACKUP_VERSION)) {
+  if ((encrypted.format !== ENCRYPTED_BACKUP_FORMAT && encrypted.format !== LEGACY_ENCRYPTED_BACKUP_FORMAT) || (encrypted.version !== 1 && encrypted.version !== 2 && encrypted.version !== BACKUP_VERSION)) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 
@@ -837,7 +839,7 @@ export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, passwo
   );
   const parsed = JSON.parse(new TextDecoder().decode(plaintext)) as LocalBackupPayload;
 
-  if (parsed.format !== BACKUP_FORMAT || parsed.version !== encrypted.version) {
+  if ((parsed.format !== BACKUP_FORMAT && parsed.format !== LEGACY_BACKUP_FORMAT) || parsed.version !== encrypted.version) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 

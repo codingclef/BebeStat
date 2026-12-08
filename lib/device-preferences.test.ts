@@ -37,6 +37,22 @@ describe("device preferences", () => {
     expect(readDevicePreferences(storage)).toEqual({ locale: "ja", theme: "dark" });
   });
 
+  it("reads earlier preferences and v2 intervals until a current value is saved", () => {
+    const values = new Map([
+      ["haruwa-locale", "ja"], ["haruwa-theme", "dark"],
+      ["haruwa-next-feeding-breast-minutes-v2", "470"], ["haruwa-next-feeding-breast-minutes", "45"],
+    ]);
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    };
+
+    expect(readDevicePreferences(storage)).toEqual({ locale: "ja", theme: "dark" });
+    expect(readSavedFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 470 });
+    saveLocale(storage, "ko");
+    expect(readDevicePreferences(storage).locale).toBe("ko");
+  });
+
   it("resolves system theme without changing the saved preference", () => {
     expect(resolveTheme("system", true)).toBe("dark");
     expect(resolveTheme("system", false)).toBe("light");

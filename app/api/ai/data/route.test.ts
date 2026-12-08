@@ -18,12 +18,12 @@ vi.mock("@/lib/supabase-server", () => ({
 import { DELETE } from "./route";
 
 function request(body: unknown) {
-  return new Request("https://haruwa.example/api/ai/data", {
+  return new Request("https://bebestat.example/api/ai/data", {
     method: "DELETE",
     headers: {
       Authorization: "Bearer access-token",
       "Content-Type": "application/json",
-      Origin: "https://haruwa.example",
+      Origin: "https://bebestat.example",
     },
     body: JSON.stringify(body),
   });

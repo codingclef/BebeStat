@@ -1,5 +1,6 @@
 import type { FamilyRecorder, FamilyRole } from "./domain";
 
+// Old releases must clear the same offline identity on logout.
 const FAMILY_IDENTITY_CACHE_KEY = "haruwa-family-identity-v1";
 
 export type CachedFamilyIdentity = {

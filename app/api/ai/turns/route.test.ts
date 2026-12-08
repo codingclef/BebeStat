@@ -25,12 +25,12 @@ vi.mock("@/lib/ai-turn-runner", async (importOriginal) => {
 import { POST } from "./route";
 
 function request(body: unknown) {
-  return new Request("https://haruwa.example/api/ai/turns", {
+  return new Request("https://bebestat.example/api/ai/turns", {
     method: "POST",
     headers: {
       Authorization: "Bearer access-token",
       "Content-Type": "application/json",
-      Origin: "https://haruwa.example",
+      Origin: "https://bebestat.example",
     },
     body: JSON.stringify(body),
   });
@@ -65,7 +65,6 @@ describe("POST /api/ai/turns", () => {
 
   it("is a closed 404 and performs no auth or DB work by default", async () => {
     vi.stubEnv("BEBESTAT_AI_FEATURE_ENABLED", undefined);
-    vi.stubEnv("HARUWA_AI_FEATURE_ENABLED", undefined);
 
     const response = await POST(request(validBody));
 

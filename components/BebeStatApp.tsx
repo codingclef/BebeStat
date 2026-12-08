@@ -1,5 +1,6 @@
 "use client";
 
+import { clearDeviceStorageKey, readDeviceStorageKey } from "@/lib/device-storage-keys";
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -57,7 +58,7 @@ type Snackbar = { message: string; action?: string; onAction?: () => void };
 type BreastSegmentDraft = { id: string; side: "LEFT" | "RIGHT"; minutes: string; seconds: string };
 type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
-const TIMER_HOME_STORAGE_KEY = "haruwa-timer-home-v1";
+const TIMER_HOME_STORAGE_KEY = "bebestat-timer-home-v1";
 const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> = {
   feeding: "FEEDING",
   diaper: "DIAPER",
@@ -221,7 +222,7 @@ function nextFeedingTime(expectedAt: number, now: number, locale: Locale) {
   return `${date} ${clock}`;
 }
 
-export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { appVersion: string; scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
+export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { appVersion: string; scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
   const syncNow = useRemoteSync(scopeId === LOCAL_SCOPE_ID ? null : scopeId);
   const requestAutomaticSync = useCallback(() => { void syncNow().catch(() => undefined); }, [syncNow]);
   const requestManualSync = useCallback(() => { void syncNow({ manual: true }).catch(() => undefined); }, [syncNow]);
@@ -323,9 +324,9 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     const previousId = previousActiveTimerIdRef.current;
     previousActiveTimerIdRef.current = activeTimerId;
     if (!activeTimerId) {
-      window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
+      clearDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY);
       if (previousId) setView((current) => current === "timer" ? "home" : current);
-    } else if (!timerViewRestoredRef.current && window.sessionStorage.getItem(TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
+    } else if (!timerViewRestoredRef.current && readDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
       setView("timer");
     }
     timerViewRestoredRef.current = true;
@@ -339,7 +340,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
     const timeout = window.setTimeout(() => {
       setLocale(preferences.locale);
       setThemePreference(preferences.theme);
-      setLastBackupAt(storage.getItem(LAST_BACKUP_AT_STORAGE_KEY));
+      setLastBackupAt(readDeviceStorageKey(storage, LAST_BACKUP_AT_STORAGE_KEY));
       applySystemTheme(media);
     }, 0);
     media.addEventListener("change", applySystemTheme);
@@ -354,7 +355,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   }, [locale]);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem("haruwa-analysis-range");
+    const stored = readDeviceStorageKey(window.localStorage, "bebestat-analysis-range");
     if (stored !== "TODAY" && stored !== "LAST_24_HOURS" && stored !== "SEVEN_DAYS") return;
     const timeout = window.setTimeout(() => setAnalysisRange(stored), 0);
     return () => window.clearTimeout(timeout);
@@ -362,7 +363,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
 
   function changeAnalysisRange(nextRange: AnalysisRange) {
     setAnalysisRange(nextRange);
-    window.localStorage.setItem("haruwa-analysis-range", nextRange);
+    window.localStorage.setItem("bebestat-analysis-range", nextRange);
   }
 
   useEffect(() => {
@@ -521,7 +522,7 @@ export function HaruwaApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null
   }
 
   function openTimer() {
-    window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
+    clearDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY);
     setView("timer");
   }
 

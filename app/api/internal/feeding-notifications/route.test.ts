@@ -20,7 +20,7 @@ describe("feeding notification sender", () => {
     vi.stubEnv("BEBESTAT_NOTIFICATION_CRON_SECRET", "cron-secret");
     vi.stubEnv("NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY", "public-key");
     vi.stubEnv("WEB_PUSH_PRIVATE_KEY", "private-key");
-    vi.stubEnv("WEB_PUSH_SUBJECT", "https://haruwa.example");
+    vi.stubEnv("WEB_PUSH_SUBJECT", "https://bebestat.example");
     const query = { in: vi.fn().mockResolvedValue({ error: null }) };
     mocks.from.mockReturnValue({ update: vi.fn().mockReturnValue(query) });
     mocks.sendNotification.mockResolvedValue({ statusCode: 201 });
@@ -29,7 +29,7 @@ describe("feeding notification sender", () => {
   afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 
   it("rejects callers without the private cron secret", async () => {
-    const response = await POST(new Request("https://haruwa.example/api/internal/feeding-notifications", { method: "POST" }));
+    const response = await POST(new Request("https://bebestat.example/api/internal/feeding-notifications", { method: "POST" }));
     expect(response.status).toBe(401);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
@@ -42,7 +42,7 @@ describe("feeding notification sender", () => {
       delivery_id: "delivery-1", subscription_id: "subscription-1", care_event_id: "11111111-1111-4111-8111-111111111111",
       baby_id: "baby-1", baby_name: "하루", endpoint: "https://push.example/1", p256dh: "key", auth: "auth", locale,
     }], error: null });
-    const response = await POST(new Request("https://haruwa.example/api/internal/feeding-notifications", { method: "POST", headers: { Authorization: "Bearer cron-secret" } }));
+    const response = await POST(new Request("https://bebestat.example/api/internal/feeding-notifications", { method: "POST", headers: { Authorization: "Bearer cron-secret" } }));
     expect(response.status).toBe(200);
     expect(mocks.rpc).toHaveBeenCalledWith("claim_due_feeding_notifications_v2", { p_limit: 25 });
     expect(mocks.sendNotification).toHaveBeenCalledWith(

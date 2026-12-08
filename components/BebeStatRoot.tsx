@@ -1,5 +1,6 @@
 "use client";
 
+import { readDeviceStorageKey } from "@/lib/device-storage-keys";
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useState } from "react";
@@ -8,11 +9,11 @@ import { CareRepository } from "@/lib/care-repository";
 import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
 import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
 import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyIdentity } from "@/lib/family-identity-cache";
-import { clearRetiredDeviceRecords, getHaruwaDatabase } from "@/lib/device-database";
+import { clearRetiredDeviceRecords, getBebeStatDatabase } from "@/lib/device-database";
 import { clearRetiredAuthSession, getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase-client";
 import { disableFeedingNotifications } from "@/lib/feeding-notifications-client";
 import { clearOutfitFeedback } from "@/lib/outfit-feedback";
-import { HaruwaApp } from "./HaruwaApp";
+import { BebeStatApp } from "./BebeStatApp";
 
 type FamilyIdentity = { familyId: string; role: FamilyRole; members: FamilyRecorder[] };
 type OfflineActor = { userId: string; email: string };
@@ -112,7 +113,7 @@ function InviteAcceptScreen({ locale, email, busy, error, onAccept, onSignOut }:
   );
 }
 
-export function HaruwaRoot({ appVersion }: { appVersion: string }) {
+export function BebeStatRoot({ appVersion }: { appVersion: string }) {
   const configured = isSupabaseConfigured();
   const [client, setClient] = useState<SupabaseClient | null>(null);
   const [locale, setLocale] = useState<Locale>("ko");
@@ -137,7 +138,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
+      setLocale(resolveInitialLocale(readDeviceStorageKey(window.localStorage, LOCALE_STORAGE_KEY), navigator.languages));
     }, 0);
     return () => window.clearTimeout(timeout);
   }, []);
@@ -209,7 +210,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
         ? { familyId: String(membership.family_id), role: membership.role as FamilyRole }
         : null;
       if (!identity) {
-        if (activeSession.user.app_metadata?.haruwa_onboarding !== "OWNER") {
+        if ((activeSession.user.app_metadata?.bebestat_onboarding ?? activeSession.user.app_metadata?.haruwa_onboarding) !== "OWNER") {
           if (!cancelled) { setNeedsInvite(true); setReady(true); }
           return;
         }
@@ -222,7 +223,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
       const { data: memberRows, error: membersError } = await client!.from("family_members").select("user_id, role").eq("family_id", identity.familyId).order("joined_at");
       if (membersError) throw membersError;
       const members = (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole }));
-      await CareRepository.adoptLocalScope(await getHaruwaDatabase(), identity.familyId);
+      await CareRepository.adoptLocalScope(await getBebeStatDatabase(), identity.familyId);
       if (!cancelled) {
         const nextFamily = { ...identity, members };
         setFamily(nextFamily);
@@ -247,7 +248,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
 
   async function signOut() {
     if (!client) return;
-    const db = await getHaruwaDatabase();
+    const db = await getBebeStatDatabase();
     if (family) {
       await CareRepository.assertScopeHasNoPendingRecords(db, family.familyId);
     }
@@ -264,7 +265,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
     setFamily(null);
     setSession(null);
     setReady(true);
-    setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
+    setLocale(resolveInitialLocale(readDeviceStorageKey(window.localStorage, LOCALE_STORAGE_KEY), navigator.languages));
   }
 
   function changeLocale(nextLocale: Locale) {
@@ -292,7 +293,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
         };
         throw new Error(messages[result.code ?? ""]?.[locale] ?? (locale === "ko" ? "가족에 연결하지 못했어요." : "家族に接続できませんでした。"));
       }
-      await CareRepository.adoptLocalScope(await getHaruwaDatabase(), result.familyId);
+      await CareRepository.adoptLocalScope(await getBebeStatDatabase(), result.familyId);
       const { data: memberRows, error: membersError } = await client.from("family_members").select("user_id, role").eq("family_id", result.familyId).order("joined_at");
       if (membersError) throw membersError;
       const nextFamily: FamilyIdentity = { familyId: result.familyId, role: "parent", members: (memberRows ?? []).map((row) => ({ userId: String(row.user_id), role: row.role as FamilyRole })) };
@@ -332,12 +333,12 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
     return result as InviteResponse;
   }
 
-  if (!configured) return <HaruwaApp appVersion={appVersion} />;
+  if (!configured) return <BebeStatApp appVersion={appVersion} />;
   if (!ready) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state auth-loading"><Image src={appIcon} unoptimized alt="" width="64" height="64" preload /><strong>BebeStat</strong><span>{locale === "ko" ? "가족 기록을 준비하고 있어요" : "家族の記録を準備しています"}</span><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   if (!session && !offlineActor && client) return <div className="prototype-root login-root" data-theme="light"><div className="app-frame"><AuthScreen client={client} locale={locale} onLocale={changeLocale} /></div></div>;
   if (needsInvite && session) return <div className="prototype-root" data-theme="light"><div className="app-frame"><InviteAcceptScreen locale={locale} email={session.user.email ?? ""} busy={inviteBusy} error={error} onAccept={acceptInvite} onSignOut={signOut} /></div></div>;
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   const actorId = session?.user.id ?? offlineActor?.userId ?? null;
   const authEmail = session?.user.email ?? offlineActor?.email ?? "";
-  return <HaruwaApp appVersion={appVersion} scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
+  return <BebeStatApp appVersion={appVersion} scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
 }

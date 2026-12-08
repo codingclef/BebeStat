@@ -12,7 +12,7 @@ if [ "$verify_main" -eq 0 ]; then
   exit 0
 fi
 
-echo "Running HARUWA main-branch quality gates..."
+echo "Running BebeStat main-branch quality gates..."
 npm run typecheck
 npm run lint
 npm test

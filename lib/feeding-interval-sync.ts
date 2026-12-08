@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { BabyFeedingInterval, FeedingIntervalEdit, FeedingIntervalKind } from "./domain";
-import type { HaruwaDatabase } from "./local-db";
+import type { BebeStatDatabase } from "./local-db";
 import { isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes } from "./next-feeding";
 
 function storedInterval(value: unknown): FeedingIntervalEdit | null {
@@ -12,7 +12,7 @@ function storedInterval(value: unknown): FeedingIntervalEdit | null {
   return { minutes: row.minutes, editId: row.edit_id, editedAt: new Date(timestamp).toISOString() };
 }
 
-export async function pushFeedingInterval(db: HaruwaDatabase, client: SupabaseClient, interval: BabyFeedingInterval) {
+export async function pushFeedingInterval(db: BebeStatDatabase, client: SupabaseClient, interval: BabyFeedingInterval) {
   const edit = interval.pending;
   if (!edit) return;
   const key: [string, FeedingIntervalKind] = [interval.babyId, interval.kind];
@@ -44,7 +44,7 @@ export async function pushFeedingInterval(db: HaruwaDatabase, client: SupabaseCl
   });
 }
 
-export async function applyFeedingIntervals(db: HaruwaDatabase, scopeId: string, babyId: string, rows: unknown) {
+export async function applyFeedingIntervals(db: BebeStatDatabase, scopeId: string, babyId: string, rows: unknown) {
   if (!Array.isArray(rows)) return;
   for (const row of rows) {
     if (row?.kind !== "BREAST_MILK" && row?.kind !== "FORMULA") continue;

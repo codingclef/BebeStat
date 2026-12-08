@@ -1,14 +1,15 @@
+import { legacyDeviceStorageKey, readDeviceStorageKey } from "./device-storage-keys";
 import type { Locale } from "./domain";
 import { isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes, type FeedingIntervals } from "./next-feeding";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = "system" | Theme;
 
-export const LOCALE_STORAGE_KEY = "haruwa-locale";
-export const THEME_STORAGE_KEY = "haruwa-theme";
+export const LOCALE_STORAGE_KEY = "bebestat-locale";
+export const THEME_STORAGE_KEY = "bebestat-theme";
 export const FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
-  breastMilkMinutes: "haruwa-next-feeding-breast-minutes-v2",
-  formulaMinutes: "haruwa-next-feeding-formula-minutes-v2",
+  breastMilkMinutes: "bebestat-next-feeding-breast-minutes-v2",
+  formulaMinutes: "bebestat-next-feeding-formula-minutes-v2",
 };
 export const LEGACY_FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
   breastMilkMinutes: "haruwa-next-feeding-breast-minutes",
@@ -37,8 +38,8 @@ export function parseThemePreference(value: string | null): ThemePreference {
 
 export function readDevicePreferences(storage: StorageReader) {
   return {
-    locale: parseLocale(storage.getItem(LOCALE_STORAGE_KEY)),
-    theme: parseThemePreference(storage.getItem(THEME_STORAGE_KEY)),
+    locale: parseLocale(readDeviceStorageKey(storage, LOCALE_STORAGE_KEY)),
+    theme: parseThemePreference(readDeviceStorageKey(storage, THEME_STORAGE_KEY)),
   };
 }
 
@@ -58,6 +59,8 @@ function readStoredMinutes(storage: StorageReader, key: string) {
 function readFeedingInterval(storage: StorageReader, field: keyof FeedingIntervals) {
   const saved = readStoredMinutes(storage, FEEDING_INTERVAL_STORAGE_KEYS[field]);
   if (saved !== null && isFeedingIntervalMinutes(saved)) return saved;
+  const previousV2 = readStoredMinutes(storage, legacyDeviceStorageKey(FEEDING_INTERVAL_STORAGE_KEYS[field]));
+  if (previousV2 !== null && isFeedingIntervalMinutes(previousV2)) return previousV2;
   const previous = readStoredMinutes(storage, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS[field]);
   return isStoredFeedingIntervalMinutes(previous) ? previous : null;
 }

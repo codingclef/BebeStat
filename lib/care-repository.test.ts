@@ -1,13 +1,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 
-let db: HaruwaDatabase;
+let db: BebeStatDatabase;
 let repository: CareRepository;
 
 beforeEach(() => {
-  db = new HaruwaDatabase(`haruwa-test-${crypto.randomUUID()}`);
+  db = new BebeStatDatabase(`haruwa-test-${crypto.randomUUID()}`);
   repository = new CareRepository(db);
 });
 

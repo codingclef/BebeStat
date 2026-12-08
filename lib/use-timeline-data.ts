@@ -4,7 +4,7 @@ import { liveQuery } from "dexie";
 import { useEffect, useState } from "react";
 import { CareRepository, type TimelineSnapshot } from "./care-repository";
 import type { CareEvent } from "./domain";
-import { getHaruwaDatabase } from "./device-database";
+import { getBebeStatDatabase } from "./device-database";
 
 const emptyTimeline: TimelineSnapshot = {
   events: [],
@@ -24,7 +24,7 @@ export function useTimelineData(scopeId: string, babyId: string | null, from: nu
     if (!babyId) return;
     let cancelled = false;
     let subscription: { unsubscribe: () => void } | undefined;
-    void getHaruwaDatabase().then((db) => {
+    void getBebeStatDatabase().then((db) => {
       if (cancelled) return;
       const repository = new CareRepository(db, scopeId);
       subscription = liveQuery(() => repository.timelineSnapshot(babyId, from, eventType)).subscribe({

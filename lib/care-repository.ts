@@ -22,7 +22,7 @@ import type {
   UpdateEventInput,
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
 import { MAX_FUTURE_EVENT_MS } from "./care-validation";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
@@ -89,7 +89,7 @@ async function nextSequence(table: EntityTable<FeedingSegment, "id">, eventId: s
   return segments.reduce((highest, segment) => Math.max(highest, segment.sequence), 0) + 1;
 }
 
-export async function clearRejectedPresetsForArchivedBaby(db: HaruwaDatabase, baby: Baby) {
+export async function clearRejectedPresetsForArchivedBaby(db: BebeStatDatabase, baby: Baby) {
   await Promise.all([db.extraMutations, db.solidFoodMutations].map(async (table) => {
     const edits = await table.where("scopeId").equals(baby.scopeId)
       .filter((edit) => (edit.entityType === "SUPPLEMENT_PRESET" || edit.entityType === "SOLID_FOOD_PRESET")
@@ -109,7 +109,7 @@ export class CareRepository {
   private readonly feedingTimerOperationTails = new Map<string, Promise<void>>();
 
   constructor(
-    private readonly db: HaruwaDatabase,
+    private readonly db: BebeStatDatabase,
     private readonly scopeId = LOCAL_SCOPE_ID,
     private readonly actorId: string | null = null,
   ) {}
@@ -140,7 +140,7 @@ export class CareRepository {
     return new Date(Date.now() + offset).toISOString();
   }
 
-  static async adoptLocalScope(db: HaruwaDatabase, targetScopeId: string) {
+  static async adoptLocalScope(db: BebeStatDatabase, targetScopeId: string) {
     if (targetScopeId === LOCAL_SCOPE_ID) return;
     const storageVersion = await extraStorageVersion(targetScopeId);
     await db.transaction("rw", [db.babies, db.careEvents, db.appState, db.localMutations, db.extraCareEvents, db.extraMutations, db.supplementPresets,
@@ -178,7 +178,7 @@ export class CareRepository {
     if (storageVersion >= 10) await CareRepository.adoptLocalFeedingIntervals(db, targetScopeId);
   }
 
-  static async adoptLocalFeedingIntervals(db: HaruwaDatabase, scopeId: string) {
+  static async adoptLocalFeedingIntervals(db: BebeStatDatabase, scopeId: string) {
     if (scopeId === LOCAL_SCOPE_ID) return;
     await db.transaction("rw", [db.appState, db.babies, db.feedingIntervals], async () => {
       if (!await db.appState.get(scopeId)) return;
@@ -193,7 +193,7 @@ export class CareRepository {
     });
   }
 
-  static async assertScopeHasNoPendingRecords(db: HaruwaDatabase, scopeId: string) {
+  static async assertScopeHasNoPendingRecords(db: BebeStatDatabase, scopeId: string) {
     const scopedBabies = await db.babies.where("scopeId").equals(scopeId).toArray();
     const activeBabyIds = new Set(scopedBabies.filter((baby) => !baby.archivedAt).map((baby) => baby.id));
     const adoptedIntervals = db.feedingIntervals.where("scopeId").equals(LOCAL_SCOPE_ID);
@@ -207,7 +207,7 @@ export class CareRepository {
     if (pending.some(Boolean)) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
   }
 
-  static async purgeScope(db: HaruwaDatabase, scopeId: string) {
+  static async purgeScope(db: BebeStatDatabase, scopeId: string) {
     await db.transaction("rw", [db.babies, db.feedingIntervals, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets,
       db.solidFoodEvents, db.solidFoodMutations, db.solidFoodPresets], async () => {
       await CareRepository.assertScopeHasNoPendingRecords(db, scopeId);

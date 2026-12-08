@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      SUPABASE_URL: ${{ secrets.BEBESTAT_SUPABASE_URL && secrets.BEBESTAT_SUPABASE_PUBLISHABLE_KEY && secrets.BEBESTAT_SUPABASE_URL || secrets.HARUWA_SUPABASE_URL }}
-      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.BEBESTAT_SUPABASE_URL && secrets.BEBESTAT_SUPABASE_PUBLISHABLE_KEY || secrets.HARUWA_SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_URL: ${{ secrets.BEBESTAT_SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.BEBESTAT_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Check BebeStat app shell
         run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 https://bebestat.vercel.app/ > /dev/null

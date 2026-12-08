@@ -4,15 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
 import { LOCAL_SCOPE_ID } from "./domain";
 import { applyFeedingIntervals } from "./feeding-interval-sync";
-import { HaruwaDatabase } from "./local-db";
+import { BebeStatDatabase } from "./local-db";
 import { MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, synchronizeScope } from "./remote-sync";
 
 const scope = "feeding-family";
-let db: HaruwaDatabase;
+let db: BebeStatDatabase;
 let repository: CareRepository;
 
 beforeEach(async () => {
-  db = new HaruwaDatabase(`haruwa-feeding-interval-${crypto.randomUUID()}`);
+  db = new BebeStatDatabase(`haruwa-feeding-interval-${crypto.randomUUID()}`);
   repository = new CareRepository(db, scope);
   await repository.initialize();
 });

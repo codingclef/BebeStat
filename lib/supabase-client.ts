@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { getHaruwaDatabase, LOCAL_DATABASE_NAME, soleWindowCanMigrate } from "./device-database";
+import { getBebeStatDatabase, LOCAL_DATABASE_NAME, soleWindowCanMigrate } from "./device-database";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabasePublishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -68,7 +68,7 @@ export function isSupabaseConfigured() {
 }
 
 async function initializeSupabaseClient(url: string, publishableKey: string) {
-  const db = await getHaruwaDatabase();
+  const db = await getBebeStatDatabase();
   let storage: Awaited<ReturnType<typeof browserAuthStorage>> = { storageKey: LEGACY_AUTH_KEY };
   if (db.name === LOCAL_DATABASE_NAME) {
     try {
