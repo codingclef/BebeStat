@@ -258,7 +258,7 @@ describe("pushMutations conflict safety", () => {
       version: 2, extra: { kind: "GROWTH", heightMm: 650, weightG: null },
     };
     const rpc = vi.fn(async (name) => {
-      if (name === "haruwa_server_time") return { data: at, error: null };
+      if (name === "bebestat_server_time") return { data: at, error: null };
       if (name === "sync_extra_care_event") return { error: { code: "23514", message: "EXTRA_RECORD_INVALID" } };
       return { data: { legacy: [], extras: [
         { kind: "event", sequence: "1", row: remote },
@@ -291,8 +291,8 @@ describe("pushMutations conflict safety", () => {
     await db.syncStates.put({ scopeId, status: "IDLE", lastPulledUpdatedAt: null, lastPulledId: null, extraPulledSequence: "999",
       lastSuccessfulSyncAt: null, lastAttemptedAt: null, lastError: null, consecutiveFailures: 0, nextAutomaticSyncAt: null });
     const rpc = vi.fn(async (name) => {
-      if (name === "haruwa_server_time") return { data: at, error: null };
-      if (name === "pull_haruwa_records_v2") return { data: { legacy: [], extras: [{ kind: "event", sequence: "1", row }] }, error: null };
+      if (name === "bebestat_server_time") return { data: at, error: null };
+      if (name === "pull_bebestat_records_v2") return { data: { legacy: [], extras: [{ kind: "event", sequence: "1", row }] }, error: null };
       return { data: null, error: null };
     });
     await pushMutations(db, clientWithRpc(rpc), scopeId, 8);
@@ -307,7 +307,7 @@ describe("pushMutations conflict safety", () => {
     expect(rpc).toHaveBeenCalledWith("sync_extra_care_event_v2", expect.objectContaining({
       p_payload: expect.objectContaining({ event: expect.objectContaining({ id: localId, note: "한 숟가락" }) }),
     }));
-    expect(rpc).toHaveBeenCalledWith("pull_haruwa_records_v2", expect.objectContaining({ p_extra_sequence: "0" }));
+    expect(rpc).toHaveBeenCalledWith("pull_bebestat_records_v2", expect.objectContaining({ p_extra_sequence: "0" }));
     expect(await db.syncStates.get(scopeId)).toMatchObject({ extraPulledSequenceV2: "1", extraPulledSequence: "999" });
     expect(await db.solidFoodEvents.get(remoteId)).toMatchObject({ note: "두 숟가락" });
     expect(await db.solidFoodMutations.count()).toBe(0);

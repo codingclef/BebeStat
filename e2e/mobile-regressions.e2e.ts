@@ -19,6 +19,53 @@ async function onboard(page: Page, locale: "ko" | "ja" = "ko", birthDate = "2020
   await expect(page.locator(".screen-home")).toBeVisible();
 }
 
+async function deviceDatabaseName(page: Page) {
+  return page.evaluate(() => new Promise<string>((resolve, reject) => {
+    const open = indexedDB.open("bebestat-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains("storageMigrations")) { db.close(); resolve("haruwa-local"); return; }
+      const read = db.transaction("storageMigrations").objectStore("storageMigrations").get("legacy-device-database");
+      read.onsuccess = () => { db.close(); resolve(read.result ? "bebestat-local" : "haruwa-local"); };
+      read.onerror = () => { db.close(); reject(read.error); };
+    };
+  }));
+}
+
+test("moves device records only after another app window closes", async ({ page, context }) => {
+  await configureDevice(page);
+  await onboard(page);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+  const other = await context.newPage();
+  await other.goto("/rescue");
+  await page.reload();
+  await expect(page.locator(".screen-home")).toBeVisible();
+  expect(await deviceDatabaseName(page)).toBe("haruwa-local");
+
+  await other.close();
+  await page.reload();
+  await expect(page.locator(".screen-home")).toContainText("테스트 아이");
+  expect(await deviceDatabaseName(page)).toBe("bebestat-local");
+  const staleWrite = await page.evaluate(() => new Promise<string>((resolve, reject) => {
+    const open = indexedDB.open("haruwa-local");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const transaction = db.transaction("appState", "readwrite");
+      try {
+        transaction.objectStore("appState").put({ scopeId: "legacy-client", activeTimers: [] });
+        resolve("allowed");
+      } catch (error) {
+        resolve((error as DOMException).name);
+      } finally {
+        db.close();
+      }
+    };
+  }));
+  expect(staleWrite).toBe("DataError");
+});
+
 function tokyoDateTimeInputValue(timestamp: number) {
   return new Date(timestamp + 9 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
@@ -54,8 +101,8 @@ async function assertDateFieldsFit(page: Page) {
 }
 
 async function corruptOnlyMeasurement(page: Page, value: number) {
-  await page.evaluate((nextValue) => new Promise<void>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
+  await page.evaluate(({ nextValue, databaseName }) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(databaseName);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const database = open.result;
@@ -77,7 +124,7 @@ async function corruptOnlyMeasurement(page: Page, value: number) {
         resolve();
       };
     };
-  }), value);
+  }), { nextValue: value, databaseName: await deviceDatabaseName(page) });
   await page.reload();
 }
 
@@ -1275,8 +1322,8 @@ test("draws exact sleep spans and opens short or overlapping records from the fl
     [at("04T11:59:25"), at("04T11:59:45")],
     [at("04T12:00:20"), null],
   ] as const;
-  await page.evaluate(({ times, rollingFrom, now }) => new Promise<void>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
+  await page.evaluate(({ times, rollingFrom, now, databaseName }) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(databaseName);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
@@ -1303,7 +1350,7 @@ test("draws exact sleep spans and opens short or overlapping records from the fl
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     };
-  }), { times, rollingFrom, now });
+  }), { times, rollingFrom, now, databaseName: await deviceDatabaseName(page) });
   await page.reload();
   await analysisTab.click();
   await expect(summary).toHaveText("수면 기록 4건");
@@ -1381,8 +1428,8 @@ test("keeps Japanese dark analysis charts readable without mobile overflow", asy
   await page.clock.setFixedTime(new Date("2026-08-28T12:00:00+09:00"));
   await configureDevice(page, "ja", "dark");
   await onboard(page, "ja");
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
+  await page.evaluate((databaseName) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(databaseName);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
@@ -1405,7 +1452,7 @@ test("keeps Japanese dark analysis charts readable without mobile overflow", asy
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     };
-  }));
+  }), await deviceDatabaseName(page));
   await page.clock.setFixedTime(new Date("2026-08-29T12:00:00+09:00"));
   await page.reload();
   await page.getByRole("button", { name: "分析", exact: true }).click();
@@ -1546,8 +1593,8 @@ test("credits automatic night sleep to its wake date and allows an override only
   await save.click();
   await expect(editor).toHaveCount(0);
 
-  const persistedKind = (change?: "clear" | "invalid") => page.evaluate((operation) => new Promise<string | null>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
+  const persistedKind = async (change?: "clear" | "invalid") => page.evaluate(({ operation, databaseName }) => new Promise<string | null>((resolve, reject) => {
+    const open = indexedDB.open(databaseName);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
@@ -1560,7 +1607,7 @@ test("credits automatic night sleep to its wake date and allows an override only
         if (operation) events.put({ ...read.result[0], sleepKind: operation === "clear" ? null : "INVALID" });
       };
     };
-  }), change);
+  }), { operation: change, databaseName: await deviceDatabaseName(page) });
   expect(await persistedKind()).toBeNull();
   await edit.click();
   await editorNight.click();
@@ -1826,8 +1873,8 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
   await expect(page.locator(".bottom-nav")).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(page.getByRole("button", { name: "모유 수유 시작", exact: true })).toHaveCSS("background-color", "rgb(221, 238, 201)");
   await expect(page.getByRole("button", { name: "소변", exact: true })).toHaveCSS("background-color", "rgb(255, 240, 188)");
-  await page.evaluate(() => new Promise<void>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
+  await page.evaluate((databaseName) => new Promise<void>((resolve, reject) => {
+    const open = indexedDB.open(databaseName);
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
@@ -1873,7 +1920,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     };
-  }));
+  }), await deviceDatabaseName(page));
   await page.clock.setFixedTime(new Date("2026-08-29T12:00:00+09:00"));
   await page.reload();
   await expect(page.locator(".screen-home")).toBeVisible();

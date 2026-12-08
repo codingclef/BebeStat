@@ -35,8 +35,9 @@ export class HaruwaDatabase extends Dexie {
   solidFoodMutations!: EntityTable<LocalMutation, "id">;
   solidFoodPresets!: EntityTable<SupplementPreset, "id">;
   healthObservationItems!: EntityTable<HealthObservationItem, "id">;
+  storageMigrations!: Table<string, string>;
 
-  constructor(name = "haruwa-local") {
+  constructor(name = "bebestat-local") {
     super(name);
     this.version(1).stores({
       babies: "id, scopeId, birthDate, updatedAt, archivedAt",
@@ -152,6 +153,7 @@ export class HaruwaDatabase extends Dexie {
     this.version(10).stores({
       feedingIntervals: "[babyId+kind], scopeId",
     });
+    if (name === "bebestat-local") this.version(11).stores({ storageMigrations: "" });
   }
 
   extraRecordStores(solidFood: boolean) {
@@ -159,12 +161,4 @@ export class HaruwaDatabase extends Dexie {
       ? { events: this.solidFoodEvents, mutations: this.solidFoodMutations, presets: this.solidFoodPresets }
       : { events: this.extraCareEvents, mutations: this.extraMutations, presets: this.supplementPresets };
   }
-}
-
-let database: HaruwaDatabase | null = null;
-
-export function getHaruwaDatabase() {
-  if (typeof window === "undefined") throw new Error("HARUWA local database is only available in the browser");
-  database ??= new HaruwaDatabase();
-  return database;
 }

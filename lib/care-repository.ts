@@ -193,20 +193,26 @@ export class CareRepository {
     });
   }
 
+  static async assertScopeHasNoPendingRecords(db: HaruwaDatabase, scopeId: string) {
+    const scopedBabies = await db.babies.where("scopeId").equals(scopeId).toArray();
+    const activeBabyIds = new Set(scopedBabies.filter((baby) => !baby.archivedAt).map((baby) => baby.id));
+    const adoptedIntervals = db.feedingIntervals.where("scopeId").equals(LOCAL_SCOPE_ID);
+    const pending = await Promise.all([
+      db.localMutations.where("scopeId").equals(scopeId).count(),
+      db.extraMutations.where("scopeId").equals(scopeId).count(),
+      db.solidFoodMutations.where("scopeId").equals(scopeId).count(),
+      db.feedingIntervals.where("scopeId").equals(scopeId).filter((interval) => interval.pending !== null).count(),
+      scopeId === LOCAL_SCOPE_ID ? 0 : adoptedIntervals.clone().filter((interval) => interval.saved !== null && activeBabyIds.has(interval.babyId)).count(),
+    ]);
+    if (pending.some(Boolean)) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
+  }
+
   static async purgeScope(db: HaruwaDatabase, scopeId: string) {
     await db.transaction("rw", [db.babies, db.feedingIntervals, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets,
       db.solidFoodEvents, db.solidFoodMutations, db.solidFoodPresets], async () => {
+      await CareRepository.assertScopeHasNoPendingRecords(db, scopeId);
       const scopedBabies = await db.babies.where("scopeId").equals(scopeId).toArray();
-      const activeBabyIds = new Set(scopedBabies.filter((baby) => !baby.archivedAt).map((baby) => baby.id));
       const adoptedIntervals = db.feedingIntervals.where("scopeId").equals(LOCAL_SCOPE_ID);
-      const pending = await Promise.all([
-        db.localMutations.where("scopeId").equals(scopeId).count(),
-        db.extraMutations.where("scopeId").equals(scopeId).count(),
-        db.solidFoodMutations.where("scopeId").equals(scopeId).count(),
-        db.feedingIntervals.where("scopeId").equals(scopeId).filter((interval) => interval.pending !== null).count(),
-        scopeId === LOCAL_SCOPE_ID ? 0 : adoptedIntervals.clone().filter((interval) => interval.saved !== null && activeBabyIds.has(interval.babyId)).count(),
-      ]);
-      if (pending.some(Boolean)) throw new Error("동기화 대기 기록이 있어 로그아웃할 수 없어요");
       const eventIds = await db.careEvents.where("scopeId").equals(scopeId).primaryKeys();
       if (eventIds.length > 0) {
         await db.feedingDetails.where("eventId").anyOf(eventIds).delete();

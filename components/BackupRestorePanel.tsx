@@ -15,7 +15,7 @@ import {
   type LocalBackupSource,
   type RestoreLocalBackupResult,
 } from "@/lib/local-backup";
-import { getHaruwaDatabase } from "@/lib/local-db";
+import { getHaruwaDatabase } from "@/lib/device-database";
 import { formatBottleFeedingDuration } from "@/lib/bottle-duration";
 
 type SelectedBackupFile = { id: string; file: File };
@@ -133,7 +133,7 @@ export function BackupRestorePanel({ locale, scopeId, onRestored }: { locale: Lo
     setError("");
     try {
       const merged = buildMergedLocalBackup(preview, selectedGroupIds, decisions);
-      const result = await restoreLocalBackup(getHaruwaDatabase(), merged, scopeId, merged.tables.babies.map((baby) => baby.id));
+      const result = await restoreLocalBackup(await getHaruwaDatabase(), merged, scopeId, merged.tables.babies.map((baby) => baby.id));
       onRestored(result);
     } catch (cause) {
       setError(restoreError(cause, locale));

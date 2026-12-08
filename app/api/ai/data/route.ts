@@ -16,7 +16,7 @@ export async function DELETE(request: Request) {
     }
 
     const { user, adminClient } = await authenticateAiRequest(request);
-    const { data, error } = await adminClient.rpc("haruwa_ai_delete_user_data", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_delete_user_data", {
       p_user_id: user.id,
     });
     if (error) throwAiDatabaseError(error);

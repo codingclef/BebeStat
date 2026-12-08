@@ -11,7 +11,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_reserve_provider_cost(uuid,uuid,text,text,text,bigint)',
+    'public.bebestat_ai_reserve_provider_cost(uuid,uuid,text,text,text,bigint)',
     'execute'
   ),
   'browser role cannot reserve provider cost'
@@ -19,7 +19,7 @@ select ok(
 select ok(
   has_function_privilege(
     'service_role',
-    'public.haruwa_ai_reserve_provider_cost(uuid,uuid,text,text,text,bigint)',
+    'public.bebestat_ai_reserve_provider_cost(uuid,uuid,text,text,text,bigint)',
     'execute'
   ),
   'service role can use the bounded reservation RPC'
@@ -60,7 +60,7 @@ grant select, insert on ai_cost_test_ids to service_role;
 set local role service_role;
 
 select lives_ok(
-  $$select * from public.haruwa_ai_upsert_consent(
+  $$select * from public.bebestat_ai_upsert_consent(
     'ec000000-0000-4000-8000-000000000001', 'family-beta-v1', 'ko-KR'
   )$$,
   'cost test user accepts consent'
@@ -68,7 +68,7 @@ select lives_ok(
 
 insert into ai_cost_test_ids
 select 'thread', thread_id
-from public.haruwa_ai_create_thread_v2(
+from public.bebestat_ai_create_thread_v2(
   'ec000000-0000-4000-8000-000000000001',
   'fc000000-0000-4000-8000-000000000001',
   'CHILD', 'bc000000-0000-4000-8000-000000000001', 'family-beta-v1'
@@ -76,7 +76,7 @@ from public.haruwa_ai_create_thread_v2(
 
 insert into ai_cost_test_ids
 select 'turn', turn_id
-from public.haruwa_ai_create_turn(
+from public.bebestat_ai_create_turn(
   'ec000000-0000-4000-8000-000000000001',
   (select id from ai_cost_test_ids where label = 'thread'),
   'ed000000-0000-4000-8000-000000000001',
@@ -84,7 +84,7 @@ from public.haruwa_ai_create_turn(
 );
 
 select is(
-  public.haruwa_ai_reserve_provider_cost(
+  public.bebestat_ai_reserve_provider_cost(
     'ec000000-0000-4000-8000-000000000001',
     (select id from ai_cost_test_ids where label = 'turn'),
     'PLANNER', 'openai', 'gpt-5.6-luna', 10000
@@ -94,7 +94,7 @@ select is(
 );
 
 select is(
-  public.haruwa_ai_reserve_provider_cost(
+  public.bebestat_ai_reserve_provider_cost(
     'ec000000-0000-4000-8000-000000000001',
     (select id from ai_cost_test_ids where label = 'turn'),
     'PLANNER', 'openai', 'gpt-5.6-luna', 10000
@@ -111,7 +111,7 @@ select is(
 );
 
 select is(
-  public.haruwa_ai_settle_provider_cost(
+  public.bebestat_ai_settle_provider_cost(
     'ec000000-0000-4000-8000-000000000001',
     (select id from ai_cost_test_ids where label = 'turn'),
     'PLANNER', 'openai', 'gpt-5.6-luna', 100, 10, 5100000
@@ -127,7 +127,7 @@ select is(
 );
 
 select lives_ok(
-  $$select public.haruwa_ai_build_turn_facts(
+  $$select public.bebestat_ai_build_turn_facts(
     'ec000000-0000-4000-8000-000000000001',
     (select id from ai_cost_test_ids where label = 'turn'),
     '{"windows":[],"metrics":[],"timeline_event_types":[],"timeline_limit":0,"guide_topics":[]}'::jsonb
@@ -136,7 +136,7 @@ select lives_ok(
 );
 
 select is(
-  public.haruwa_ai_start_turn_generation(
+  public.bebestat_ai_start_turn_generation(
     'ec000000-0000-4000-8000-000000000001',
     (select id from ai_cost_test_ids where label = 'turn'),
     'openai', 'gpt-5.6-terra'
@@ -156,7 +156,7 @@ insert into public.ai_provider_usage (
 set local role service_role;
 
 select throws_ok(
-  $$select public.haruwa_ai_reserve_provider_cost(
+  $$select public.bebestat_ai_reserve_provider_cost(
     'ec000000-0000-4000-8000-000000000001',
     (select id from ai_cost_test_ids where label = 'turn'),
     'ANSWER', 'openai', 'gpt-5.6-terra', 300000

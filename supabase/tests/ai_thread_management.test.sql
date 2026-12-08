@@ -5,7 +5,7 @@ select no_plan();
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_delete_user_data(uuid)',
+    'public.bebestat_ai_delete_user_data(uuid)',
     'execute'
   ),
   'browser role cannot delete all AI user data directly'
@@ -13,7 +13,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_set_thread_title(uuid,uuid,text)',
+    'public.bebestat_ai_set_thread_title(uuid,uuid,text)',
     'execute'
   ),
   'browser role cannot rename AI threads directly'
@@ -21,7 +21,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_set_thread_archived(uuid,uuid,boolean)',
+    'public.bebestat_ai_set_thread_archived(uuid,uuid,boolean)',
     'execute'
   ),
   'browser role cannot archive AI threads directly'
@@ -29,7 +29,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'authenticated',
-    'public.haruwa_ai_delete_thread(uuid,uuid)',
+    'public.bebestat_ai_delete_thread(uuid,uuid)',
     'execute'
   ),
   'browser role cannot delete AI threads directly'
@@ -37,7 +37,7 @@ select ok(
 select ok(
   has_function_privilege(
     'service_role',
-    'public.haruwa_ai_delete_thread(uuid,uuid)',
+    'public.bebestat_ai_delete_thread(uuid,uuid)',
     'execute'
   ),
   'service role can execute the guarded delete workflow'
@@ -57,7 +57,7 @@ values
   ('93000000-0000-4000-8000-000000000003', '92000000-0000-4000-8000-000000000002', 'parent');
 
 set local role service_role;
-select * from public.haruwa_ai_upsert_consent(
+select * from public.bebestat_ai_upsert_consent(
   '91000000-0000-4000-8000-000000000001', 'family-beta-v1', 'ko-KR'
 );
 
@@ -65,14 +65,14 @@ create temporary table ai_thread_management_ids (thread_id uuid, turn_id uuid) o
 grant select, insert, update on ai_thread_management_ids to service_role;
 
 insert into ai_thread_management_ids (thread_id)
-select thread_id from public.haruwa_ai_create_thread_v2(
+select thread_id from public.bebestat_ai_create_thread_v2(
   '91000000-0000-4000-8000-000000000001',
   '93000000-0000-4000-8000-000000000003',
   'GENERAL', null, 'family-beta-v1'
 );
 
 select is(
-  public.haruwa_ai_set_thread_title(
+  public.bebestat_ai_set_thread_title(
     '91000000-0000-4000-8000-000000000001',
     (select thread_id from ai_thread_management_ids),
     '  밤중 수유 질문  '
@@ -86,7 +86,7 @@ select is(
   'the custom title is stored on the thread'
 );
 select throws_ok(
-  $$select public.haruwa_ai_set_thread_title(
+  $$select public.bebestat_ai_set_thread_title(
     '92000000-0000-4000-8000-000000000002',
     (select thread_id from ai_thread_management_ids),
     '다른 부모의 제목'
@@ -96,7 +96,7 @@ select throws_ok(
   'another parent cannot rename the first parent thread'
 );
 select throws_ok(
-  $$select public.haruwa_ai_set_thread_title(
+  $$select public.bebestat_ai_set_thread_title(
     '91000000-0000-4000-8000-000000000001',
     (select thread_id from ai_thread_management_ids),
     repeat('a', 41)
@@ -107,7 +107,7 @@ select throws_ok(
 );
 
 select throws_ok(
-  $$select public.haruwa_ai_set_thread_archived(
+  $$select public.bebestat_ai_set_thread_archived(
     '92000000-0000-4000-8000-000000000002',
     (select thread_id from ai_thread_management_ids),
     true
@@ -118,7 +118,7 @@ select throws_ok(
 );
 
 select isnt(
-  public.haruwa_ai_set_thread_archived(
+  public.bebestat_ai_set_thread_archived(
     '91000000-0000-4000-8000-000000000001',
     (select thread_id from ai_thread_management_ids),
     true
@@ -127,7 +127,7 @@ select isnt(
   'thread owner can archive their thread'
 );
 select is(
-  public.haruwa_ai_set_thread_archived(
+  public.bebestat_ai_set_thread_archived(
     '91000000-0000-4000-8000-000000000001',
     (select thread_id from ai_thread_management_ids),
     false
@@ -138,7 +138,7 @@ select is(
 
 update ai_thread_management_ids
 set turn_id = created.turn_id
-from public.haruwa_ai_create_turn(
+from public.bebestat_ai_create_turn(
   '91000000-0000-4000-8000-000000000001',
   (select thread_id from ai_thread_management_ids),
   '94000000-0000-4000-8000-000000000004',
@@ -146,7 +146,7 @@ from public.haruwa_ai_create_turn(
 ) created;
 
 select throws_ok(
-  $$select public.haruwa_ai_delete_thread(
+  $$select public.bebestat_ai_delete_thread(
     '91000000-0000-4000-8000-000000000001',
     (select thread_id from ai_thread_management_ids)
   )$$,
@@ -156,7 +156,7 @@ select throws_ok(
 );
 
 select is(
-  public.haruwa_ai_cancel_turn(
+  public.bebestat_ai_cancel_turn(
     '91000000-0000-4000-8000-000000000001',
     (select turn_id from ai_thread_management_ids)
   ),
@@ -164,7 +164,7 @@ select is(
   'active turn can be cancelled before deletion'
 );
 select ok(
-  public.haruwa_ai_delete_thread(
+  public.bebestat_ai_delete_thread(
     '91000000-0000-4000-8000-000000000001',
     (select thread_id from ai_thread_management_ids)
   ),
@@ -177,7 +177,7 @@ select is(
   'thread deletion cascades to its messages'
 );
 
-select * from public.haruwa_ai_upsert_consent(
+select * from public.bebestat_ai_upsert_consent(
   '92000000-0000-4000-8000-000000000002', 'family-beta-v1', 'ko-KR'
 );
 
@@ -189,20 +189,20 @@ create temporary table ai_user_delete_ids (
 grant select, insert, update on ai_user_delete_ids to service_role;
 
 insert into ai_user_delete_ids (label, thread_id)
-select 'first-parent', thread_id from public.haruwa_ai_create_thread_v2(
+select 'first-parent', thread_id from public.bebestat_ai_create_thread_v2(
   '91000000-0000-4000-8000-000000000001',
   '93000000-0000-4000-8000-000000000003',
   'GENERAL', null, 'family-beta-v1'
 );
 insert into ai_user_delete_ids (label, thread_id)
-select 'second-parent', thread_id from public.haruwa_ai_create_thread_v2(
+select 'second-parent', thread_id from public.bebestat_ai_create_thread_v2(
   '92000000-0000-4000-8000-000000000002',
   '93000000-0000-4000-8000-000000000003',
   'GENERAL', null, 'family-beta-v1'
 );
 update ai_user_delete_ids
 set turn_id = created.turn_id
-from public.haruwa_ai_create_turn(
+from public.bebestat_ai_create_turn(
   '91000000-0000-4000-8000-000000000001',
   (select thread_id from ai_user_delete_ids where label = 'first-parent'),
   '95000000-0000-4000-8000-000000000005',
@@ -211,7 +211,7 @@ from public.haruwa_ai_create_turn(
 where label = 'first-parent';
 
 select is(
-  public.haruwa_ai_delete_user_data('91000000-0000-4000-8000-000000000001'),
+  public.bebestat_ai_delete_user_data('91000000-0000-4000-8000-000000000001'),
   1::bigint,
   'user-wide deletion removes every thread owned by that user'
 );

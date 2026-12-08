@@ -3,31 +3,31 @@ set local search_path = extensions, public, auth;
 select plan(17);
 
 select ok(
-  has_function_privilege('anon', 'public.haruwa_health()', 'execute'),
+  has_function_privilege('anon', 'public.bebestat_health()', 'execute'),
   'anonymous clients can run the side-effect-free health probe'
 );
 select ok(
-  has_function_privilege('authenticated', 'public.haruwa_health()', 'execute'),
+  has_function_privilege('authenticated', 'public.bebestat_health()', 'execute'),
   'authenticated clients can run the side-effect-free health probe'
 );
 set local role anon;
 select results_eq(
-  $$select public.haruwa_health()$$,
+  $$select public.bebestat_health()$$,
   array[true],
   'the public health probe returns true without reading application data'
 );
 reset role;
 
 select ok(
-  not has_function_privilege('anon', 'public.haruwa_member_for_email(text)', 'execute'),
+  not has_function_privilege('anon', 'public.bebestat_member_for_email(text)', 'execute'),
   'anonymous clients cannot call the server-only member lookup'
 );
 select ok(
-  not has_function_privilege('authenticated', 'public.haruwa_member_for_email(text)', 'execute'),
+  not has_function_privilege('authenticated', 'public.bebestat_member_for_email(text)', 'execute'),
   'authenticated clients cannot enumerate membership by email'
 );
 select ok(
-  has_function_privilege('service_role', 'public.haruwa_member_for_email(text)', 'execute'),
+  has_function_privilege('service_role', 'public.bebestat_member_for_email(text)', 'execute'),
   'the server service role can perform the member lookup'
 );
 
@@ -51,12 +51,12 @@ values ('55555555-5555-4555-8555-555555555555', '44444444-4444-4444-8444-4444444
 
 set local role service_role;
 select results_eq(
-  $$select member_role from public.haruwa_member_for_email(' Accepted-Parent@Example.com ')$$,
+  $$select member_role from public.bebestat_member_for_email(' Accepted-Parent@Example.com ')$$,
   array['parent'::text],
   'accepted parent is recognized after the one-time invite is consumed'
 );
 select is_empty(
-  $$select member_role from public.haruwa_member_for_email('unrelated@example.com')$$,
+  $$select member_role from public.bebestat_member_for_email('unrelated@example.com')$$,
   'unrelated email is not authorized'
 );
 
