@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   if (!config) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
 
   const adminClient = createAdminClient(config);
-  const isOwner = parseAllowedEmails(process.env.HARUWA_BETA_ALLOWED_EMAILS).has(email);
+  const isOwner = parseAllowedEmails(process.env.BEBESTAT_BETA_ALLOWED_EMAILS ?? process.env.HARUWA_BETA_ALLOWED_EMAILS).has(email);
   let isExistingMember = false;
   if (!isOwner) {
     const { data: memberRows, error: memberError } = await adminClient.rpc("haruwa_member_for_email", { p_email: email });
@@ -51,13 +51,14 @@ export async function POST(request: Request) {
   }
 
   const onboardingRole = isOwner ? "OWNER" : "INVITED_PARENT";
+  const onboardingMetadata = { bebestat_onboarding: onboardingRole, haruwa_onboarding: onboardingRole };
   // An accepted member already has a confirmed Auth user and family row. Do
   // not require the consumed invite or make another admin mutation.
   if (!isExistingMember) {
     const { data: created, error: createError } = await adminClient.auth.admin.createUser({
       email,
       email_confirm: true,
-      app_metadata: { haruwa_onboarding: onboardingRole },
+      app_metadata: onboardingMetadata,
     });
     if (createError && !isExistingUserError(createError.code)) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
 
@@ -66,7 +67,7 @@ export async function POST(request: Request) {
       const existingUser = users?.users.find((user) => user.email?.toLowerCase() === email);
       if (listError || !existingUser) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
       const { error: updateError } = await adminClient.auth.admin.updateUserById(existingUser.id, {
-        app_metadata: { ...existingUser.app_metadata, haruwa_onboarding: onboardingRole },
+        app_metadata: { ...existingUser.app_metadata, ...onboardingMetadata },
       });
       if (updateError) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
     }

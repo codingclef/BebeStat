@@ -45,9 +45,9 @@ export class AiRuntimeError extends Error {
 
 export function getAiRuntimeFlags() {
   return {
-    featureEnabled: process.env.HARUWA_AI_FEATURE_ENABLED === "true",
-    newTurnsEnabled: process.env.HARUWA_AI_NEW_TURNS_ENABLED === "true",
-    provider: process.env.HARUWA_AI_PROVIDER === "mock" ? "mock" as const : null,
+    featureEnabled: (process.env.BEBESTAT_AI_FEATURE_ENABLED ?? process.env.HARUWA_AI_FEATURE_ENABLED) === "true",
+    newTurnsEnabled: (process.env.BEBESTAT_AI_NEW_TURNS_ENABLED ?? process.env.HARUWA_AI_NEW_TURNS_ENABLED) === "true",
+    provider: (process.env.BEBESTAT_AI_PROVIDER ?? process.env.HARUWA_AI_PROVIDER) === "mock" ? "mock" as const : null,
   };
 }
 
