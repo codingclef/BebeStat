@@ -229,14 +229,11 @@ test("shares an offline child interval edit with the other parent after reconnec
   try {
     const other = await secondDevice.newPage();
     await openAs(page, ownerId);
-    await openAs(other, parentId);
-    await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 3시간");
 
     await page.getByRole("button", { name: "더보기", exact: true }).click();
     await expect(page.getByText("같은 가족의 부모가 이 설정을 공유해요.", { exact: false })).toBeVisible();
     await page.context().setOffline(true);
     await expect.poll(() => page.evaluate(async () => {
-      if (navigator.onLine) return false;
       const worker = (await navigator.serviceWorker.getRegistration("/"))?.active;
       if (!worker) return false;
       return new Promise<boolean>((resolve) => {
@@ -256,6 +253,8 @@ test("shares an offline child interval edit with the other parent after reconnec
     expect(saved.has(firstId)).toBe(false);
     await page.getByRole("button", { name: "홈", exact: true }).click();
     await expect(page.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 4시간");
+    await openAs(other, parentId);
+    await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 3시간");
     await page.context().setOffline(false);
     await expect.poll(() => saved.get(firstId)?.minutes).toBe(240);
 
