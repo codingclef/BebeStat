@@ -1,6 +1,6 @@
 {
   "name": "bebestat",
-  "version": "0.3.30",
+  "version": "0.3.29",
   "private": true,
   "scripts": {
     "dev": "next dev",

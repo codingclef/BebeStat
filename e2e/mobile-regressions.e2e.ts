@@ -849,7 +849,7 @@ test("prepares the installed app shell and records locally while offline", async
   await expect(page.locator(".screen-home")).toBeVisible();
   const cachedPaths = await page.evaluate(async () => {
     const cacheNames = await caches.keys();
-    const shellCacheName = cacheNames.find((name) => name.startsWith("haruwa-app-shell-"));
+    const shellCacheName = cacheNames.find((name) => name.startsWith("bebestat-app-shell-"));
     if (!shellCacheName) return [];
     return (await (await caches.open(shellCacheName)).keys()).map((request) => new URL(request.url).pathname);
   });

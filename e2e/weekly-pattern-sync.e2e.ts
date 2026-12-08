@@ -235,6 +235,22 @@ test("shares an offline child interval edit with the other parent after reconnec
     await page.getByRole("button", { name: "더보기", exact: true }).click();
     await expect(page.getByText("같은 가족의 부모가 이 설정을 공유해요.", { exact: false })).toBeVisible();
     await page.context().setOffline(true);
+    await expect.poll(() => page.evaluate(async () => {
+      if (navigator.onLine) return false;
+      const worker = (await navigator.serviceWorker.getRegistration("/"))?.active;
+      if (!worker) return false;
+      return new Promise<boolean>((resolve) => {
+        const channel = new MessageChannel();
+        const timeout = window.setTimeout(() => finish(false), 400);
+        function finish(ready: boolean) {
+          window.clearTimeout(timeout);
+          channel.port1.close();
+          resolve(ready);
+        }
+        channel.port1.onmessage = (event) => finish(event.data === true);
+        worker.postMessage({ type: "CHECK_EXTRA_RECORD_STORAGE" }, [channel.port2]);
+      });
+    })).toBe(true);
     await page.getByRole("combobox", { name: "분유 시간", exact: true }).selectOption("4");
     await expect(page.getByRole("status").filter({ hasText: "이 기기에는 저장했어요." })).toBeVisible();
     expect(saved.has(firstId)).toBe(false);
