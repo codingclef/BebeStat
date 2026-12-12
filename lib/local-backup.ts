@@ -21,7 +21,7 @@ import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
 import type { BebeStatDatabase } from "./local-db";
-import { readDeviceDatabaseForBackup } from "./device-database";
+import { LOCAL_DATABASE_NAME, readDeviceDatabaseForBackup } from "./device-database";
 
 const BACKUP_FORMAT = "BEBESTAT_LOCAL_BACKUP";
 const LEGACY_BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
@@ -257,7 +257,10 @@ export async function collectLocalBackup(db: Dexie, prefix = ""): Promise<LocalB
 }
 
 export function collectDeviceBackup(): Promise<LocalBackupPayload> {
-  return readDeviceDatabaseForBackup(collectLocalBackup);
+  return readDeviceDatabaseForBackup(async (db, prefix) => {
+    const backup = await collectLocalBackup(db, prefix);
+    return { ...backup, database: { ...backup.database, name: LOCAL_DATABASE_NAME } };
+  });
 }
 
 export function summarizeLocalBackup(backup: LocalBackupPayload): LocalBackupSummary {
@@ -843,7 +846,7 @@ export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, passwo
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 
-  return parsed;
+  return { ...parsed, format: BACKUP_FORMAT };
 }
 
 export function backupFileName(exportedAt: string) {

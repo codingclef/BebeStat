@@ -26,15 +26,29 @@ async function registration() {
   ]);
 }
 
-async function supportsFeedingPush(worker: ServiceWorker) {
-  const channel = new MessageChannel();
+export async function supportsFeedingPush(worker: ServiceWorker) {
+  const current = new MessageChannel();
+  const legacy = new MessageChannel();
   return new Promise<boolean>((resolve) => {
-    const timeout = window.setTimeout(() => resolve(false), 1_500);
-    channel.port1.onmessage = (event) => {
+    const timeout = window.setTimeout(() => finish(false), 1_500);
+    function finish(available: boolean) {
       window.clearTimeout(timeout);
-      resolve(event.data === "FEEDING_PUSH_V1");
-    };
-    worker.postMessage("HARUWA_PUSH_CAPABILITY", [channel.port2]);
+      current.port1.close();
+      current.port2.close();
+      legacy.port1.close();
+      legacy.port2.close();
+      resolve(available);
+    }
+    function probe(channel: MessageChannel, request: string) {
+      channel.port1.onmessage = (event) => {
+        if (event.data === "FEEDING_PUSH_V1") finish(true);
+      };
+      try {
+        worker.postMessage(request, [channel.port2]);
+      } catch { /* An unavailable worker reaches the same bounded deadline. */ }
+    }
+    probe(current, "FEEDING_PUSH_CAPABILITY");
+    probe(legacy, "HARUWA_PUSH_CAPABILITY");
   });
 }
 
