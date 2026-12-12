@@ -27,4 +27,4 @@ jobs:
         run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 -H "apikey:${SUPABASE_PUBLISHABLE_KEY}" "${SUPABASE_URL}/auth/v1/health" > /dev/null
       - name: Check Supabase Data API
         if: env.SUPABASE_URL != '' && env.SUPABASE_PUBLISHABLE_KEY != ''
-        run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 -X POST -H "apikey:${SUPABASE_PUBLISHABLE_KEY}" -H "Content-Type:application/json" -d '{}' "${SUPABASE_URL}/rest/v1/rpc/haruwa_health" > /dev/null
+        run: curl --fail --silent --show-error --connect-timeout 10 --max-time 20 -X POST -H "apikey:${SUPABASE_PUBLISHABLE_KEY}" -H "Content-Type:application/json" -d '{}' "${SUPABASE_URL}/rest/v1/rpc/bebestat_health" > /dev/null

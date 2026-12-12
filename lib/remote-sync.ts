@@ -256,7 +256,7 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
   if (Date.now() - lastCheckedAt < 21_600_000) return;
 
   const startedAt = Date.now();
-  const { data, error } = await client.rpc("haruwa_server_time");
+  const { data, error } = await client.rpc("bebestat_server_time");
   const finishedAt = Date.now();
   if (error || typeof data !== "string") return;
   const serverTime = new Date(data).getTime();

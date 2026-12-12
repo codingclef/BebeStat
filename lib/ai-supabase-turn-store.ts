@@ -28,7 +28,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
   constructor(private readonly client: AdminClient) {}
 
   async getThreadContext(input: { userId: string; threadId: string }) {
-    const { data, error } = await this.client.rpc("haruwa_ai_thread_context", {
+    const { data, error } = await this.client.rpc("bebestat_ai_thread_context", {
       p_user_id: input.userId,
       p_thread_id: input.threadId,
     });
@@ -43,7 +43,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
     userText: string;
     locale: AiLocale;
   }) {
-    const { data, error } = await this.client.rpc("haruwa_ai_create_turn", {
+    const { data, error } = await this.client.rpc("bebestat_ai_create_turn", {
       p_user_id: input.userId,
       p_thread_id: input.threadId,
       p_client_turn_id: input.clientTurnId,
@@ -56,7 +56,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
   }
 
   async prepareGeneralContext(input: { userId: string; turnId: string }) {
-    const { error } = await this.client.rpc("haruwa_ai_prepare_general_turn", {
+    const { error } = await this.client.rpc("bebestat_ai_prepare_general_turn", {
       p_user_id: input.userId,
       p_turn_id: input.turnId,
     });
@@ -64,7 +64,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
   }
 
   async buildChildFacts(input: { userId: string; turnId: string; plan: unknown }) {
-    const { data, error } = await this.client.rpc("haruwa_ai_build_turn_facts", {
+    const { data, error } = await this.client.rpc("bebestat_ai_build_turn_facts", {
       p_user_id: input.userId,
       p_turn_id: input.turnId,
       p_plan: input.plan,
@@ -79,7 +79,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
     providerKey: string;
     modelKey: string;
   }) {
-    const { error } = await this.client.rpc("haruwa_ai_start_turn_generation", {
+    const { error } = await this.client.rpc("bebestat_ai_start_turn_generation", {
       p_user_id: input.userId,
       p_turn_id: input.turnId,
       p_provider_key: input.providerKey,
@@ -89,7 +89,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
   }
 
   async completeTurn(input: { userId: string; turnId: string; answer: AiProviderAnswer }) {
-    const { error } = await this.client.rpc("haruwa_ai_complete_turn", {
+    const { error } = await this.client.rpc("bebestat_ai_complete_turn", {
       p_user_id: input.userId,
       p_turn_id: input.turnId,
       p_assistant_content: input.answer.text,
@@ -101,7 +101,7 @@ export class SupabaseAiTurnStore implements AiTurnStore {
   }
 
   async failTurn(input: { userId: string; turnId: string; errorCode: string }) {
-    const { error } = await this.client.rpc("haruwa_ai_fail_turn", {
+    const { error } = await this.client.rpc("bebestat_ai_fail_turn", {
       p_user_id: input.userId,
       p_turn_id: input.turnId,
       p_error_code: input.errorCode,

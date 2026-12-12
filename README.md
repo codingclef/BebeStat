@@ -74,6 +74,10 @@ v0.4 AI 기반은 `HARUWA_AI_FEATURE_ENABLED=false`, `HARUWA_AI_NEW_TURNS_ENABLE
 
 가족 beta 배포에서는 Supabase의 공개 signup을 끕니다. `HARUWA_BETA_ALLOWED_EMAILS`의 owner는 최초 가족을 만들 수 있고, 두 번째 부모는 owner가 이메일을 지정해 만든 1시간 일회용 code가 있을 때만 OTP를 요청하고 같은 family에 합류할 수 있습니다.
 
+### 미리보기 로컬 DB
+
+로컬 Supabase를 새로 시작하면 seed가 BebeStat RPC 이름을 설정한다. 이미 실행 중인 로컬 스택에서는 `supabase db query --local --file supabase/preview-rpc-names.sql`로 적용할 수 있다. main의 이름 변경 마이그레이션에는 별도 로컬 스택을 사용한다.
+
 ## 상태
 
 - 기록은 먼저 IndexedDB에 저장되고, Supabase가 설정된 환경에서는 로그인한 가족 DB로 push/pull 됩니다.
