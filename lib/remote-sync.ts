@@ -411,7 +411,7 @@ async function refreshServerClock(db: HaruwaDatabase, client: SupabaseClient, sc
   if (Date.now() - lastCheckedAt < 21_600_000) return;
 
   const startedAt = Date.now();
-  const { data, error } = await client.rpc("haruwa_server_time");
+  const { data, error } = await client.rpc("bebestat_server_time");
   const finishedAt = Date.now();
   if (error || typeof data !== "string") return;
   const serverTime = new Date(data).getTime();
@@ -526,7 +526,7 @@ async function pullChanges(db: HaruwaDatabase, client: SupabaseClient, scopeId: 
   if (!babyRows?.length || !await db.appState.get(scopeId)) return;
   const state = await db.syncStates.get(scopeId);
   const cursor = storageVersion >= 9 ? "extraPulledSequenceV2" : "extraPulledSequence";
-  const { data, error } = await client.rpc(storageVersion >= 9 ? "pull_haruwa_records_v2" : "pull_haruwa_records", {
+  const { data, error } = await client.rpc(storageVersion >= 9 ? "pull_bebestat_records_v2" : "pull_bebestat_records", {
     p_family_id: scopeId,
     p_updated_at: state?.lastPulledUpdatedAt ?? "1970-01-01T00:00:00.000Z",
     p_event_id: state?.lastPulledId ?? "00000000-0000-0000-0000-000000000000",

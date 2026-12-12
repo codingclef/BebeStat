@@ -80,7 +80,7 @@ export async function PATCH(
 
     const { user, adminClient } = await authenticateAiRequest(request);
     if (renamesThread) {
-      const { data, error } = await adminClient.rpc("haruwa_ai_set_thread_title", {
+      const { data, error } = await adminClient.rpc("bebestat_ai_set_thread_title", {
         p_user_id: user.id,
         p_thread_id: threadId,
         p_title: body.title,
@@ -89,7 +89,7 @@ export async function PATCH(
       return aiJson({ ok: true, threadId, title: data });
     }
 
-    const { data, error } = await adminClient.rpc("haruwa_ai_set_thread_archived", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_set_thread_archived", {
       p_user_id: user.id,
       p_thread_id: threadId,
       p_archived: body.archived,
@@ -115,7 +115,7 @@ export async function DELETE(
     }
 
     const { user, adminClient } = await authenticateAiRequest(request);
-    const { data, error } = await adminClient.rpc("haruwa_ai_delete_thread", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_delete_thread", {
       p_user_id: user.id,
       p_thread_id: threadId,
     });

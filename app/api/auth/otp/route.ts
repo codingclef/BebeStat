@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   const isOwner = parseAllowedEmails(allowedEmails).has(email);
   let isExistingMember = false;
   if (!isOwner) {
-    const { data: memberRows, error: memberError } = await adminClient.rpc("haruwa_member_for_email", { p_email: email });
+    const { data: memberRows, error: memberError } = await adminClient.rpc("bebestat_member_for_email", { p_email: email });
     if (memberError) return json({ ok: false, code: "AUTH_NOT_READY" }, 503);
     const member = Array.isArray(memberRows) ? memberRows[0] : memberRows;
     isExistingMember = Boolean(member?.user_id);
