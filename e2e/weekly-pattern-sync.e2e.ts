@@ -39,14 +39,14 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
     const fixtures: Record<string, unknown> = {
       "/auth/v1/user": user,
       "/rest/v1/family_members": [{ family_id: familyId, user_id: userId, role: "owner" }],
-      "/rest/v1/rpc/haruwa_server_time": new Date(now.getTime() + 120_000).toISOString(),
+      "/rest/v1/rpc/bebestat_server_time": new Date(now.getTime() + 120_000).toISOString(),
       [supplementPresetRpc]: null,
       [supplementRecordRpc]: { _syncOutcome: "APPLIED" },
       [solidFoodPresetRpc]: null,
       [solidFoodRecordRpc]: { _syncOutcome: "APPLIED" },
       "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
         birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
-      "/rest/v1/rpc/pull_haruwa_records": { extras: [], legacy: [
+      "/rest/v1/rpc/pull_bebestat_records": { extras: [], legacy: [
         { id: sleepId, family_id: familyId, baby_id: babyId, event_type: "SLEEP",
           occurred_at: "2026-08-27T14:20:00.000Z", ended_at: "2026-08-27T21:30:00.000Z",
           version: 1, note: null, created_at: "2026-08-27T14:20:00.000Z", updated_at: "2026-08-27T21:30:00.000Z", deleted_at: null },
@@ -55,7 +55,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
           version: 1, note: null, created_at: "2026-08-29T02:30:00.000Z", updated_at: "2026-08-29T03:01:00.000Z", deleted_at: null },
       ] },
     };
-    const fixture = path === "/rest/v1/rpc/pull_haruwa_records_v2" ? "/rest/v1/rpc/pull_haruwa_records" : path;
+    const fixture = path === "/rest/v1/rpc/pull_bebestat_records_v2" ? "/rest/v1/rpc/pull_bebestat_records" : path;
     return route.fulfill(fixture in fixtures ? { headers, json: fixtures[fixture] } : { status: 404, headers });
   });
 
@@ -102,7 +102,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   await page.goto("/");
   await expect(page.getByRole("button", { name: "지금 동기화" })).toHaveText("동기화됨");
   await expect.poll(async () => (await readSyncState())?.lastSuccessfulSyncAt).toBeTruthy();
-  expect(requests).toContain("/rest/v1/rpc/pull_haruwa_records");
+  expect(requests).toContain("/rest/v1/rpc/pull_bebestat_records");
   const baseline = await readSyncState();
   const requestCount = requests.length;
 
@@ -207,17 +207,17 @@ test("shares an offline child interval edit with the other parent after reconnec
       const fixtures: Record<string, unknown> = {
         "/auth/v1/user": user,
         "/rest/v1/family_members": url.searchParams.has("user_id") ? members.filter((member) => member.user_id === accountId) : members,
-        "/rest/v1/rpc/haruwa_server_time": created,
+        "/rest/v1/rpc/bebestat_server_time": created,
         "/rest/v1/babies": babies.map(({ id, name }) => ({ id, family_id: familyId, display_name: name, birth_date: "2026-08-20",
           birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created,
           baby_feeding_intervals: saved.has(id) ? [saved.get(id)] : [] })),
-        "/rest/v1/rpc/pull_haruwa_records": { extras: [], legacy: babies.map(({ id }, index) => ({
+        "/rest/v1/rpc/pull_bebestat_records": { extras: [], legacy: babies.map(({ id }, index) => ({
           id: `00000000-0000-4000-8000-00000000002${index}`, family_id: familyId, baby_id: id, event_type: "FEEDING",
           occurred_at: occurred, ended_at: null, version: 1, note: null, created_at: occurred, updated_at: occurred,
           feeding_details: [{ method: "BOTTLE", milk_type: "FORMULA", amount_known: false, offered_ml: null, consumed_ml: null }],
         })) },
       };
-      const fixture = url.pathname === "/rest/v1/rpc/pull_haruwa_records_v2" ? "/rest/v1/rpc/pull_haruwa_records" : url.pathname;
+      const fixture = url.pathname === "/rest/v1/rpc/pull_bebestat_records_v2" ? "/rest/v1/rpc/pull_bebestat_records" : url.pathname;
       return route.fulfill(fixture in fixtures ? { headers, json: fixtures[fixture] } : { status: 404, headers });
     });
     await tab.goto("/");

@@ -21,7 +21,7 @@ export async function POST(
     if (!isUuid(turnId)) throw new AiRuntimeError("AI_INVALID_REQUEST", 400);
 
     const { user, adminClient } = await authenticateAiRequest(request);
-    const { data, error } = await adminClient.rpc("haruwa_ai_cancel_turn", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_cancel_turn", {
       p_user_id: user.id,
       p_turn_id: turnId,
     });
