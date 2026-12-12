@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       throw new AiRuntimeError("AI_INVALID_REQUEST", 400);
     }
     const { user, adminClient } = await authenticateAiRequest(request);
-    const { data, error } = await adminClient.rpc("haruwa_ai_upsert_consent", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_upsert_consent", {
       p_user_id: user.id,
       p_consent_version: AI_CONSENT_VERSION,
       p_locale: body.locale,
@@ -81,7 +81,7 @@ export async function DELETE(request: Request) {
       throw new AiRuntimeError("AI_INVALID_REQUEST", 400);
     }
     const { user, adminClient } = await authenticateAiRequest(request);
-    const { data, error } = await adminClient.rpc("haruwa_ai_revoke_consent", {
+    const { data, error } = await adminClient.rpc("bebestat_ai_revoke_consent", {
       p_user_id: user.id,
       p_consent_version: AI_CONSENT_VERSION,
     });
