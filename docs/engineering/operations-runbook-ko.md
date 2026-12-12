@@ -1,7 +1,7 @@
 # BebeStat 가족 beta 운영 runbook
 
 > 대상: v0.3 가족 2인 production
-> 갱신일: 2026-12-08
+> 갱신일: 2026-12-13
 
 ## 평상시
 
@@ -61,4 +61,4 @@
 ### BebeStat 운영 주소와 저장소 이전
 
 - 운영 Supabase Auth의 기본 URL과 허용 주소를 `https://bebestat.vercel.app`으로 확인한다. Vault의 URL 값과 Vercel의 `WEB_PUSH_SUBJECT`도 새 주소를 사용한다. 인증과 수유 알림 라우트가 준비된 뒤 이전 Vercel 도메인 연결을 해제한다.
-- RPC 이름 migration을 운영 DB에 먼저 적용하고 상태 점검 두 이름과 실행 권한을 확인한 뒤 앱을 배포한다. 브라우저에 새 IndexedDB가 활성화된 뒤에는 이전 Vercel 배포로 복구하면 기존 데이터가 표시되지 않는다. 같은 저장소 이름을 유지하는 수정으로 복구한다. [ADR 0031](../decisions/0031-bebestat-storage-cutover.md)
+- 이전 RPC 이름을 제거하기 전에 운영 도메인과 미리보기 브랜치 주소가 BebeStat 이름을 호출하는 배포에 연결됐는지 확인한다. 적용 뒤 `bebestat_health`가 응답하고 이전 이름이 Data API에서 사라졌는지 확인한다. 기록 동기화 복구에는 BebeStat 저장소와 RPC를 모두 지원하는 배포를 사용한다. [ADR 0033](../decisions/0033-retire-legacy-rpc-names.md)
