@@ -406,6 +406,74 @@ test("shows the default next feeding estimate and hides it during active breastf
   await assertNoHorizontalOverflow(page);
 });
 
+test("shows the selected child's last wake and hides elapsed time across a recording gap", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 620 });
+  await page.clock.setFixedTime(new Date("2026-12-03T22:30:00+09:00"));
+  await configureDevice(page, "ko", "dark");
+  await onboard(page);
+
+  const wake = page.locator(".last-wake-summary");
+  const wakeTime = wake.locator("time");
+  const startSleep = page.getByRole("button", { name: "수면 시작", exact: true });
+  const sleepBanner = page.locator(".active-sleep-banner");
+  const home = page.getByRole("button", { name: "홈", exact: true });
+  const analysis = page.getByRole("button", { name: "분석", exact: true });
+
+  await expect(wake).toHaveCount(0);
+  await startSleep.click();
+  await page.clock.setFixedTime(new Date("2026-12-03T23:50:00+09:00"));
+  await sleepBanner.click();
+  await expect(wakeTime).toHaveText("23:50");
+  await expect(wake).toContainText("방금 깼어요");
+  await expect(page.locator(".next-feeding-estimate")).toHaveCount(0);
+
+  await page.clock.setFixedTime(new Date("2026-12-04T01:32:00+09:00"));
+  await expect(wakeTime).toHaveText("어제 23:50");
+  await expect(wake).toContainText("깬 지 1시간 42분");
+  await assertNoHorizontalOverflow(page);
+
+  await analysis.click();
+  await page.getByRole("button", { name: "최근 24시간", exact: true }).click();
+  await page.getByRole("button", { name: "지난 24시간 기록 누락 표시하기", exact: true }).click();
+  await expect(page.getByRole("button", { name: "기록 누락 표시 취소", exact: true })).toBeVisible();
+  await home.click();
+  await expect(wakeTime).toHaveText("어제 23:50");
+  await expect(wake.locator("span")).toHaveCount(0);
+
+  await startSleep.click();
+  await expect(sleepBanner).toBeVisible();
+  await expect(wake).toHaveCount(0);
+  await page.clock.setFixedTime(new Date("2026-12-04T01:47:00+09:00"));
+  await sleepBanner.click();
+  await expect(wakeTime).toHaveText("01:47");
+  await expect(wake).toContainText("방금 깼어요");
+
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("button", { name: "아이 추가", exact: true }).click();
+  const newChild = page.getByRole("dialog", { name: "아이 추가" });
+  await newChild.getByLabel("표시 이름").fill("둘째");
+  await newChild.getByLabel("출생일 · 필수").fill("2022-01-01");
+  await newChild.getByRole("button", { name: "아이 추가하기" }).click();
+  await home.click();
+  const child = page.getByRole("combobox", { name: "아이 선택", exact: true });
+  await child.selectOption({ label: "둘째" });
+  await expect(wake).toHaveCount(0);
+  await child.selectOption({ label: "테스트 아이" });
+  await expect(wakeTime).toHaveText("01:47");
+
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("button", { name: "밝게", exact: true }).click();
+  await page.getByRole("button", { name: "日本語", exact: true }).click();
+  await page.getByRole("button", { name: "ホーム", exact: true }).click();
+  await page.clock.setFixedTime(new Date("2026-12-04T03:29:00+09:00"));
+  await expect(page.getByRole("region", { name: "最後の起床", exact: true })).toContainText("起きてから1時間42分");
+  await assertNoHorizontalOverflow(page);
+
+  await page.clock.setFixedTime(new Date("2026-12-05T01:48:00+09:00"));
+  await expect(wakeTime).toHaveText("昨日 01:47");
+  await expect(wake.locator("span")).toHaveCount(0);
+});
+
 test("changes the formula estimate for an existing feeding and keeps the interval after reopening", async ({ page }) => {
   const recordedAt = new Date();
   await page.clock.setFixedTime(recordedAt);
