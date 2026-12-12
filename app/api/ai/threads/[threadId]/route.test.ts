@@ -111,7 +111,7 @@ describe("AI thread management route", () => {
     const response = await PATCH(request("PATCH", { archived: true }), context);
 
     expect(response.status).toBe(200);
-    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("haruwa_ai_set_thread_archived", {
+    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("bebestat_ai_set_thread_archived", {
       p_user_id: "user-1",
       p_thread_id: threadId,
       p_archived: true,
@@ -125,7 +125,7 @@ describe("AI thread management route", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ title: "밤중 수유 질문" });
-    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("haruwa_ai_set_thread_title", {
+    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("bebestat_ai_set_thread_title", {
       p_user_id: "user-1",
       p_thread_id: threadId,
       p_title: "밤중 수유 질문",
@@ -139,7 +139,7 @@ describe("AI thread management route", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ ok: true, deleted: true });
-    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("haruwa_ai_delete_thread", {
+    expect(mocks.adminClient.rpc).toHaveBeenCalledWith("bebestat_ai_delete_thread", {
       p_user_id: "user-1",
       p_thread_id: threadId,
     });
