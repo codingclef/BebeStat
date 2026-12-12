@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { supportsFeedingPush } from "./feeding-notifications-client";
 
 const worker = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 const registration = readFileSync(new URL("../components/ServiceWorkerRegistration.tsx", import.meta.url), "utf8");
@@ -37,5 +39,49 @@ describe("service worker safety policy", () => {
     expect(notificationClient).toContain("navigator.serviceWorker.ready");
     expect(notificationSetting).toContain('status === "update-required" || status === "error"');
     expect(notificationSetting).not.toContain('status === "unsupported" || status === "update-required"}');
+  });
+});
+
+describe("feeding notification capability across releases", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function notificationWorker(supported?: string) {
+    const postMessage = vi.fn((request: string, [reply]: MessagePort[]) => {
+      if (request === supported) reply.postMessage("FEEDING_PUSH_V1");
+    });
+    return { worker: { postMessage } as unknown as ServiceWorker, postMessage };
+  }
+
+  it.each(["FEEDING_PUSH_CAPABILITY", "HARUWA_PUSH_CAPABILITY"])("receives a response from a worker that understands %s", async (request) => {
+    vi.stubGlobal("window", globalThis);
+    const { worker, postMessage } = notificationWorker(request);
+    expect(await supportsFeedingPush(worker)).toBe(true);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(["FEEDING_PUSH_CAPABILITY", "HARUWA_PUSH_CAPABILITY"]);
+  });
+
+  it("ends both probes at the original deadline if the worker does not respond", async () => {
+    vi.stubGlobal("window", globalThis);
+    vi.useFakeTimers();
+    const { worker, postMessage } = notificationWorker();
+    const available = supportsFeedingPush(worker);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(await available).toBe(false);
+    expect(postMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it("answers both old and current pages from the updated worker", () => {
+    type Listener = (event: { data: string; ports: { postMessage: (value: string) => void }[] }) => void;
+    const listeners: Listener[] = [];
+    runInNewContext(worker, {
+      self: { addEventListener: (type: string, listener: Listener) => { if (type === "message") listeners.push(listener); } },
+    });
+    for (const data of ["HARUWA_PUSH_CAPABILITY", "FEEDING_PUSH_CAPABILITY"]) {
+      const postMessage = vi.fn();
+      for (const listener of listeners) listener({ data, ports: [{ postMessage }] });
+      expect(postMessage).toHaveBeenCalledExactlyOnceWith("FEEDING_PUSH_V1");
+    }
   });
 });

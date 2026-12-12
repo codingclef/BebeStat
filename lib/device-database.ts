@@ -160,22 +160,27 @@ export function getBebeStatDatabase(): Promise<BebeStatDatabase> {
 export async function readDeviceDatabaseForBackup<T>(read: (db: Dexie, prefix?: string) => Promise<T>) {
   let canonical: Dexie | null = null;
   let complete = false;
+  let canonicalReadable = false;
   try {
     canonical = await openExistingDatabase(LOCAL_DATABASE_NAME);
     complete = Boolean(await canonical?.table("storageMigrations").get(MIGRATION_KEY));
+    canonicalReadable = true;
   } catch {
     // If cutover cannot be confirmed, the original stores remain readable.
   }
   try {
     if (canonical && complete) return await read(canonical);
+    const fallbackName = canonicalReadable ? LOCAL_DATABASE_NAME : LEGACY_DATABASE_NAME;
+    const source = await openLegacyDatabase()
+      ?? (canonicalReadable ? canonical : null)
+      ?? new BebeStatDatabase(fallbackName);
+    try {
+      return await read(source, isArchived(source) ? ARCHIVE_PREFIX : undefined);
+    } finally {
+      if (source !== canonical) source.close();
+    }
   } finally {
     canonical?.close();
-  }
-  const legacy = await openLegacyDatabase() ?? new BebeStatDatabase(LEGACY_DATABASE_NAME);
-  try {
-    return await read(legacy, isArchived(legacy) ? ARCHIVE_PREFIX : undefined);
-  } finally {
-    legacy.close();
   }
 }
 

@@ -90,7 +90,7 @@ describe("local rescue backup", () => {
     }, "legacy-test-password");
 
     expect(restored).toMatchObject({
-      format: "HARUWA_LOCAL_BACKUP",
+      format: "BEBESTAT_LOCAL_BACKUP",
       database: { name: "legacy-local", schemaVersion: 2 },
     });
   });

@@ -132,7 +132,9 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("message", (event) => {
-  if (event.data === "HARUWA_PUSH_CAPABILITY") event.ports[0]?.postMessage("FEEDING_PUSH_V1");
+  if (event.data === "FEEDING_PUSH_CAPABILITY" || event.data === "HARUWA_PUSH_CAPABILITY") {
+    event.ports[0]?.postMessage("FEEDING_PUSH_V1");
+  }
 });
 
 self.addEventListener("push", (event) => {

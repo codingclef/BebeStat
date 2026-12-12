@@ -1,6 +1,6 @@
 begin;
 set local search_path = extensions, public;
-select plan(5);
+select plan(7);
 
 create temporary table rpc_name_pairs as
 select legacy.oid as legacy_id, canonical.oid as canonical_id, legacy.proname as legacy_name
@@ -12,7 +12,9 @@ join pg_proc as canonical
   and canonical.proargtypes = legacy.proargtypes
 where legacy.proname ~ '^(haruwa_|pull_haruwa_)';
 
-select is((select count(*) from rpc_name_pairs), 26::bigint, 'all migrated routines retain their old signature');
+select is((select count(*) from rpc_name_pairs), 24::bigint, 'routines used by earlier clients retain their old signatures');
+select is(to_regprocedure('public.haruwa_ai_validate_fact_plan(jsonb)'), null, 'the old internal AI validator is retired');
+select is(to_regprocedure('public.pull_haruwa_records_for_version(uuid,timestamptz,uuid,bigint,boolean)'), null, 'the old internal pull helper is retired');
 select is(
   (select count(*) from rpc_name_pairs
     where pg_get_function_result(legacy_id) <> pg_get_function_result(canonical_id)

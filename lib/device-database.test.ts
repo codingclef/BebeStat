@@ -13,6 +13,19 @@ afterEach(async () => {
 });
 
 describe("device storage cutover", () => {
+  it("exports an empty BebeStat backup without creating a legacy database or committing cutover", async () => {
+    const backup = await collectDeviceBackup();
+    expect(backup.database.name).toBe("bebestat-local");
+    expect(backup.tables.careEvents).toEqual([]);
+    expect((await collectDeviceBackup()).database.name).toBe("bebestat-local");
+    expect(await Dexie.exists("haruwa-local")).toBe(false);
+
+    const db = new BebeStatDatabase();
+    await db.open();
+    expect(await db.storageMigrations.count()).toBe(0);
+    db.close();
+  });
+
   it("keeps the authoritative data on a blocked startup, then copies once and fences cached clients", async () => {
     const old = await openDeviceDatabase(async () => false);
     expect(old.name).toBe("haruwa-local");
@@ -69,7 +82,7 @@ describe("device storage cutover", () => {
     const backup = await collectDeviceBackup();
     expect(backup.tables.careEvents).toHaveLength(1);
     expect(backup.tables.solidFoodPresets).toEqual([]);
-    expect(backup.database.schemaVersion).toBe(7);
+    expect(backup.database).toEqual({ name: "bebestat-local", schemaVersion: 7 });
     expect(await Dexie.exists("bebestat-local")).toBe(false);
   });
 
