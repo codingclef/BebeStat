@@ -491,7 +491,8 @@ button.sync-status {
   background: var(--primary-soft);
 }
 
-.next-feeding-estimate > div {
+.next-feeding-estimate > div,
+.last-wake-summary > div {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -520,6 +521,36 @@ button.sync-status {
   color: var(--ink-secondary);
   font-size: 0.68rem;
   line-height: 1.45;
+}
+
+.last-wake-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-sm);
+  margin-top: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: 1rem;
+  color: var(--sleep);
+  background: var(--sleep-soft);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.last-wake-summary p {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.last-wake-summary time,
+.last-wake-summary span {
+  font-variant-numeric: tabular-nums;
+}
+
+.last-wake-summary time {
+  color: var(--ink);
+  font-size: 1rem;
 }
 
 .quick-section,

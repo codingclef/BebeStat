@@ -9,7 +9,7 @@ import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { documentLanguage, readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
-import { findRecordingIncompleteRange, recordingIncompleteEventRange, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
+import { rangesOverlap, recordingIncompleteEventRange, recordingIncompleteRanges, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
 import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import { releaseNotes } from "@/lib/release-notes";
@@ -18,9 +18,10 @@ import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
 import { completedSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
+import { completedSleepEndTimes } from "@/lib/last-wake";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
-import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal } from "@/lib/time";
+import { babyAgeLabel, breastFeedingLimitReachedAt, formatClock, formatDuration, formatHoursMinutes, formatSleepDuration, fromDateTimeLocal, localDateKey, segmentSeconds, sideTotals, timelineDateLabel, tokyoDayStart, TOKYO_DAY_MS, toDateTimeLocal } from "@/lib/time";
 import {
   ArrowLeftIcon,
   BottleIcon,
@@ -211,15 +212,20 @@ function nextFeedingBasis(estimate: NextFeedingEstimate, locale: Locale) {
   return locale === "ko" ? `${source} ${interval}` : `${source}${interval}`;
 }
 
-function nextFeedingTime(expectedAt: number, now: number, locale: Locale) {
-  const iso = new Date(expectedAt).toISOString();
+function homeSummaryTime(iso: string, now: number, locale: Locale) {
   const clock = formatClock(iso, locale);
-  const day = localDateKey(expectedAt);
+  const day = localDateKey(iso);
   if (day === localDateKey(now)) return clock;
   const date = day === localDateKey(now + TOKYO_DAY_MS)
     ? (locale === "ko" ? "내일" : "明日")
     : timelineDateLabel(iso, now, locale);
   return `${date} ${clock}`;
+}
+
+function wakeElapsedLabel(elapsedMs: number, locale: Locale) {
+  if (elapsedMs < 60_000) return locale === "ko" ? "방금 깼어요" : "起きたばかり";
+  const duration = formatHoursMinutes(elapsedMs / 1000, locale);
+  return locale === "ko" ? `깬 지 ${duration}` : `起きてから${duration}`;
 }
 
 export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { appVersion: string; scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
@@ -279,6 +285,10 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const activeSleep = data.snapshot.events.find((event) => event.babyId === activeBaby?.id && event.eventType === "SLEEP" && !event.endedAt) ?? null;
   const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
   const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
+  const sleepEndTimes = useMemo(() => completedSleepEndTimes(babyEvents), [babyEvents]);
+  const incompleteRanges = useMemo(() => activeBaby
+    ? recordingIncompleteRanges(data.snapshot, activeBaby.id)
+    : [], [activeBaby, data.snapshot]);
   const timerSegments = activeTimer ? maps.segments.get(activeTimer.eventId) ?? [] : [];
   const clockOffset = data.snapshot.syncState?.serverClockOffsetMs;
   const timerNow = tick + (Number.isFinite(clockOffset) ? clockOffset ?? 0 : 0);
@@ -583,12 +593,14 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const hasOlderTimelineRecords = timelineSnapshot.hasOlder;
   const bottleDuration = bottleDurationFromParts(bottleDurationMinutes, bottleDurationSeconds);
   const canSaveBottle = Boolean(bottleMilkType) && bottleDuration.valid && (bottleUnknown || (bottleAmount !== "" && Number.isFinite(Number(bottleAmount)) && Number(bottleAmount) >= 0));
-  const incompleteRange = findRecordingIncompleteRange(
-    data.snapshot,
-    activeBaby.id,
-    tick - RECORDING_INCOMPLETE_WINDOW_MS,
-    tick,
-  );
+  const incompleteRange = incompleteRanges.find(({ start, end }) =>
+    rangesOverlap(start, end, tick - RECORDING_INCOMPLETE_WINDOW_MS, tick)) ?? null;
+  const wakeAt = view === "home" && !activeSleep ? sleepEndTimes.find((end) => end <= timerNow) : undefined;
+  const wakeTime = wakeAt === undefined ? null : new Date(wakeAt).toISOString();
+  const wakeElapsed = wakeAt !== undefined && timerNow - wakeAt <= TOKYO_DAY_MS
+    && !incompleteRanges.some(({ start, end }) => rangesOverlap(start, end, wakeAt, timerNow))
+    ? wakeElapsedLabel(timerNow - wakeAt, locale)
+    : null;
   const timelineGroups = groupTimelineEvents(visibleTimelineRecords, tick, locale);
 
   return (
@@ -621,9 +633,14 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
           </div>}
 
           {nextFeeding && <section className="next-feeding-estimate" aria-labelledby="next-feeding-title">
-            <div><p id="next-feeding-title">{locale === "ko" ? "다음 수유 예상" : "次の授乳予想"}</p><strong>{nextFeedingTime(nextFeeding.expectedAt, tick, locale)}</strong></div>
+            <div><p id="next-feeding-title">{locale === "ko" ? "다음 수유 예상" : "次の授乳予想"}</p><strong>{homeSummaryTime(new Date(nextFeeding.expectedAt).toISOString(), tick, locale)}</strong></div>
             <span>{nextFeedingBasis(nextFeeding, locale)}{tick > nextFeeding.expectedAt ? (locale === "ko" ? " · 예상 시간이 지났어요" : "・予想時刻を過ぎています") : ""}</span>
             <small>{locale === "ko" ? "마지막 수유 시작 시각을 기준으로 단순 계산한 시간이에요." : "前回の授乳開始時刻から単純計算した時刻です。"}</small>
+          </section>}
+
+          {wakeTime && <section className="last-wake-summary" aria-labelledby="last-wake-title">
+            <div><p id="last-wake-title">{locale === "ko" ? "마지막 기상" : "最後の起床"}</p><time dateTime={wakeTime}>{homeSummaryTime(wakeTime, timerNow, locale)}</time></div>
+            {wakeElapsed && <span>{wakeElapsed}</span>}
           </section>}
 
           <section className="quick-section" aria-labelledby="quick-title">
