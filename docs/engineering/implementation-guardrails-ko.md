@@ -145,7 +145,8 @@ revision history 필수 회귀 테스트:
 ## 9. Service worker와 offline shell
 
 - service worker는 app shell과 같은 origin의 해시된 정적 asset만 cache한다.
-- worker 설치 시 production HTML이 참조하는 `/_next/static/` asset을 명시적으로 준비한다. 최초 page가 아직 worker control을 받지 않는다는 이유로 필요한 chunk가 누락되면 회귀다.
+- worker 설치 시 production HTML이 참조하는 `/_next/static/` asset을 명시적으로 준비한다. 새 홈 HTML은 해당 asset이 모두 준비된 뒤 캐시에 저장한다. 최초 page가 아직 worker control을 받지 않는다는 이유로 필요한 chunk가 누락되면 회귀다.
+- 홈(`/`) 탐색 요청을 기다리는 도중 캐시를 사용하려면 같은 app shell 캐시에 홈 HTML과 그 HTML이 참조하는 해시 asset이 모두 있어야 한다. 준비된 캐시가 없으면 시작한 요청을 계속 기다린다.
 - `/api`, Supabase, 인증·건강정보 응답을 Cache Storage에 넣지 않는다.
 - `skipWaiting`, 자동 `registration.update()`, `controllerchange` 강제 새로고침을 사용하지 않는다.
 - 새 worker는 기존 앱 페이지가 모두 닫힌 뒤 기본 browser lifecycle로 활성화한다.

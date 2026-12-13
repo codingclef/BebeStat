@@ -1,10 +1,10 @@
 # BebeStat 현재 production 사양
 
-> 상태: v0.3.32 배포 대상 사양
-> 확인일: 2026-12-12
+> 상태: v0.3.33 배포 대상 사양
+> 확인일: 2026-12-13
 > 배포: <https://bebestat.vercel.app>
 > 운영 앱 주소는 위 주소 하나다.
-> 앱 버전: v0.3.32
+> 앱 버전: v0.3.33
 
 이 문서는 실제 가족용 앱에서 제공하는 동작의 기준이다. v0.2에서 확정한 인증, 가족 권한, 기록, 분석, 로컬 우선 저장, 제한된 동기화, 암호화 백업과 복구 규칙을 유지한다.
 
@@ -107,6 +107,7 @@
 - 브라우저의 기기 저장소는 앱 주소마다 분리된다. 기존 주소에서 서버에 동기화한 기록은 운영 주소에서 같은 보호자 계정으로 로그인하면 여러 번에 나눠 받아온다. 기존 주소의 기기에만 있던 기록은 해당 주소에서 미리 동기화하거나 암호화 백업으로 옮겨야 한다.
 - 마지막으로 서버에서 확인된 사용자·가족 UUID와 역할만 기기에 versioned metadata로 보관해 offline 시작 시 scope를 복원한다. 건강 기록은 계속 IndexedDB에만 저장하고 Cache Storage나 인증 metadata에 넣지 않는다.
 - service worker 설치 시 현재 production HTML이 참조하는 같은 origin의 `/_next/static/` 해시 asset을 명시적으로 준비한다. `/api`, Supabase 응답과 건강 기록 payload는 cache하지 않는다.
+- 쿼리 없는 홈(`/`)을 열 때는 최신 페이지를 먼저 요청한다. 2초 동안 응답이 없으면 홈 HTML과 그 페이지에 필요한 파일이 같은 캐시에 준비되어 있는지 확인해 열고, 준비된 캐시가 없으면 서버 응답을 계속 기다린다. [ADR 0034](../decisions/0034-bounded-home-navigation-fallback.md)
 - service worker는 사용자가 동의한 기기의 Web Push 표시와 알림 클릭 복귀만 담당한다. 알림 구독 endpoint·전달 상태는 서버에서 관리하고 본문과 아이 이름은 저장하지 않는다. 전달 이력과 비활성 구독은 14일 뒤 하루 최대 500건씩 삭제하며 활성 구독은 사용자가 끄거나 push provider가 만료를 알릴 때까지 유지한다.
 - offline에서 생성·수정한 기록은 local mutation으로 남고 연결 복구 후 기존 bounded sync에서 전송된다. 이를 위해 별도 polling, retry 또는 원격 요청 상한을 추가하지 않는다.
 - visible 상태의 30초 polling, 앱 시작·복귀·온라인 복귀·로컬 변경 시 bounded push/pull 규칙을 유지한다.
