@@ -7,7 +7,7 @@ export function ServiceWorkerRegistration() {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
 
     // Deliberately do not call update(), skipWaiting(), or reload here.
-    // A new worker waits until every existing HARUWA page has closed, which
+    // A new worker waits until every existing BebeStat page has closed, which
     // protects pending IndexedDB writes and active feeding timers.
     void navigator.serviceWorker.register("/sw.js", {
       scope: "/",

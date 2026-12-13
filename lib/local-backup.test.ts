@@ -7,7 +7,7 @@ const databases: HaruwaDatabase[] = [];
 
 function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babies"], careEvents: LocalBackupPayload["tables"]["careEvents"], details: Partial<Pick<LocalBackupPayload["tables"], "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems">> = {}): LocalBackupPayload {
   return {
-    format: "HARUWA_LOCAL_BACKUP",
+    format: "BEBESTAT_LOCAL_BACKUP",
     version: 1,
     exportedAt: "2026-08-27T00:00:00.000Z",
     database: { name, schemaVersion: 2 },
@@ -67,7 +67,7 @@ describe("local rescue backup", () => {
     const encrypted = await encryptLocalBackup(backup, "family-safe-password");
     const restored = await decryptLocalBackup(encrypted, "family-safe-password");
 
-    expect(encrypted.ciphertext).not.toContain("HARUWA_LOCAL_BACKUP");
+    expect(encrypted.ciphertext).not.toContain("BEBESTAT_LOCAL_BACKUP");
     expect(restored).toEqual(backup);
     await expect(decryptLocalBackup(encrypted, "wrong-password")).rejects.toBeTruthy();
   });
