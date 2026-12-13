@@ -198,7 +198,7 @@ export function HaruwaRoot({ appVersion }: { appVersion: string }) {
         ? { familyId: String(membership.family_id), role: membership.role as FamilyRole }
         : null;
       if (!identity) {
-        if (activeSession.user.app_metadata?.haruwa_onboarding !== "OWNER") {
+        if (activeSession.user.app_metadata?.bebestat_onboarding !== "OWNER") {
           if (!cancelled) { setNeedsInvite(true); setReady(true); }
           return;
         }

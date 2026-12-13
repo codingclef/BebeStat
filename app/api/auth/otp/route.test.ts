@@ -77,8 +77,27 @@ describe("OTP beta authorization", () => {
     expect(mocks.adminClient.auth.admin.createUser).toHaveBeenCalledWith({
       email: "owner@example.com",
       email_confirm: true,
-      app_metadata: { haruwa_onboarding: "OWNER" },
+      app_metadata: { bebestat_onboarding: "OWNER" },
     });
+  });
+
+  it("sets the canonical onboarding claim when an owner already has an Auth account", async () => {
+    vi.stubEnv("BEBESTAT_BETA_ALLOWED_EMAILS", "owner@example.com");
+    const { createUser, listUsers, updateUserById } = mocks.adminClient.auth.admin;
+    createUser.mockResolvedValue({ data: { user: null }, error: { code: "email_exists" } });
+    listUsers.mockResolvedValue({
+      data: { users: [{ id: "existing-owner", email: "owner@example.com", app_metadata: { provider: "email" } }] },
+      error: null,
+    });
+    updateUserById.mockResolvedValue({ error: null });
+
+    const response = await POST(request("owner@example.com"));
+
+    expect(response.status).toBe(200);
+    expect(updateUserById).toHaveBeenCalledWith("existing-owner", {
+      app_metadata: { provider: "email", bebestat_onboarding: "OWNER" },
+    });
+    expect(mocks.publicClient.auth.signInWithOtp).toHaveBeenCalledOnce();
   });
 
   it("lets an accepted parent request another OTP without an active invite", async () => {
