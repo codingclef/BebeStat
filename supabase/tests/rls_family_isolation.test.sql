@@ -1,6 +1,6 @@
 begin;
 set local search_path = extensions, public, auth;
-select plan(15);
+select plan(16);
 create temporary table tap_results (result text) on commit drop;
 grant insert, select on tap_results to authenticated;
 
@@ -12,6 +12,13 @@ values
 
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
+insert into tap_results select throws_ok(
+  $$select public.create_family_with_owner('A 가족', 'Asia/Tokyo')$$,
+  '42501',
+  'OWNER_ONBOARDING_REQUIRED',
+  'a retired claim does not authorize a new family'
+);
+set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"bebestat_onboarding":"OWNER"}}';
 
 insert into tap_results select results_eq(
   $$select member_role from public.create_family_with_owner('A 가족', 'Asia/Tokyo')$$,
@@ -46,7 +53,7 @@ insert into tap_results select lives_ok(
 
 insert into tap_results select is((select count(*) from public.babies), 2::bigint, 'member can read own babies');
 
-set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
+set local request.jwt.claims = '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated","app_metadata":{"bebestat_onboarding":"OWNER"}}';
 
 insert into tap_results select is((select count(*) from public.families), 0::bigint, 'unrelated user cannot read family');
 insert into tap_results select is((select count(*) from public.babies), 0::bigint, 'unrelated user cannot read baby');
@@ -85,7 +92,7 @@ from public.family_members
 where user_id = '11111111-1111-4111-8111-111111111111';
 
 set local role authenticated;
-set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{"haruwa_onboarding":"INVITED_PARENT"}}';
+set local request.jwt.claims = '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated","app_metadata":{"bebestat_onboarding":"INVITED_PARENT"}}';
 
 insert into tap_results select results_eq(
   $$select member_role from public.accept_family_invite(repeat('a', 64), repeat('b', 64))$$,
@@ -108,7 +115,7 @@ insert into tap_results select throws_ok(
   'parent cannot archive a baby'
 );
 
-set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"haruwa_onboarding":"OWNER"}}';
+set local request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated","app_metadata":{"bebestat_onboarding":"OWNER"}}';
 
 insert into tap_results select lives_ok(
   $$select public.sync_baby(jsonb_build_object(

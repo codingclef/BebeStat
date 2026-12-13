@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   FEEDING_INTERVAL_STORAGE_KEYS,
-  LEGACY_FEEDING_INTERVAL_STORAGE_KEYS,
   LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   parseLocale,
@@ -37,7 +36,7 @@ describe("device preferences", () => {
     expect(readDevicePreferences(storage)).toEqual({ locale: "ja", theme: "dark" });
   });
 
-  it("reads earlier preferences and v2 intervals until a current value is saved", () => {
+  it("ignores the retired preference names", () => {
     const values = new Map([
       ["haruwa-locale", "ja"], ["haruwa-theme", "dark"],
       ["haruwa-next-feeding-breast-minutes-v2", "470"], ["haruwa-next-feeding-breast-minutes", "45"],
@@ -47,8 +46,8 @@ describe("device preferences", () => {
       setItem: (key: string, value: string) => values.set(key, value),
     };
 
-    expect(readDevicePreferences(storage)).toEqual({ locale: "ja", theme: "dark" });
-    expect(readSavedFeedingIntervals(storage)).toEqual({ breastMilkMinutes: 470 });
+    expect(readDevicePreferences(storage)).toEqual({ locale: "ko", theme: "system" });
+    expect(readSavedFeedingIntervals(storage)).toEqual({});
     saveLocale(storage, "ko");
     expect(readDevicePreferences(storage).locale).toBe("ko");
   });
@@ -62,7 +61,7 @@ describe("device preferences", () => {
 
   it("reads every previously selectable interval without rewriting it", () => {
     for (let minutes = 30; minutes <= 480; minutes += 15) {
-      const storage = { getItem: (key: string) => Object.values(LEGACY_FEEDING_INTERVAL_STORAGE_KEYS).includes(key) ? String(minutes) : null };
+      const storage = { getItem: (key: string) => Object.values(FEEDING_INTERVAL_STORAGE_KEYS).includes(key) ? String(minutes) : null };
       expect(readSavedFeedingIntervals(storage)).toEqual({ breastMilkMinutes: minutes, formulaMinutes: minutes });
     }
   });
@@ -70,9 +69,7 @@ describe("device preferences", () => {
   it("prefers each valid recent value and leaves unset values out of the import", () => {
     const values = new Map([
       [FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes, "470"],
-      [FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes, "165"],
-      [LEGACY_FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes, "45"],
-      [LEGACY_FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes, "200"],
+      [FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes, "200"],
     ]);
     expect(readSavedFeedingIntervals({ getItem: (key) => values.get(key) ?? null }))
       .toEqual({ breastMilkMinutes: 470, formulaMinutes: 200 });
@@ -81,7 +78,7 @@ describe("device preferences", () => {
 
   it.each([null, "30.0", "0x1e", "15", "50", "490", "495", "31", "corrupt"])("excludes only the invalid interval %s", (raw) => {
     expect(readSavedFeedingIntervals({
-      getItem: (key) => key === LEGACY_FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes ? "165" : raw,
+      getItem: (key) => key === FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes ? "165" : raw,
     })).toEqual({ formulaMinutes: 165 });
   });
 
@@ -89,7 +86,7 @@ describe("device preferences", () => {
     expect(readSavedFeedingIntervals({
       getItem: (key) => {
         if (key === FEEDING_INTERVAL_STORAGE_KEYS.formulaMinutes) throw new Error("Storage unavailable");
-        return key === LEGACY_FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes ? "45" : null;
+        return key === FEEDING_INTERVAL_STORAGE_KEYS.breastMilkMinutes ? "45" : null;
       },
     })).toEqual({ breastMilkMinutes: 45 });
   });

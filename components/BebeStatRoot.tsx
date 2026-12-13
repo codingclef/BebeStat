@@ -1,6 +1,5 @@
 "use client";
 
-import { readDeviceStorageKey } from "@/lib/device-storage-keys";
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useState } from "react";
@@ -138,7 +137,7 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
-      setLocale(resolveInitialLocale(readDeviceStorageKey(window.localStorage, LOCALE_STORAGE_KEY), navigator.languages));
+      setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
     }, 0);
     return () => window.clearTimeout(timeout);
   }, []);
@@ -210,7 +209,7 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
         ? { familyId: String(membership.family_id), role: membership.role as FamilyRole }
         : null;
       if (!identity) {
-        if ((activeSession.user.app_metadata?.bebestat_onboarding ?? activeSession.user.app_metadata?.haruwa_onboarding) !== "OWNER") {
+        if (activeSession.user.app_metadata?.bebestat_onboarding !== "OWNER") {
           if (!cancelled) { setNeedsInvite(true); setReady(true); }
           return;
         }
@@ -265,7 +264,7 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
     setFamily(null);
     setSession(null);
     setReady(true);
-    setLocale(resolveInitialLocale(readDeviceStorageKey(window.localStorage, LOCALE_STORAGE_KEY), navigator.languages));
+    setLocale(resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages));
   }
 
   function changeLocale(nextLocale: Locale) {

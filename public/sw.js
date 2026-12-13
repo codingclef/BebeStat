@@ -81,13 +81,6 @@ self.addEventListener("message", (event) => {
   }));
 });
 
-self.addEventListener("message", (event) => {
-  if (event.data !== "CHECK_BEBESTAT_STORAGE_CUTOVER" || !event.source?.id || !event.ports[0]) return;
-  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-    event.ports[0].postMessage(windows.length === 1 && windows[0].id === event.source.id);
-  }));
-});
-
 function isCacheableStaticAsset(request, url) {
   if (url.origin !== self.location.origin) return false;
   if (url.pathname.startsWith("/api/")) return false;

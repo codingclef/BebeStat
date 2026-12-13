@@ -1,4 +1,3 @@
-import { readDeviceStorageKey } from "./device-storage-keys";
 import type { Locale } from "./domain";
 import { localDateKey } from "./time";
 
@@ -220,7 +219,7 @@ const temperatureKey = (mode: RoomMode) => `bebestat-outfit-${mode}-temperature-
 
 export function readRoomTemperature(storage: Pick<Storage, "getItem">, mode: RoomMode) {
   try {
-    const value = readDeviceStorageKey(storage, temperatureKey(mode));
+    const value = storage.getItem(temperatureKey(mode));
     const temperature = Number(value);
     if (value !== null && Number.isInteger(temperature) && temperature >= roomTemperatureLimits.min && temperature <= roomTemperatureLimits.max) return temperature;
   } catch { /* A room estimate also works with storage disabled. */ }
