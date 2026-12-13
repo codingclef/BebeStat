@@ -139,11 +139,12 @@ test("prepares the installed app shell and records locally while offline", async
   await expect(page.locator(".screen-home")).toBeVisible();
   const cachedPaths = await page.evaluate(async () => {
     const cacheNames = await caches.keys();
-    const shellCacheName = cacheNames.find((name) => name.startsWith("haruwa-app-shell-"));
+    const shellCacheName = cacheNames.find((name) => name.startsWith("bebestat-app-shell-"));
     if (!shellCacheName) return [];
     return (await (await caches.open(shellCacheName)).keys()).map((request) => new URL(request.url).pathname);
   });
   expect(cachedPaths).toContain("/");
+  expect(cachedPaths).toContain("/bebestat-icon-192.png");
   expect(cachedPaths.some((path) => path.startsWith("/_next/static/"))).toBe(true);
 
   // Playwright WebKit currently throws an engine-level error when a controlled
@@ -157,6 +158,10 @@ test("prepares the installed app shell and records locally while offline", async
   await expect(page.locator(".screen-home")).toBeVisible();
   await page.getByRole("button", { name: "소변", exact: true }).click();
   await expect(page.getByText("기기에 저장됨", { exact: true })).toBeVisible();
+  await page.goto("/rescue", { waitUntil: "domcontentloaded" });
+  const offlineLogo = page.locator('img[src="/bebestat-icon-192.png"]');
+  await expect(offlineLogo).toBeVisible();
+  await expect.poll(() => offlineLogo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   await context.setOffline(false);
 });
 

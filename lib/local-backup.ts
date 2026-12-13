@@ -16,8 +16,8 @@ import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
 import type { HaruwaDatabase } from "./local-db";
 
-const BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
-const ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
+const BACKUP_FORMAT = "BEBESTAT_LOCAL_BACKUP";
+const ENCRYPTED_BACKUP_FORMAT = "BEBESTAT_ENCRYPTED_BACKUP";
 const BACKUP_VERSION = 1;
 const PBKDF2_ITERATIONS = 250_000;
 
@@ -713,5 +713,5 @@ export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, passwo
 
 export function backupFileName(exportedAt: string) {
   const timestamp = exportedAt.replace(/[:.]/g, "-");
-  return `haruwa-device-backup-${timestamp}.haruwa-backup`;
+  return `bebestat-device-backup-${timestamp}.bebestat-backup`;
 }

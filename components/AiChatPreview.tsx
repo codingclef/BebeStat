@@ -49,9 +49,9 @@ const copy = {
   ko: {
     preview: "내부 화면 검증",
     title: "AI에게 묻기",
-    intro: "육아에 관해 묻거나, 선택한 아이의 HARUWA 기록을 참고해 질문할 수 있어요.",
+    intro: "육아에 관해 묻거나, 선택한 아이의 BebeStat 기록을 참고해 질문할 수 있어요.",
     general: "일반 정보로 답변",
-    generalDetail: "HARUWA 기록을 불러오지 않아요",
+    generalDetail: "BebeStat 기록을 불러오지 않아요",
     child: "아이 1에게 맞춰 답변",
     childDetail: "선택한 한 아이의 최신 기록만 참고해요",
     directInput: "대화에 직접 입력한 내용은 답변에 사용돼요.",
@@ -60,7 +60,7 @@ const copy = {
     history: "내 대화",
     consentTitle: "AI 데이터 사용 안내",
     consentLead: "질문을 보내기 전에 이 계정의 동의가 필요해요.",
-    consentOne: "AI 대화와 사용한 기록 묶음은 HARUWA에 90일간 보관돼요.",
+    consentOne: "AI 대화와 사용한 기록 묶음은 BebeStat에 90일간 보관돼요.",
     consentTwo: "외부 AI 제공자에 보낸 내용은 안전 점검 목적으로 최대 30일 남을 수 있어요.",
     consentThree: "다른 부모의 동의와 대화는 공유되지 않아요.",
     consentCheck: "위 내용을 확인했고 AI 기능 사용에 동의해요.",
@@ -72,13 +72,13 @@ const copy = {
     childMode: "아이 1에게 맞춰 답변 중",
     generalMode: "일반 정보로 답변 중",
     recordUsed: "최근 기록 사용 범위 확인 가능",
-    noRecord: "HARUWA 기록 미사용",
-    greetingGeneral: "궁금한 내용을 적어주세요. 이 대화에서는 HARUWA 기록을 불러오지 않아요.",
+    noRecord: "BebeStat 기록 미사용",
+    greetingGeneral: "궁금한 내용을 적어주세요. 이 대화에서는 BebeStat 기록을 불러오지 않아요.",
     greetingChild: "아이 1에 관해 궁금한 내용을 적어주세요. 필요한 최소 기록만 확인하는 흐름을 검증해요.",
     placeholder: "질문을 입력해주세요",
     send: "보내기",
     generating: "답변을 확인하고 있어요",
-    mockGeneral: "화면 동작을 확인하기 위한 mock 응답이에요. 실제 AI에는 연결하지 않았고 HARUWA 기록도 사용하지 않았어요.",
+    mockGeneral: "화면 동작을 확인하기 위한 mock 응답이에요. 실제 AI에는 연결하지 않았고 BebeStat 기록도 사용하지 않았어요.",
     mockChild: "화면 동작을 확인하기 위한 mock 응답이에요. 실제 AI와 아이 기록에는 연결하지 않았어요.",
     evidence: "사용한 기록과 한계",
     evidenceTitle: "현재 내부 preview의 범위",
@@ -100,15 +100,15 @@ const copy = {
     loginRequired: "기록 화면에서 로그인한 뒤 다시 열어주세요.",
     retry: "다시 시도",
     deleteConfirm: "이 대화와 저장된 메시지를 삭제할까요? 삭제 후 복구할 수 없어요.",
-    runtimeEvidence: "선택한 아이의 필요한 최소 집계를 HARUWA 서버 안에서 확인했어요. 외부 AI에는 전송하지 않았고, 세부 evidence 표시는 아직 구현 전이에요.",
+    runtimeEvidence: "선택한 아이의 필요한 최소 집계를 BebeStat 서버 안에서 확인했어요. 외부 AI에는 전송하지 않았고, 세부 evidence 표시는 아직 구현 전이에요.",
     noBaby: "선택할 수 있는 아이가 없어요.",
   },
   ja: {
     preview: "内部画面テスト",
     title: "AIに聞く",
-    intro: "育児について聞いたり、選択した赤ちゃんのHARUWA記録を参考に質問できます。",
+    intro: "育児について聞いたり、選択した赤ちゃんのBebeStat記録を参考に質問できます。",
     general: "一般情報で回答",
-    generalDetail: "HARUWAの記録は読み込みません",
+    generalDetail: "BebeStatの記録は読み込みません",
     child: "赤ちゃん1に合わせて回答",
     childDetail: "選択した一人の最新記録だけを参考にします",
     directInput: "会話に直接入力した内容は回答に使用されます。",
@@ -117,7 +117,7 @@ const copy = {
     history: "自分の会話",
     consentTitle: "AIデータ利用のご案内",
     consentLead: "質問を送る前に、このアカウントでの同意が必要です。",
-    consentOne: "AI会話と参照した記録のまとまりはHARUWAに90日間保存されます。",
+    consentOne: "AI会話と参照した記録のまとまりはBebeStatに90日間保存されます。",
     consentTwo: "外部AI提供者へ送信した内容は安全確認のため最大30日残る場合があります。",
     consentThree: "もう一人の保護者の同意や会話とは共有されません。",
     consentCheck: "上記を確認し、AI機能の利用に同意します。",
@@ -129,13 +129,13 @@ const copy = {
     childMode: "赤ちゃん1に合わせて回答中",
     generalMode: "一般情報で回答中",
     recordUsed: "最近の記録の利用範囲を確認できます",
-    noRecord: "HARUWA記録は未使用",
-    greetingGeneral: "気になることを入力してください。この会話ではHARUWAの記録を読み込みません。",
+    noRecord: "BebeStat記録は未使用",
+    greetingGeneral: "気になることを入力してください。この会話ではBebeStatの記録を読み込みません。",
     greetingChild: "赤ちゃん1について気になることを入力してください。必要最小限の記録だけを確認する流れを検証します。",
     placeholder: "質問を入力してください",
     send: "送信",
     generating: "回答を確認しています",
-    mockGeneral: "画面動作を確認するためのmock回答です。実際のAIには接続せず、HARUWA記録も使用していません。",
+    mockGeneral: "画面動作を確認するためのmock回答です。実際のAIには接続せず、BebeStat記録も使用していません。",
     mockChild: "画面動作を確認するためのmock回答です。実際のAIや赤ちゃんの記録には接続していません。",
     evidence: "使用した記録と限界",
     evidenceTitle: "現在の内部previewの範囲",
@@ -157,7 +157,7 @@ const copy = {
     loginRequired: "記録画面でログインしてから、もう一度開いてください。",
     retry: "再試行",
     deleteConfirm: "この会話と保存されたメッセージを削除しますか？削除後は元に戻せません。",
-    runtimeEvidence: "選択した赤ちゃんの必要最小限の集計をHARUWAサーバー内で確認しました。外部AIには送信しておらず、詳細なevidence表示はまだ未実装です。",
+    runtimeEvidence: "選択した赤ちゃんの必要最小限の集計をBebeStatサーバー内で確認しました。外部AIには送信しておらず、詳細なevidence表示はまだ未実装です。",
     noBaby: "選択できる赤ちゃんがいません。",
   },
 } as const;
@@ -531,7 +531,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
             <header className={styles.topbar}>
               <Link className={`icon-button ${styles.iconLink}`} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
             </header>
-            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <div className={styles.brandLine}><span>BebeStat</span><i>{t.preview}</i></div>
             <h1 id="ai-preview-title">{t.title}</h1>
             <p className={styles.lead}>{runtimeStatus === "loading" ? t.loading : runtimeError === "AI_AUTH_REQUIRED" ? t.loginRequired : t.unavailable}</p>
             {runtimeStatus === "error" && (
@@ -552,7 +552,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               <Link className={`icon-button ${styles.iconLink}`} href="/" aria-label={t.records}><ArrowLeftIcon /></Link>
               <button className={styles.historyButton} type="button" onClick={() => setScreen("threads")}>{t.history}</button>
             </header>
-            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <div className={styles.brandLine}><span>BebeStat</span><i>{t.preview}</i></div>
             <h1 id="ai-preview-title">{t.title}</h1>
             <p className={styles.lead} data-testid="ai-preview-intro">{t.intro}</p>
             <div className={styles.scopeChoices}>
@@ -615,7 +615,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
               <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen(currentThreadId ? "chat" : "scope")} aria-label={t.back}><ArrowLeftIcon /></button>
               <button className={styles.newButton} type="button" disabled={actionPending} onClick={startNewThread}><PlusIcon />{t.newThread}</button>
             </header>
-            <div className={styles.brandLine}><span>HARUWA</span><i>{t.preview}</i></div>
+            <div className={styles.brandLine}><span>BebeStat</span><i>{t.preview}</i></div>
             <h1 id="ai-threads-title">{t.history}</h1>
             <p className={styles.threadNotice}>{connectApi ? t.runtimeNotice : t.threadNotice}</p>
             {runtimeError && <p className={styles.empty} role="alert">{t.unavailable}</p>}
@@ -658,7 +658,7 @@ export function AiChatPreview({ connectApi = false }: { connectApi?: boolean }) 
           <section className={styles.chat} aria-labelledby="ai-chat-title">
             <header className={styles.chatHeader}>
               <button className={`icon-button ${styles.iconButton}`} type="button" onClick={() => setScreen("threads")} aria-label={t.history}><ArrowLeftIcon /></button>
-              <div><span>HARUWA AI</span><h1 id="ai-chat-title">{threadTitle}</h1></div>
+              <div><span>BebeStat AI</span><h1 id="ai-chat-title">{threadTitle}</h1></div>
               <button className={`icon-button ${styles.newIconButton}`} type="button" onClick={startNewThread} aria-label={t.newThread}><PlusIcon /></button>
             </header>
             <button className={styles.scopeRibbon} type="button" onClick={startNewThread}>
