@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const { data: created, error: createError } = await adminClient.auth.admin.createUser({
       email,
       email_confirm: true,
-      app_metadata: { haruwa_onboarding: onboardingRole },
+      app_metadata: { bebestat_onboarding: onboardingRole },
     });
     if (createError && !isExistingUserError(createError.code)) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
 
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       const existingUser = users?.users.find((user) => user.email?.toLowerCase() === email);
       if (listError || !existingUser) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
       const { error: updateError } = await adminClient.auth.admin.updateUserById(existingUser.id, {
-        app_metadata: { ...existingUser.app_metadata, haruwa_onboarding: onboardingRole },
+        app_metadata: { ...existingUser.app_metadata, bebestat_onboarding: onboardingRole },
       });
       if (updateError) return json({ ok: false, code: "ACCOUNT_PREPARE_FAILED" }, 502);
     }
