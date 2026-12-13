@@ -337,10 +337,10 @@ export function HaruwaPrototype() {
 
   return (
     <main className="prototype-root" data-theme={theme}>
-      <aside className="brand-rail" aria-label="HARUWA 프로토타입 안내">
+      <aside className="brand-rail" aria-label="BebeStat 프로토타입 안내">
         <div className="brand-lockup">
-          <Image src="/icon.svg" alt="" width="64" height="64" priority />
-          <div><strong>HARUWA</strong><span>하루와 · ハルワ</span></div>
+          <Image unoptimized src="/bebestat-icon-192.png" alt="" width="64" height="64" priority />
+          <div><strong>BebeStat</strong></div>
         </div>
         <div className="brand-statement">
           <p>Quiet care,<br />one record at a time.</p>
@@ -353,7 +353,7 @@ export function HaruwaPrototype() {
         </div>
       </aside>
 
-      <section className="app-frame" aria-label="HARUWA 앱">
+      <section className="app-frame" aria-label="BebeStat 앱">
         <div className="device-status" aria-hidden="true"><span>9:41</span><span className="device-signals">● ● ◕</span></div>
 
         {view === "home" && (
@@ -439,7 +439,7 @@ export function HaruwaPrototype() {
 
         {view === "settings" && (
           <div className="screen settings-screen">
-            <header className="title-header"><div><p>HARUWA</p><h1>{t.preferences}</h1></div><Image src="/icon.svg" alt="" width="48" height="48" /></header>
+            <header className="title-header"><div><p>BebeStat</p><h1>{t.preferences}</h1></div><Image unoptimized src="/bebestat-icon-192.png" alt="" width="48" height="48" /></header>
             <section className="setting-section">
               <div className="setting-copy"><strong>{t.language}</strong><span>{locale === "ko" ? "부모별로 따로 저장돼요" : "保護者ごとに保存されます"}</span></div>
               <div className="segmented-control">
@@ -454,7 +454,7 @@ export function HaruwaPrototype() {
                 <button className={theme === "dark" ? "active" : ""} onClick={() => setTheme("dark")}><MoonIcon /><span>{t.dark}</span></button>
               </div>
             </section>
-            <section className="about-prototype"><span>{t.prototype}</span><strong>HARUWA 0.1.0</strong><p>{t.localOnly}</p></section>
+            <section className="about-prototype"><span>{t.prototype}</span><strong>BebeStat 0.1.0</strong><p>{t.localOnly}</p></section>
           </div>
         )}
 

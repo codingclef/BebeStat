@@ -52,7 +52,7 @@ export async function POST(request: Request) {
   }
 
   const onboardingRole = isOwner ? "OWNER" : "INVITED_PARENT";
-  const onboardingMetadata = { bebestat_onboarding: onboardingRole, haruwa_onboarding: onboardingRole };
+  const onboardingMetadata = { bebestat_onboarding: onboardingRole };
   // An accepted member already has a confirmed Auth user and family row. Do
   // not require the consumed invite or make another admin mutation.
   if (!isExistingMember) {

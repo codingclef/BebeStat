@@ -1,12 +1,13 @@
-const CACHE_NAME = "haruwa-app-shell-v2";
+const CACHE_NAME = "bebestat-app-shell-v3";
 const APP_SHELL = [
   "/",
   "/rescue",
   "/manifest.webmanifest",
-  "/icon.svg",
-  "/icon-192.png",
-  "/icon-512.png",
-  "/apple-touch-icon-v1.png",
+  "/bebestat-icon-32.png",
+  "/bebestat-icon-192.png",
+  "/bebestat-icon-512.png",
+  "/bebestat-icon-maskable.png",
+  "/bebestat-apple-touch-icon.png",
 ];
 
 async function cacheResponse(cache, request) {
@@ -39,7 +40,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) => Promise.all(
-      keys.filter((key) => key.startsWith("haruwa-app-shell-") && key !== CACHE_NAME)
+      keys.filter((key) => /^(?:haruwa|bebestat)-app-shell-/.test(key) && key !== CACHE_NAME)
         .map((key) => caches.delete(key)),
     )),
   );

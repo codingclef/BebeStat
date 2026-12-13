@@ -7,7 +7,7 @@ import { isAiUiPreviewEnabled } from "@/lib/ai-ui-preview";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "AI에게 묻기 · HARUWA",
+  title: "AI에게 묻기 · BebeStat",
   robots: { index: false, follow: false },
 };
 

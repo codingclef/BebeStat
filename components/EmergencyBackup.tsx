@@ -86,7 +86,7 @@ export function EmergencyBackup() {
       if (navigator.share && navigator.canShare?.({ files: [prepared.file] })) {
         await navigator.share({
           files: [prepared.file],
-          title: "HARUWA 기기 백업",
+          title: "BebeStat 기기 백업",
           text: "새 프로젝트로 옮기기 전 보관하는 암호화 백업 파일입니다.",
         });
       } else {
@@ -106,9 +106,9 @@ export function EmergencyBackup() {
     <main className="rescue-screen">
       <section className="rescue-shell" aria-labelledby="rescue-title">
         <header className="rescue-header">
-          <Image src="/icon.svg" alt="" width={58} height={58} priority />
+          <Image unoptimized src="/bebestat-icon-192.png" alt="" width={58} height={58} priority />
           <div>
-            <p className="rescue-brand">HARUWA · 기기 백업</p>
+            <p className="rescue-brand">BebeStat · 기기 백업</p>
             <h1 id="rescue-title">이 기기의 기록을 먼저 지켜둘게요</h1>
           </div>
         </header>
@@ -131,7 +131,7 @@ export function EmergencyBackup() {
 
         <div className="rescue-warning" role="note">
           <strong>백업 파일을 확인하기 전에는</strong>
-          <span>HARUWA 로그아웃, 홈 화면 앱 삭제, Safari·Chrome 사이트 데이터 삭제를 하지 마세요.</span>
+          <span>BebeStat 로그아웃, 홈 화면 앱 삭제, Safari·Chrome 사이트 데이터 삭제를 하지 마세요.</span>
         </div>
 
         <section className="rescue-form" aria-labelledby="password-title">

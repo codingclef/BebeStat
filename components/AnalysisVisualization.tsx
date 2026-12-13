@@ -28,7 +28,7 @@ const copy = {
     noWeightHelp: "측정한 값을 남기면 두 번째 기록부터 변화를 선으로 확인할 수 있어요.", oneWeight: "기록이 하나라 아직 변화선을 그리지 않아요.",
     noRangeWeight: "최근 30일에 기록된 체중이 없어요. 전체 범위에서 이전 기록을 볼 수 있어요.",
     invalidWeight: "입력 범위를 벗어난 체중 기록은 차트에서 제외했어요.", invalidWeightAction: "기록 확인하기",
-    disclaimer: "측정 기기, 옷, 수유 전후에 따라 값이 달라질 수 있어요. HARUWA는 입력한 체중의 변화만 보여주며 성장 상태를 판정하지 않아요.",
+    disclaimer: "측정 기기, 옷, 수유 전후에 따라 값이 달라질 수 있어요. BebeStat는 입력한 체중의 변화만 보여주며 성장 상태를 판정하지 않아요.",
   },
   ja: {
     today: "今日", recent24: "直近24時間", sevenDays: "7日", weightChange: "体重の変化",
@@ -43,7 +43,7 @@ const copy = {
     noWeightHelp: "測定値を記録すると、2件目から変化を線で確認できます。", oneWeight: "記録が1件のため、変化の線はまだ表示しません。",
     noRangeWeight: "直近30日に体重の記録はありません。すべての期間で以前の記録を確認できます。",
     invalidWeight: "入力範囲外の体重記録はグラフから除外しました。", invalidWeightAction: "記録を確認",
-    disclaimer: "測定機器、衣服、授乳の前後で値が変わることがあります。HARUWAは入力した体重の変化だけを表示し、成長状態を判定しません。",
+    disclaimer: "測定機器、衣服、授乳の前後で値が変わることがあります。BebeStatは入力した体重の変化だけを表示し、成長状態を判定しません。",
   },
 } as const;
 
