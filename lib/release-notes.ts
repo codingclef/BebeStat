@@ -1,5 +1,11 @@
 export const releaseNotes = [
   {
+    version: "0.3.33",
+    changes: [
+      { ko: "BebeStat에서 만든 .bebestat-backup 파일로 기록을 저장하고 복원할 수 있어요. 이전 앱에서 만든 백업 파일은 지원이 종료됐어요.", ja: "BebeStatで作った.bebestat-backupファイルで記録を保存・復元できます。以前のアプリで作ったバックアップファイルのサポートは終了しました。" },
+    ],
+  },
+  {
     version: "0.3.32",
     changes: [
       { ko: "홈에서 마지막 기상 시각과 깬 뒤 지난 시간을 볼 수 있어요.", ja: "ホームで最後に起きた時刻と、起きてからの経過時間を確認できます。" },

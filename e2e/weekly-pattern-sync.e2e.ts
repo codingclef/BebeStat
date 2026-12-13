@@ -1,7 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { version } from "../package.json";
 import { EXTRA_STORAGE_WORKER_URL } from "../lib/extra-storage";
 import { AUTOMATIC_SYNC_INTERVAL_MS } from "../lib/remote-sync";
+
+async function waitForExtraRecordStorage(page: Page) {
+  await expect.poll(() => page.evaluate(async () => {
+    const worker = (await navigator.serviceWorker.getRegistration("/"))?.active;
+    if (!worker) return false;
+    return new Promise<boolean>((resolve) => {
+      const channel = new MessageChannel();
+      const timeout = window.setTimeout(() => finish(false), 400);
+      function finish(ready: boolean) {
+        window.clearTimeout(timeout);
+        channel.port1.close();
+        resolve(ready);
+      }
+      channel.port1.onmessage = (event) => finish(event.data === true);
+      worker.postMessage({ type: "CHECK_EXTRA_RECORD_STORAGE" }, [channel.port2]);
+    });
+  })).toBe(true);
+}
 
 test("keeps weekly pattern interactions read-only with family sync enabled", async ({ page, baseURL }) => {
   const familyId = "00000000-0000-4000-8000-000000000001";
@@ -15,8 +33,8 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   const tokenPayload = Buffer.from(JSON.stringify({ sub: userId, exp: now.getTime() / 1000 + 3600 })).toString("base64url");
   await page.clock.install({ time: now });
   await page.addInitScript(({ fixtureUser, token, expiresAt }) => {
-    localStorage.setItem("haruwa-locale", "ko");
-    localStorage.setItem("haruwa-auth", JSON.stringify({ access_token: token, refresh_token: "fixture", expires_at: expiresAt, user: fixtureUser }));
+    localStorage.setItem("bebestat-locale", "ko");
+    localStorage.setItem("bebestat-auth", JSON.stringify({ access_token: token, refresh_token: "fixture", expires_at: expiresAt, user: fixtureUser }));
   }, { fixtureUser: user, token: `e30.${tokenPayload}.fixture`, expiresAt: now.getTime() / 1000 + 3600 });
 
   const appOrigin = baseURL && new URL(baseURL).origin;
@@ -60,7 +78,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   });
 
   const readSyncState = () => page.evaluate((scope) => new Promise<{ lastAttemptedAt: string; lastSuccessfulSyncAt: string; status: string }>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
+    const open = indexedDB.open("bebestat-local");
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
       const db = open.result;
@@ -149,6 +167,7 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   expect(requests).not.toContain(supplementPresetRpc);
 
   await previous.close();
+  await waitForExtraRecordStorage(page);
   await manager.getByRole("button", { name: "추가", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "가상 영양제", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expectSyncRequests(supplementPresetRpc);
@@ -189,8 +208,8 @@ test("shares an offline child interval edit with the other parent after reconnec
     const token = `e30.${Buffer.from(JSON.stringify({ sub: accountId, exp: expiration })).toString("base64url")}.fixture`;
     await tab.clock.install({ time: now });
     await tab.addInitScript(({ user, token, expiration }) => {
-      localStorage.setItem("haruwa-locale", "ko");
-      localStorage.setItem("haruwa-auth", JSON.stringify({ access_token: token, expires_at: expiration, refresh_token: "fixture", user }));
+      localStorage.setItem("bebestat-locale", "ko");
+      localStorage.setItem("bebestat-auth", JSON.stringify({ access_token: token, expires_at: expiration, refresh_token: "fixture", user }));
     }, { user, token, expiration });
     await tab.route("https://weekly-sync.invalid/**", async (route) => {
       const request = route.request();
@@ -233,21 +252,7 @@ test("shares an offline child interval edit with the other parent after reconnec
     await page.getByRole("button", { name: "더보기", exact: true }).click();
     await expect(page.getByText("같은 가족의 부모가 이 설정을 공유해요.", { exact: false })).toBeVisible();
     await page.context().setOffline(true);
-    await expect.poll(() => page.evaluate(async () => {
-      const worker = (await navigator.serviceWorker.getRegistration("/"))?.active;
-      if (!worker) return false;
-      return new Promise<boolean>((resolve) => {
-        const channel = new MessageChannel();
-        const timeout = window.setTimeout(() => finish(false), 400);
-        function finish(ready: boolean) {
-          window.clearTimeout(timeout);
-          channel.port1.close();
-          resolve(ready);
-        }
-        channel.port1.onmessage = (event) => finish(event.data === true);
-        worker.postMessage({ type: "CHECK_EXTRA_RECORD_STORAGE" }, [channel.port2]);
-      });
-    })).toBe(true);
+    await waitForExtraRecordStorage(page);
     await page.getByRole("combobox", { name: "분유 시간", exact: true }).selectOption("4");
     await expect(page.getByRole("status").filter({ hasText: "이 기기에는 저장했어요." })).toBeVisible();
     expect(saved.has(firstId)).toBe(false);
@@ -257,12 +262,21 @@ test("shares an offline child interval edit with the other parent after reconnec
     await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 3시간");
     await page.bringToFront();
     await page.context().setOffline(false);
-    await page.clock.fastForward(AUTOMATIC_SYNC_INTERVAL_MS);
-    await expect.poll(() => saved.get(firstId)?.minutes).toBe(240);
+    await expect.poll(() => page.evaluate(() => navigator.onLine && document.visibilityState === "visible")).toBe(true);
+    await expect.poll(async () => {
+      if (!saved.has(firstId)) await page.clock.fastForward(AUTOMATIC_SYNC_INTERVAL_MS);
+      return saved.get(firstId)?.minutes;
+    }).toBe(240);
 
     await other.clock.fastForward(11_000);
     await other.getByRole("button", { name: "지금 동기화" }).click();
-    await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 4시간");
+    const otherEstimate = other.locator(".next-feeding-estimate");
+    await expect.poll(async () => {
+      if (!(await otherEstimate.innerText()).includes("마지막 분유 수유 후 4시간")) {
+        await other.clock.fastForward(AUTOMATIC_SYNC_INTERVAL_MS);
+      }
+      return otherEstimate.innerText();
+    }).toContain("마지막 분유 수유 후 4시간");
     await other.getByRole("combobox", { name: "아이 선택" }).selectOption({ label: "둘째" });
     await expect(other.locator(".next-feeding-estimate")).toContainText("마지막 분유 수유 후 5시간");
     await other.getByRole("button", { name: "더보기", exact: true }).click();

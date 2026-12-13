@@ -1,4 +1,3 @@
-import { legacyDeviceStorageKey, readDeviceStorageKey } from "./device-storage-keys";
 import { outfitContext, outfitModes, type GarmentId, type OutfitMode } from "./outfits";
 import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
 
@@ -15,7 +14,7 @@ export const outfitFeedbackKey = (scope: string, babyId: string) => `${prefix(sc
 
 export function clearOutfitFeedback(storage: Pick<Storage, "length" | "key" | "removeItem">, scope: string) {
   const scopePrefix = prefix(scope);
-  const previousScopePrefix = legacyDeviceStorageKey(scopePrefix);
+  const previousScopePrefix = `haruwa-outfit-feedback-v1:${encodeURIComponent(scope)}:`;
   for (let index = storage.length - 1; index >= 0; index--) {
     const key = storage.key(index);
     if (key?.startsWith(scopePrefix) || key?.startsWith(previousScopePrefix)) storage.removeItem(key);
@@ -35,7 +34,7 @@ function recentObservations(entries: Observation[], now: number) {
 }
 
 export function readOutfitFeedback(storage: Pick<Storage, "getItem">, key: string, now: number): OutfitFeedback {
-  const raw = readDeviceStorageKey(storage, key);
+  const raw = storage.getItem(key);
   if (!raw || raw.length > 4_096) return {};
   try {
     const saved: OutfitFeedback | null = JSON.parse(raw);

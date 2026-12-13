@@ -257,6 +257,12 @@ select lives_ok(
 );
 
 select is(
+  (select bundle #>> '{windows,0,facts,0,source_type}' from ai_fact_test_bundle where label = 'first'),
+  'BEBESTAT_RECORD',
+  'a fresh fact uses the BebeStat record source'
+);
+
+select is(
   (select status from public.ai_turns where id = (select id from ai_fact_test_ids where label = 'child-turn')),
   'CONTEXT_READY',
   'fact creation advances RECEIVED to CONTEXT_READY'

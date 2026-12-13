@@ -1,6 +1,5 @@
 "use client";
 
-import { clearDeviceStorageKey, readDeviceStorageKey } from "@/lib/device-storage-keys";
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -334,9 +333,9 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     const previousId = previousActiveTimerIdRef.current;
     previousActiveTimerIdRef.current = activeTimerId;
     if (!activeTimerId) {
-      clearDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY);
+      window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
       if (previousId) setView((current) => current === "timer" ? "home" : current);
-    } else if (!timerViewRestoredRef.current && readDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
+    } else if (!timerViewRestoredRef.current && window.sessionStorage.getItem(TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
       setView("timer");
     }
     timerViewRestoredRef.current = true;
@@ -350,7 +349,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     const timeout = window.setTimeout(() => {
       setLocale(preferences.locale);
       setThemePreference(preferences.theme);
-      setLastBackupAt(readDeviceStorageKey(storage, LAST_BACKUP_AT_STORAGE_KEY));
+      setLastBackupAt(storage.getItem(LAST_BACKUP_AT_STORAGE_KEY));
       applySystemTheme(media);
     }, 0);
     media.addEventListener("change", applySystemTheme);
@@ -365,7 +364,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }, [locale]);
 
   useEffect(() => {
-    const stored = readDeviceStorageKey(window.localStorage, "bebestat-analysis-range");
+    const stored = window.localStorage.getItem("bebestat-analysis-range");
     if (stored !== "TODAY" && stored !== "LAST_24_HOURS" && stored !== "SEVEN_DAYS") return;
     const timeout = window.setTimeout(() => setAnalysisRange(stored), 0);
     return () => window.clearTimeout(timeout);
@@ -532,7 +531,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }
 
   function openTimer() {
-    clearDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY);
+    window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
     setView("timer");
   }
 
