@@ -98,13 +98,6 @@ self.addEventListener("message", (event) => {
   }));
 });
 
-self.addEventListener("message", (event) => {
-  if (event.data !== "CHECK_BEBESTAT_STORAGE_CUTOVER" || !event.source?.id || !event.ports[0]) return;
-  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-    event.ports[0].postMessage(windows.length === 1 && windows[0].id === event.source.id);
-  }));
-});
-
 function isCacheableStaticAsset(request, url) {
   if (url.origin !== self.location.origin) return false;
   if (url.pathname.startsWith("/api/")) return false;
@@ -116,7 +109,8 @@ function isCacheableStaticAsset(request, url) {
 async function readReadyCachedHome() {
   const options = { cacheName: CACHE_NAME };
   const home = await caches.match("/", options);
-  if (!home?.ok) return;
+  // A previous app shell may still use the retired device database.
+  if (!home?.ok || home.headers.get("X-BebeStat-Home-Shell") !== "1") return;
 
   const assetPaths = appShellAssetPaths(await home.clone().text());
   if (await hasCachedShellAssets(assetPaths, (path) => caches.match(path, options))) return home;

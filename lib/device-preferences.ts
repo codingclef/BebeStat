@@ -1,6 +1,5 @@
-import { legacyDeviceStorageKey, readDeviceStorageKey } from "./device-storage-keys";
 import type { Locale } from "./domain";
-import { isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes, type FeedingIntervals } from "./next-feeding";
+import { isStoredFeedingIntervalMinutes, type FeedingIntervals } from "./next-feeding";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = "system" | Theme;
@@ -11,11 +10,6 @@ export const FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, strin
   breastMilkMinutes: "bebestat-next-feeding-breast-minutes-v2",
   formulaMinutes: "bebestat-next-feeding-formula-minutes-v2",
 };
-export const LEGACY_FEEDING_INTERVAL_STORAGE_KEYS: Record<keyof FeedingIntervals, string> = {
-  breastMilkMinutes: "haruwa-next-feeding-breast-minutes",
-  formulaMinutes: "haruwa-next-feeding-formula-minutes",
-};
-
 type StorageReader = Pick<Storage, "getItem">;
 type StorageWriter = Pick<Storage, "setItem">;
 
@@ -38,8 +32,8 @@ export function parseThemePreference(value: string | null): ThemePreference {
 
 export function readDevicePreferences(storage: StorageReader) {
   return {
-    locale: parseLocale(readDeviceStorageKey(storage, LOCALE_STORAGE_KEY)),
-    theme: parseThemePreference(readDeviceStorageKey(storage, THEME_STORAGE_KEY)),
+    locale: parseLocale(storage.getItem(LOCALE_STORAGE_KEY)),
+    theme: parseThemePreference(storage.getItem(THEME_STORAGE_KEY)),
   };
 }
 
@@ -58,11 +52,7 @@ function readStoredMinutes(storage: StorageReader, key: string) {
 
 function readFeedingInterval(storage: StorageReader, field: keyof FeedingIntervals) {
   const saved = readStoredMinutes(storage, FEEDING_INTERVAL_STORAGE_KEYS[field]);
-  if (saved !== null && isFeedingIntervalMinutes(saved)) return saved;
-  const previousV2 = readStoredMinutes(storage, legacyDeviceStorageKey(FEEDING_INTERVAL_STORAGE_KEYS[field]));
-  if (previousV2 !== null && isFeedingIntervalMinutes(previousV2)) return previousV2;
-  const previous = readStoredMinutes(storage, LEGACY_FEEDING_INTERVAL_STORAGE_KEYS[field]);
-  return isStoredFeedingIntervalMinutes(previous) ? previous : null;
+  return isStoredFeedingIntervalMinutes(saved) ? saved : null;
 }
 
 export function readSavedFeedingIntervals(storage: StorageReader): Partial<FeedingIntervals> {

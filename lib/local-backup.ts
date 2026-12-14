@@ -21,12 +21,10 @@ import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
 import { createUuidV7 } from "./domain";
 import type { BebeStatDatabase } from "./local-db";
-import { LOCAL_DATABASE_NAME, readDeviceDatabaseForBackup } from "./device-database";
+import { readDeviceDatabaseForBackup } from "./device-database";
 
 const BACKUP_FORMAT = "BEBESTAT_LOCAL_BACKUP";
-const LEGACY_BACKUP_FORMAT = "HARUWA_LOCAL_BACKUP";
 const ENCRYPTED_BACKUP_FORMAT = "BEBESTAT_ENCRYPTED_BACKUP";
-const LEGACY_ENCRYPTED_BACKUP_FORMAT = "HARUWA_ENCRYPTED_BACKUP";
 const BACKUP_VERSION = 3;
 type BackupVersion = 1 | 2 | typeof BACKUP_VERSION;
 const PBKDF2_ITERATIONS = 250_000;
@@ -34,7 +32,7 @@ const PBKDF2_ITERATIONS = 250_000;
 export const LAST_BACKUP_AT_STORAGE_KEY = "bebestat-last-backup-at";
 
 export type LocalBackupPayload = {
-  format: typeof BACKUP_FORMAT | typeof LEGACY_BACKUP_FORMAT;
+  format: typeof BACKUP_FORMAT;
   version: BackupVersion;
   exportedAt: string;
   database: {
@@ -61,7 +59,7 @@ export type LocalBackupPayload = {
 };
 
 export type EncryptedLocalBackup = {
-  format: typeof ENCRYPTED_BACKUP_FORMAT | typeof LEGACY_ENCRYPTED_BACKUP_FORMAT;
+  format: typeof ENCRYPTED_BACKUP_FORMAT;
   version: BackupVersion;
   encryption: {
     algorithm: "AES-GCM";
@@ -202,7 +200,7 @@ async function deriveBackupKey(password: string, salt: Uint8Array, usage: KeyUsa
   );
 }
 
-export async function collectLocalBackup(db: Dexie, prefix = ""): Promise<LocalBackupPayload> {
+export async function collectLocalBackup(db: Dexie): Promise<LocalBackupPayload> {
   const backupStores = [
     "babies", "careEvents", "feedingDetails", "feedingSegments", "diaperDetails", "measurementDetails",
     "healthObservationItems", "appState", "localMutations", "syncStates", "localConflicts", "extraCareEvents",
@@ -210,9 +208,9 @@ export async function collectLocalBackup(db: Dexie, prefix = ""): Promise<LocalB
   ];
   await db.open();
   const names = new Set(db.tables.map(({ name }) => name));
-  const stores = backupStores.map((name) => prefix + name).filter((name) => names.has(name));
+  const stores = backupStores.filter((name) => names.has(name));
   function read<T>(name: string): Promise<T[]> {
-    return names.has(prefix + name) ? db.table<T>(prefix + name).toArray() : Promise.resolve([]);
+    return names.has(name) ? db.table<T>(name).toArray() : Promise.resolve([]);
   }
 
   async function readTables() {
@@ -257,10 +255,7 @@ export async function collectLocalBackup(db: Dexie, prefix = ""): Promise<LocalB
 }
 
 export function collectDeviceBackup(): Promise<LocalBackupPayload> {
-  return readDeviceDatabaseForBackup(async (db, prefix) => {
-    const backup = await collectLocalBackup(db, prefix);
-    return { ...backup, database: { ...backup.database, name: LOCAL_DATABASE_NAME } };
-  });
+  return readDeviceDatabaseForBackup(collectLocalBackup);
 }
 
 export function summarizeLocalBackup(backup: LocalBackupPayload): LocalBackupSummary {
@@ -628,7 +623,7 @@ export function buildMergedLocalBackup(
 }
 
 function assertRestorableBackup(backup: LocalBackupPayload) {
-  if ((backup.format !== BACKUP_FORMAT && backup.format !== LEGACY_BACKUP_FORMAT) || (backup.version !== 1 && backup.version !== 2 && backup.version !== BACKUP_VERSION) || !backup.tables) {
+  if (backup.format !== BACKUP_FORMAT || (backup.version !== 1 && backup.version !== 2 && backup.version !== BACKUP_VERSION) || !backup.tables) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
   const babyIds = new Set(backup.tables.babies.map((baby) => baby.id));
@@ -828,7 +823,7 @@ export async function encryptLocalBackup(backup: LocalBackupPayload, password: s
 }
 
 export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, password: string): Promise<LocalBackupPayload> {
-  if ((encrypted.format !== ENCRYPTED_BACKUP_FORMAT && encrypted.format !== LEGACY_ENCRYPTED_BACKUP_FORMAT) || (encrypted.version !== 1 && encrypted.version !== 2 && encrypted.version !== BACKUP_VERSION)) {
+  if (encrypted.format !== ENCRYPTED_BACKUP_FORMAT || (encrypted.version !== 1 && encrypted.version !== 2 && encrypted.version !== BACKUP_VERSION)) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 
@@ -842,11 +837,11 @@ export async function decryptLocalBackup(encrypted: EncryptedLocalBackup, passwo
   );
   const parsed = JSON.parse(new TextDecoder().decode(plaintext)) as LocalBackupPayload;
 
-  if ((parsed.format !== BACKUP_FORMAT && parsed.format !== LEGACY_BACKUP_FORMAT) || parsed.version !== encrypted.version) {
+  if (parsed.format !== BACKUP_FORMAT || parsed.version !== encrypted.version) {
     throw new Error("BACKUP_FORMAT_UNSUPPORTED");
   }
 
-  return { ...parsed, format: BACKUP_FORMAT };
+  return parsed;
 }
 
 export function backupFileName(exportedAt: string) {

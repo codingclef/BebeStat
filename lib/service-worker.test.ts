@@ -104,7 +104,7 @@ describe("home navigation when the network is slow", () => {
 
   afterEach(() => { vi.useRealTimers(); });
 
-  function navigate(path = "/") {
+  function navigate(path = "/", compatibleHome = true) {
     vi.useFakeTimers();
     const origin = "https://bebestat.test";
     const request = { method: "GET", mode: "navigate", url: origin + path };
@@ -112,8 +112,11 @@ describe("home navigation when the network is slow", () => {
     const fetch = vi.fn(() => network.promise);
     const entries = new Map([["/", shell], [script, "script"], [stylesheet, "stylesheet"]]);
     const match = vi.fn<(key: string | typeof request, options?: { cacheName: string }) => Promise<Response | undefined>>(async (key) => {
-      const value = entries.get(typeof key === "string" ? key : new URL(key.url).pathname);
-      return value === undefined ? undefined : new Response(value);
+      const path = typeof key === "string" ? key : new URL(key.url).pathname;
+      const value = entries.get(path);
+      if (value === undefined) return;
+      const headers = path === "/" && compatibleHome ? { "X-BebeStat-Home-Shell": "1" } : undefined;
+      return new Response(value, { headers });
     });
     const put = vi.fn();
     const response = Promise.withResolvers<Response>();
@@ -182,6 +185,18 @@ describe("home navigation when the network is slow", () => {
     expect(await response).toBe(fresh);
   });
 
+  it("keeps waiting when a complete cached home does not declare current storage support", async () => {
+    const { network, response } = navigate("/", false);
+    const settled = vi.fn();
+    void response.then(settled);
+    await vi.advanceTimersByTimeAsync(3_500);
+    expect(settled).not.toHaveBeenCalled();
+
+    const fresh = new Response("fresh home");
+    network.resolve(fresh);
+    expect(await response).toBe(fresh);
+  });
+
   it("uses the network if it responds while the cache lookup is still pending", async () => {
     const { network, response, match, put } = navigate();
     const lookup = Promise.withResolvers<undefined>();
@@ -197,7 +212,7 @@ describe("home navigation when the network is slow", () => {
   });
 
   it("uses the existing cache fallback immediately when the network rejects", async () => {
-    const { network, response, match, request } = navigate();
+    const { network, response, match, request } = navigate("/", false);
     network.reject(new Error("offline"));
     expect(await (await response).text()).toBe(shell);
     expect(match).toHaveBeenCalledExactlyOnceWith(request);

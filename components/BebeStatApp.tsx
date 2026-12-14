@@ -1,6 +1,5 @@
 "use client";
 
-import { clearDeviceStorageKey, readDeviceStorageKey } from "@/lib/device-storage-keys";
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,7 +16,7 @@ import { feedingIntervalsForBaby, formatFeedingInterval, nextFeedingEstimate, ty
 import { familyRecorderLabel } from "@/lib/family-recorder";
 import { bottleDurationFromParts, bottleDurationParts, formatBottleFeedingDuration, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
-import { completedSleepKind, sleepKindLabel } from "@/lib/sleep-kind";
+import { completedSleepKind, sleepKindLabel, timelineNapNumbers } from "@/lib/sleep-kind";
 import { completedSleepEndTimes } from "@/lib/last-wake";
 import { useTimelineData } from "@/lib/use-timeline-data";
 import { useWakeLock } from "@/lib/use-wake-lock";
@@ -334,9 +333,9 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     const previousId = previousActiveTimerIdRef.current;
     previousActiveTimerIdRef.current = activeTimerId;
     if (!activeTimerId) {
-      clearDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY);
+      window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
       if (previousId) setView((current) => current === "timer" ? "home" : current);
-    } else if (!timerViewRestoredRef.current && readDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
+    } else if (!timerViewRestoredRef.current && window.sessionStorage.getItem(TIMER_HOME_STORAGE_KEY) !== activeTimerId) {
       setView("timer");
     }
     timerViewRestoredRef.current = true;
@@ -350,7 +349,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     const timeout = window.setTimeout(() => {
       setLocale(preferences.locale);
       setThemePreference(preferences.theme);
-      setLastBackupAt(readDeviceStorageKey(storage, LAST_BACKUP_AT_STORAGE_KEY));
+      setLastBackupAt(storage.getItem(LAST_BACKUP_AT_STORAGE_KEY));
       applySystemTheme(media);
     }, 0);
     media.addEventListener("change", applySystemTheme);
@@ -365,7 +364,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }, [locale]);
 
   useEffect(() => {
-    const stored = readDeviceStorageKey(window.localStorage, "bebestat-analysis-range");
+    const stored = window.localStorage.getItem("bebestat-analysis-range");
     if (stored !== "TODAY" && stored !== "LAST_24_HOURS" && stored !== "SEVEN_DAYS") return;
     const timeout = window.setTimeout(() => setAnalysisRange(stored), 0);
     return () => window.clearTimeout(timeout);
@@ -532,7 +531,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }
 
   function openTimer() {
-    clearDeviceStorageKey(window.sessionStorage, TIMER_HOME_STORAGE_KEY);
+    window.sessionStorage.removeItem(TIMER_HOME_STORAGE_KEY);
     setView("timer");
   }
 
@@ -932,6 +931,7 @@ function timelineCutoffForDays(now: number, days: number) {
 
 function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly, expandedRecord, setExpandedRecord, onEdit, now, detailed = false }: { events: CareEvent[]; locale: Locale; maps: ReturnType<typeof eventMaps>; snapshot: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">; familyRecorders: FamilyRecorder[]; localOnly: boolean; expandedRecord: string | null; setExpandedRecord: (id: string | null) => void; onEdit: (id: string) => void; now: number; detailed?: boolean }) {
   const t = copy[locale];
+  const napNumbers = detailed ? timelineNapNumbers(events) : undefined;
   return (
     <div className="record-list">
       {events.map((event) => {
@@ -955,7 +955,7 @@ function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly
         }
         return (
           <article className={`record-row record-${display.kind}`} data-diaper={display.diaperTone} key={event.id}>
-            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : display.extraKind ? <ExtraRecordIcon kind={display.extraKind} /> : <PlusIcon />}</span><time dateTime={occurredAt}>{summaryTime}</time><span className="record-copy"><strong>{display.title}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
+            <button className="record-summary" aria-expanded={isExpanded} onClick={() => setExpandedRecord(isExpanded ? null : event.id)}><span className="record-mark">{display.kind === "breast" ? <ClockIcon /> : display.kind === "bottle" ? <BottleIcon /> : display.kind === "diaper" ? <DiaperIcon /> : display.kind === "sleep" ? <MoonIcon /> : display.extraKind ? <ExtraRecordIcon kind={display.extraKind} /> : <PlusIcon />}</span><time dateTime={occurredAt}>{summaryTime}</time><span className="record-copy"><strong>{display.title}{napNumbers?.get(event.id)}</strong><small>{display.detail}</small></span><ChevronIcon className={isExpanded ? "turned" : ""} /></button>
             <div className="record-expansion" data-open={isExpanded} inert={!isExpanded}>
               <div>
                 <dl>

@@ -1,6 +1,5 @@
 "use client";
 
-import { readDeviceStorageKey } from "@/lib/device-storage-keys";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Locale } from "@/lib/domain";
@@ -245,8 +244,8 @@ export function AiChatPreview({ connectApi = false, liveBeta = false, newTurnsEn
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const initialize = window.setTimeout(() => {
-      const localeValue = resolveInitialLocale(readDeviceStorageKey(window.localStorage, LOCALE_STORAGE_KEY), navigator.languages);
-      const preference = (readDeviceStorageKey(window.localStorage, THEME_STORAGE_KEY) ?? "system") as ThemePreference;
+      const localeValue = resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY), navigator.languages);
+      const preference = (window.localStorage.getItem(THEME_STORAGE_KEY) ?? "system") as ThemePreference;
       setLocale(localeValue);
       setTheme(resolveTheme(preference === "light" || preference === "dark" ? preference : "system", media.matches));
       setOnline(navigator.onLine);

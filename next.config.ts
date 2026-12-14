@@ -31,6 +31,9 @@ const nextConfig: NextConfig = {
         { key: "Referrer-Policy", value: "no-referrer" },
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=()" },
       ],
+    }, {
+      source: "/",
+      headers: [{ key: "X-BebeStat-Home-Shell", value: "1" }],
     }];
   },
 };

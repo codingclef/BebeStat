@@ -62,3 +62,5 @@
 
 - 운영 Supabase Auth의 기본 URL과 허용 주소를 `https://bebestat.vercel.app`으로 확인한다. Vault의 URL 값과 Vercel의 `WEB_PUSH_SUBJECT`도 새 주소를 사용한다. 인증과 수유 알림 라우트가 준비된 뒤 이전 Vercel 도메인 연결을 해제한다.
 - 이전 RPC 이름을 제거하기 전에 운영 도메인과 미리보기 브랜치 주소가 BebeStat 이름을 호출하는 배포에 연결됐는지 확인한다. 적용 뒤 `bebestat_health`가 응답하고 이전 이름이 Data API에서 사라졌는지 확인한다. 기록 동기화 복구에는 BebeStat 저장소와 RPC를 모두 지원하는 배포를 사용한다. [ADR 0033](../decisions/0033-retire-legacy-rpc-names.md)
+
+- 기록별 DB 잠금 이름을 전환할 때는 첫 migration 커밋 이후 이전 트랜잭션이 모두 끝난 것을 확인하고 두 번째 migration을 적용한다. [ADR 0034](../decisions/0034-retire-legacy-device-support.md)

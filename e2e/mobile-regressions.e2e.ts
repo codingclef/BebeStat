@@ -19,51 +19,17 @@ async function onboard(page: Page, locale: "ko" | "ja" = "ko", birthDate = "2020
   await expect(page.locator(".screen-home")).toBeVisible();
 }
 
-async function deviceDatabaseName(page: Page) {
-  return page.evaluate(() => new Promise<string>((resolve, reject) => {
-    const open = indexedDB.open("bebestat-local");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      if (!db.objectStoreNames.contains("storageMigrations")) { db.close(); resolve("haruwa-local"); return; }
-      const read = db.transaction("storageMigrations").objectStore("storageMigrations").get("legacy-device-database");
-      read.onsuccess = () => { db.close(); resolve(read.result ? "bebestat-local" : "haruwa-local"); };
-      read.onerror = () => { db.close(); reject(read.error); };
-    };
-  }));
-}
-
-test("moves device records only after another app window closes", async ({ page, context }) => {
+test("uses the same BebeStat records on a new device and in a second tab", async ({ page, context }) => {
   await configureDevice(page);
   await onboard(page);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   const other = await context.newPage();
-  await other.goto("/rescue");
-  await page.reload();
-  await expect(page.locator(".screen-home")).toBeVisible();
-  expect(await deviceDatabaseName(page)).toBe("haruwa-local");
-
-  await other.close();
+  await other.goto("/");
+  await expect(other.locator(".screen-home")).toContainText("테스트 아이");
   await page.reload();
   await expect(page.locator(".screen-home")).toContainText("테스트 아이");
-  expect(await deviceDatabaseName(page)).toBe("bebestat-local");
-  const staleWrite = await page.evaluate(() => new Promise<string>((resolve, reject) => {
-    const open = indexedDB.open("haruwa-local");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const db = open.result;
-      const transaction = db.transaction("appState", "readwrite");
-      try {
-        transaction.objectStore("appState").put({ scopeId: "legacy-client", activeTimers: [] });
-        resolve("allowed");
-      } catch (error) {
-        resolve((error as DOMException).name);
-      } finally {
-        db.close();
-      }
-    };
-  }));
-  expect(staleWrite).toBe("DataError");
+  const names = await page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name));
+  expect(names).toContain("bebestat-local");
+  expect(names).not.toContain("haruwa-local");
 });
 
 function tokyoDateTimeInputValue(timestamp: number) {
@@ -124,7 +90,7 @@ async function corruptOnlyMeasurement(page: Page, value: number) {
         resolve();
       };
     };
-  }), { nextValue: value, databaseName: await deviceDatabaseName(page) });
+  }), { nextValue: value, databaseName: "bebestat-local" });
   await page.reload();
 }
 
@@ -132,6 +98,8 @@ test("serves restrictive browser security headers", async ({ page }) => {
   const response = await page.goto("/");
   expect(response).not.toBeNull();
   const headers = response!.headers();
+  expect(headers["x-bebestat-home-shell"]).toBe("1");
+  expect((await page.request.get("/rescue")).headers()["x-bebestat-home-shell"]).toBeUndefined();
   expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(headers["content-security-policy"]).toContain("object-src 'none'");
   expect(headers["x-content-type-options"]).toBe("nosniff");
@@ -562,12 +530,10 @@ test("imports old intervals explicitly and preserves them until a complete new c
   await configureDevice(page);
   await onboard(page);
   await page.evaluate(() => {
-    window.localStorage.setItem("haruwa-next-feeding-breast-minutes", "45");
-    window.localStorage.setItem("haruwa-next-feeding-formula-minutes", "165");
+    window.localStorage.setItem("bebestat-next-feeding-breast-minutes-v2", "45");
+    window.localStorage.setItem("bebestat-next-feeding-formula-minutes-v2", "165");
   });
   const readSaved = () => page.evaluate(() => [
-    window.localStorage.getItem("haruwa-next-feeding-breast-minutes"),
-    window.localStorage.getItem("haruwa-next-feeding-formula-minutes"),
     window.localStorage.getItem("bebestat-next-feeding-breast-minutes-v2"),
     window.localStorage.getItem("bebestat-next-feeding-formula-minutes-v2"),
   ]);
@@ -590,26 +556,26 @@ test("imports old intervals explicitly and preserves them until a complete new c
   await expect(breastHours.locator("option:checked")).toHaveText("0시간");
   await expect(breastMinutes.locator("option:checked")).toBeDisabled();
   await expect(formulaMinutes.locator("option:checked")).toHaveText("45분");
-  expect(await readSaved()).toEqual(["45", "165", null, null]);
+  expect(await readSaved()).toEqual(["45", "165"]);
 
   await breastHours.selectOption("1");
   await expect(breastHours).toHaveValue("1");
   await expect(breast).toContainText("현재 적용 중인 간격은 45분이에요.");
-  expect(await readSaved()).toEqual(["45", "165", null, null]);
+  expect(await readSaved()).toEqual(["45", "165"]);
   await page.reload();
   await expect(estimate).toContainText("마지막 분유 수유 후 2시간 45분");
   await more.click();
   await expect(breastHours).toHaveValue("0");
 
   await breastMinutes.selectOption("40");
-  expect(await readSaved()).toEqual(["45", "165", null, null]);
+  expect(await readSaved()).toEqual(["45", "165"]);
   await breastHours.selectOption("1");
   await expect(breastMinutes).toHaveValue("40");
   await expect(breast.getByText("현재 적용 중인 간격은 45분이에요.")).toHaveCount(0);
   await formulaMinutes.selectOption("50");
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await expect(estimate).toContainText("마지막 분유 수유 후 2시간 50분");
-  expect(await readSaved()).toEqual(["45", "165", null, null]);
+  expect(await readSaved()).toEqual(["45", "165"]);
 });
 
 test("keeps the last saved feeding interval if writing one setting fails", async ({ page }) => {
@@ -703,7 +669,7 @@ test("merges simultaneous hour and minute changes to the same feeding interval",
 test("drops an incomplete legacy feeding interval draft when another tab changes that interval", async ({ page, context }) => {
   await configureDevice(page);
   await onboard(page);
-  await page.evaluate(() => window.localStorage.setItem("haruwa-next-feeding-formula-minutes", "165"));
+  await page.evaluate(() => window.localStorage.setItem("bebestat-next-feeding-formula-minutes-v2", "165"));
   const other = await context.newPage();
   await other.goto("/");
   for (const tab of [page, other]) await tab.getByRole("button", { name: "더보기", exact: true }).click();
@@ -1418,7 +1384,7 @@ test("draws exact sleep spans and opens short or overlapping records from the fl
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     };
-  }), { times, rollingFrom, now, databaseName: await deviceDatabaseName(page) });
+  }), { times, rollingFrom, now, databaseName: "bebestat-local" });
   await page.reload();
   await analysisTab.click();
   await expect(summary).toHaveText("수면 기록 4건");
@@ -1520,7 +1486,7 @@ test("keeps Japanese dark analysis charts readable without mobile overflow", asy
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     };
-  }), await deviceDatabaseName(page));
+  }), "bebestat-local");
   await page.clock.setFixedTime(new Date("2026-08-29T12:00:00+09:00"));
   await page.reload();
   await page.getByRole("button", { name: "分析", exact: true }).click();
@@ -1675,7 +1641,7 @@ test("credits automatic night sleep to its wake date and allows an override only
         if (operation) events.put({ ...read.result[0], sleepKind: operation === "clear" ? null : "INVALID" });
       };
     };
-  }), { operation: change, databaseName: await deviceDatabaseName(page) });
+  }), { operation: change, databaseName: "bebestat-local" });
   expect(await persistedKind()).toBeNull();
   await edit.click();
   await editorNight.click();
@@ -1830,6 +1796,28 @@ test("previews automatic sleep classification after another tab changes the inte
   await expect(reset).toHaveCount(0);
 });
 
+test("numbers naps by start day in both Timeline filters only", async ({ page }) => {
+  const at = (time: string) => page.clock.setFixedTime(new Date(`2026-12-${time}:00+09:00`));
+  await at("01T12:00");
+  await configureDevice(page);
+  await onboard(page);
+  const banner = page.locator(".active-sleep-banner");
+  for (const start of ["01T12", "02T09", "02T13"]) {
+    await at(`${start}:00`);
+    await page.getByRole("button", { name: "수면 시작", exact: true }).click();
+    await expect(banner).toBeVisible();
+    await at(`${start}:30`);
+    await banner.click();
+    await expect(banner).toHaveCount(0);
+  }
+  await expect(page.locator(".screen-home .record-sleep .record-copy strong")).toHaveText(["낮잠", "낮잠", "낮잠"]);
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  const titles = page.locator(".timeline-date-group .record-sleep .record-copy strong");
+  await expect(titles).toHaveText(["낮잠2", "낮잠1", "낮잠1"]);
+  await page.getByRole("button", { name: "수면", exact: true }).click();
+  await expect(titles).toHaveText(["낮잠2", "낮잠1", "낮잠1"]);
+});
+
 test("can override sleep from a paginated Timeline date outside the main snapshot", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-01T12:00:00+09:00"));
   await configureDevice(page, "ja", "dark");
@@ -1852,7 +1840,7 @@ test("can override sleep from a paginated Timeline date outside the main snapsho
     await expect(page.locator(".timeline-range-label")).toHaveText(`直近${days}日間`);
   }
   const record = page.locator(".timeline-date-group .record-sleep");
-  await expect(record).toContainText("昼寝");
+  await expect(record.locator(".record-copy strong")).toHaveText("昼寝1");
   await record.locator(".record-summary").click();
   await record.getByRole("button", { name: "記録を編集", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "睡眠記録を編集" });
@@ -1988,7 +1976,7 @@ test("compares seven days on one timeline and opens the selected day's sleep rec
       tx.oncomplete = () => { db.close(); resolve(); };
       tx.onabort = () => { db.close(); reject(tx.error); };
     };
-  }), await deviceDatabaseName(page));
+  }), "bebestat-local");
   await page.clock.setFixedTime(new Date("2026-08-29T12:00:00+09:00"));
   await page.reload();
   await expect(page.locator(".screen-home")).toBeVisible();

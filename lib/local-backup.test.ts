@@ -1,13 +1,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { BebeStatDatabase } from "./local-db";
-import { analyzeLocalBackupMerge, backupFileName, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup, type LocalBackupPayload } from "./local-backup";
+import { analyzeLocalBackupMerge, backupFileName, buildMergedLocalBackup, collectLocalBackup, decryptLocalBackup, encryptLocalBackup, restoreLocalBackup, summarizeBackupBabies, summarizeLocalBackup, type EncryptedLocalBackup, type LocalBackupPayload } from "./local-backup";
 
 const databases: BebeStatDatabase[] = [];
 
 function backupFixture(name: string, babies: LocalBackupPayload["tables"]["babies"], careEvents: LocalBackupPayload["tables"]["careEvents"], details: Partial<Pick<LocalBackupPayload["tables"], "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems">> = {}): LocalBackupPayload {
   return {
-    format: "HARUWA_LOCAL_BACKUP",
+    format: "BEBESTAT_LOCAL_BACKUP",
     version: 1,
     exportedAt: "2026-08-27T00:00:00.000Z",
     database: { name, schemaVersion: 2 },
@@ -74,25 +74,9 @@ describe("local rescue backup", () => {
     await expect(decryptLocalBackup(encrypted, "wrong-password")).rejects.toBeTruthy();
   });
 
-  it("reads an encrypted backup produced with the legacy markers", async () => {
-    const restored = await decryptLocalBackup({
-      format: "HARUWA_ENCRYPTED_BACKUP",
-      version: 1,
-      encryption: {
-        algorithm: "AES-GCM",
-        keyLength: 256,
-        kdf: "PBKDF2-SHA-256",
-        iterations: 250_000,
-        salt: "AAAAAAAAAAAAAAAAAAAAAA==",
-        iv: "AAAAAAAAAAAAAAAA",
-      },
-      ciphertext: "N/LwaYDpRZJGQzQKsRdcJPNmPPNCknkyM+gAbSPxwpJma8u4qHSKQnHlTKtR7P/trsBfj96+4rpcCT5zrXdZpfDi8VRIW1QXnL8xKZXuzR5eaH+/NdjdMPU/70WpzSK7zwrkD5c4QdrbtFEvvsUlDNs=",
-    }, "legacy-test-password");
-
-    expect(restored).toMatchObject({
-      format: "BEBESTAT_LOCAL_BACKUP",
-      database: { name: "legacy-local", schemaVersion: 2 },
-    });
+  it("rejects a retired encrypted backup before deriving a key", async () => {
+    const oldEnvelope = { format: "HARUWA_ENCRYPTED_BACKUP", version: 1 } as unknown as EncryptedLocalBackup;
+    await expect(decryptLocalBackup(oldEnvelope, "test-password")).rejects.toThrow("BACKUP_FORMAT_UNSUPPORTED");
   });
 
   it("names new files with the BebeStat extension", () => {
