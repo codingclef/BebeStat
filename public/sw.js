@@ -1,4 +1,5 @@
 const CACHE_NAME = "bebestat-app-shell-v10";
+const HOME_NETWORK_WAIT_MS = 2_000;
 const APP_SHELL = [
   "/",
   "/rescue",
@@ -39,17 +40,33 @@ async function cacheResponse(cache, request) {
   }
 }
 
-async function precacheAppShell() {
-  const cache = await caches.open(CACHE_NAME);
-  const shellResponse = await cacheResponse(cache, "/");
-  await Promise.allSettled(APP_SHELL.filter((path) => path !== "/").map((path) => cacheResponse(cache, path)));
-  if (!shellResponse) return;
-
-  const html = await shellResponse.clone().text();
-  const assetPaths = [...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
+function appShellAssetPaths(html) {
+  const paths = [...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
     .map((match) => match[1])
     .filter((path) => path.startsWith("/_next/static/"));
-  await Promise.allSettled([...new Set(assetPaths)].map((path) => cacheResponse(cache, path)));
+  return [...new Set(paths)];
+}
+
+async function hasCachedShellAssets(assetPaths, match) {
+  if (assetPaths.length === 0) return false;
+  const assets = await Promise.all(assetPaths.map((path) => match(path)));
+  return assets.every((response) => response?.ok);
+}
+
+async function precacheAppShell() {
+  const cache = await caches.open(CACHE_NAME);
+  const shellResponse = await fetch("/", { cache: "reload" }).catch(() => null);
+  await Promise.allSettled(APP_SHELL.filter((path) => path !== "/").map((path) => cacheResponse(cache, path)));
+  if (!shellResponse?.ok) return;
+
+  const html = await shellResponse.clone().text().catch(() => null);
+  if (html === null) return;
+  const assetPaths = appShellAssetPaths(html);
+  await Promise.allSettled(assetPaths.map((path) => cacheResponse(cache, path)));
+  // The active worker can still read this cache while the new worker installs.
+  if (await hasCachedShellAssets(assetPaths, (path) => cache.match(path)).catch(() => false)) {
+    await cache.put("/", shellResponse).catch(() => undefined);
+  }
 }
 
 self.addEventListener("install", (event) => {
@@ -89,6 +106,42 @@ function isCacheableStaticAsset(request, url) {
     && (request.destination === "image" || request.destination === "manifest");
 }
 
+async function readReadyCachedHome() {
+  const options = { cacheName: CACHE_NAME };
+  const home = await caches.match("/", options);
+  // A previous app shell may still use the retired device database.
+  if (!home?.ok || home.headers.get("X-BebeStat-Home-Shell") !== "1") return;
+
+  const assetPaths = appShellAssetPaths(await home.clone().text());
+  if (await hasCachedShellAssets(assetPaths, (path) => caches.match(path, options))) return home;
+}
+
+function waitForHomeResponse(network) {
+  const online = network.then((response) => ({ response, fromCache: false }));
+  let timeout;
+  const cached = new Promise((resolve) => { timeout = setTimeout(resolve, HOME_NETWORK_WAIT_MS); })
+    .then(readReadyCachedHome)
+    .catch(() => undefined)
+    .then((response) => response ? { response, fromCache: true } : online);
+  return Promise.race([online, cached]).finally(() => clearTimeout(timeout));
+}
+
+async function respondToNavigation(request, isHomeNavigation) {
+  try {
+    const network = fetch(request);
+    const { response, fromCache } = isHomeNavigation
+      ? await waitForHomeResponse(network)
+      : { response: await network, fromCache: false };
+    if (!fromCache && response.ok) {
+      const copy = response.clone();
+      void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+    }
+    return response;
+  } catch {
+    return await caches.match(request) ?? await caches.match("/") ?? Response.error();
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
@@ -96,19 +149,7 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      }).catch(async () => (
-        await caches.match(request)
-        ?? await caches.match("/")
-        ?? Response.error()
-      )),
-    );
+    event.respondWith(respondToNavigation(request, url.href === `${self.location.origin}/`));
     return;
   }
 

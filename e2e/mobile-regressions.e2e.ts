@@ -98,6 +98,8 @@ test("serves restrictive browser security headers", async ({ page }) => {
   const response = await page.goto("/");
   expect(response).not.toBeNull();
   const headers = response!.headers();
+  expect(headers["x-bebestat-home-shell"]).toBe("1");
+  expect((await page.request.get("/rescue")).headers()["x-bebestat-home-shell"]).toBeUndefined();
   expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(headers["content-security-policy"]).toContain("object-src 'none'");
   expect(headers["x-content-type-options"]).toBe("nosniff");
