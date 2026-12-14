@@ -15,6 +15,28 @@ export function completedSleepKind(event: Pick<CareEvent, "occurredAt" | "endedA
   return tokyoDayStart(start) + TOKYO_DAY_MS < end ? "NIGHT" : "NAP";
 }
 
+/** One timeline day, newest first. Overlapping naps share a number. */
+export function timelineNapNumbers(events: readonly Pick<CareEvent, "id" | "eventType" | "occurredAt" | "endedAt" | "sleepKind">[]) {
+  const numbers = new Map<string, number>();
+  let count = 0;
+  let groupEnd = -Infinity;
+  let groupNumber = 0;
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (event.eventType !== "SLEEP" || !event.endedAt || completedSleepKind(event) !== "NAP") continue;
+    const start = Date.parse(event.occurredAt);
+    const end = Date.parse(event.endedAt);
+    if (start === end) {
+      numbers.set(event.id, ++count);
+      continue;
+    }
+    if (start >= groupEnd) groupNumber = ++count;
+    groupEnd = Math.max(groupEnd, end);
+    numbers.set(event.id, groupNumber);
+  }
+  return numbers;
+}
+
 export function sleepKindLabel(kind: SleepKind | null | undefined, locale: Locale) {
   if (kind === "NAP") return locale === "ko" ? "낮잠" : "昼寝";
   if (kind === "NIGHT") return locale === "ko" ? "밤잠" : "夜の睡眠";

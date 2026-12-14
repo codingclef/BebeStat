@@ -1794,6 +1794,28 @@ test("previews automatic sleep classification after another tab changes the inte
   await expect(reset).toHaveCount(0);
 });
 
+test("numbers naps by start day in both Timeline filters only", async ({ page }) => {
+  const at = (time: string) => page.clock.setFixedTime(new Date(`2026-12-${time}:00+09:00`));
+  await at("01T12:00");
+  await configureDevice(page);
+  await onboard(page);
+  const banner = page.locator(".active-sleep-banner");
+  for (const start of ["01T12", "02T09", "02T13"]) {
+    await at(`${start}:00`);
+    await page.getByRole("button", { name: "수면 시작", exact: true }).click();
+    await expect(banner).toBeVisible();
+    await at(`${start}:30`);
+    await banner.click();
+    await expect(banner).toHaveCount(0);
+  }
+  await expect(page.locator(".screen-home .record-sleep .record-copy strong")).toHaveText(["낮잠", "낮잠", "낮잠"]);
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  const titles = page.locator(".timeline-date-group .record-sleep .record-copy strong");
+  await expect(titles).toHaveText(["낮잠2", "낮잠1", "낮잠1"]);
+  await page.getByRole("button", { name: "수면", exact: true }).click();
+  await expect(titles).toHaveText(["낮잠2", "낮잠1", "낮잠1"]);
+});
+
 test("can override sleep from a paginated Timeline date outside the main snapshot", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-01T12:00:00+09:00"));
   await configureDevice(page, "ja", "dark");
@@ -1816,7 +1838,7 @@ test("can override sleep from a paginated Timeline date outside the main snapsho
     await expect(page.locator(".timeline-range-label")).toHaveText(`直近${days}日間`);
   }
   const record = page.locator(".timeline-date-group .record-sleep");
-  await expect(record).toContainText("昼寝");
+  await expect(record.locator(".record-copy strong")).toHaveText("昼寝1");
   await record.locator(".record-summary").click();
   await record.getByRole("button", { name: "記録を編集", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "睡眠記録を編集" });
