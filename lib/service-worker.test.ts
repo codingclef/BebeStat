@@ -28,11 +28,14 @@ describe("service worker safety policy", () => {
     expect(worker).toContain("cache.put(request, response.clone())");
   });
 
-  it("shows feeding push notifications and returns to the selected baby", () => {
-    expect(worker).toContain('addEventListener("push"');
-    expect(worker).toContain('addEventListener("notificationclick"');
+  it("keeps both notification capability protocols without constructing a private link", () => {
     expect(worker).toContain("FEEDING_PUSH_V1");
-    expect(worker).toContain("open=feeding-alert");
+    expect(worker).toContain("BEBESTAT_GENERIC_FEEDING_PUSH_V2");
+    expect(worker).not.toContain("event.notification.data");
+    expect(worker).not.toContain(".navigate(");
+    expect(registration).toContain('params.has("open", "feeding-alert")');
+    expect(registration).toContain('params.delete("baby")');
+    expect(registration).not.toContain('params.get("baby")');
   });
 
   it("waits for initial registration and keeps recoverable notification states actionable", () => {
@@ -97,6 +100,26 @@ describe("app shell installation", () => {
   });
 });
 
+describe("app shell activation", () => {
+  it("removes legacy notification keys but leaves the ready offline shell intact", async () => {
+    const origin = "https://bebestat.test";
+    const keys = [{ url: origin + "/" }, { url: origin + "/?open=feeding-alert&baby=fixture" },
+      { url: origin + "/rescue" }, { url: origin + "/_next/static/test.js" }];
+    const remove = vi.fn();
+    const finished = Promise.withResolvers<unknown>();
+    runInNewContext(worker, {
+      URL, self: { location: { origin },
+        addEventListener: (event: string, listener: (handle: { waitUntil: (promise: Promise<unknown>) => void }) => void) => {
+          if (event === "activate") listener({ waitUntil: (promise) => { void promise.then(finished.resolve, finished.reject); } });
+        },
+      },
+      caches: { keys: async () => ["bebestat-app-shell-v10"], delete: vi.fn(), open: async () => ({ keys: async () => keys, delete: remove }) },
+    });
+    await finished.promise;
+    expect(remove).toHaveBeenCalledExactlyOnceWith(keys[1]);
+  });
+});
+
 describe("home navigation when the network is slow", () => {
   const script = "/_next/static/chunks/main.js";
   const stylesheet = "/_next/static/css/main.css";
@@ -122,7 +145,7 @@ describe("home navigation when the network is slow", () => {
     const response = Promise.withResolvers<Response>();
     const event = { request, respondWith: response.resolve };
     runInNewContext(worker, {
-      URL, Response, fetch, setTimeout, clearTimeout,
+      URL, Request, Response, fetch, setTimeout, clearTimeout,
       caches: { match, open: async () => ({ put }) },
       self: { location: { origin }, addEventListener: (type: string, listener: (value: typeof event) => void) => {
         if (type === "fetch") listener(event);
@@ -130,6 +153,34 @@ describe("home navigation when the network is slow", () => {
     });
     return { request, response: response.promise, network, fetch, entries, match, put };
   }
+
+  it("does not store a notification navigation or read its query as a cache key", async () => {
+    const { request, network, response, match, put, entries, fetch } = navigate("/?open=feeding-alert&baby=fixture");
+    entries.set("/", "cached shell");
+    network.reject(new Error("offline"));
+    await expect((await response).text()).resolves.toBe("cached shell");
+    expect(match).not.toHaveBeenCalledWith(request, expect.anything());
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      url: "https://bebestat.test/", referrerPolicy: "no-referrer",
+    }));
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("never stores an unrelated successful navigation with a query string", async () => {
+    const { network, response, put } = navigate("/?example=public");
+    network.resolve(new Response("live shell"));
+    await expect((await response).text()).resolves.toBe("live shell");
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("caches only the canonical public response for a successful legacy app opening", async () => {
+    const { network, response, put, fetch } = navigate("/?open=feeding-alert&baby=fixture");
+    network.resolve(new Response("canonical shell"));
+    await expect((await response).text()).resolves.toBe("canonical shell");
+    const home = expect.objectContaining({ url: "https://bebestat.test/", referrerPolicy: "no-referrer" });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(home);
+    expect(put).toHaveBeenCalledExactlyOnceWith(home, expect.any(Response));
+  });
 
   it("uses and caches the network response when it wins before the deadline", async () => {
     const { request, network, fetch, response, match, put } = navigate();
@@ -215,10 +266,10 @@ describe("home navigation when the network is slow", () => {
     const { network, response, match, request } = navigate("/", false);
     network.reject(new Error("offline"));
     expect(await (await response).text()).toBe(shell);
-    expect(match).toHaveBeenCalledExactlyOnceWith(request);
+    expect(match).toHaveBeenCalledExactlyOnceWith(request, { cacheName: "bebestat-app-shell-v10" });
   });
 
-  it.each(["/rescue", "/?open=feeding-alert"])("keeps the normal network wait for %s", async (path) => {
+  it.each(["/rescue", "/?example=public"])("keeps the normal network wait for %s", async (path) => {
     const { network, response, match } = navigate(path);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(match).not.toHaveBeenCalled();
@@ -226,6 +277,86 @@ describe("home navigation when the network is slow", () => {
     const fresh = new Response("fresh page");
     network.resolve(fresh);
     expect(await response).toBe(fresh);
+  });
+});
+
+describe("generic feeding notifications", () => {
+  const origin = "https://bebestat.test";
+  interface FixtureEvent { data?: { json: () => unknown }, notification?: { close: () => void }, waitUntil: (work: Promise<unknown>) => void }
+
+  function fixture(windows: Array<{ url: string; focus: () => Promise<unknown> }> = []) {
+    const handlers = new Map<string, (event: FixtureEvent) => void>();
+    const showNotification = vi.fn();
+    const openWindow = vi.fn();
+    const close = vi.fn();
+    runInNewContext(worker, {
+      URL,
+      self: { location: { origin }, registration: { showNotification },
+        addEventListener: (type: string, handler: (event: FixtureEvent) => void) => handlers.set(type, handler) },
+      clients: { matchAll: async () => windows, openWindow },
+    });
+    const deliver = (data: unknown) => new Promise((resolve, reject) => {
+      handlers.get("push")?.({ data: { json: () => data }, waitUntil: (p) => void p.then(resolve, reject) });
+    });
+    const click = () => new Promise((resolve, reject) => {
+      const notification = { close, get data() { throw new Error("historical metadata is not usable"); } };
+      handlers.get("notificationclick")?.({ notification, waitUntil: (p) => void p.then(resolve, reject) });
+    });
+    return { deliver, click, showNotification, openWindow, close };
+  }
+
+  it("shows separate legacy and generic notices without carrying names, tags, or linked IDs", async () => {
+    const { deliver, showNotification } = fixture();
+    await deliver({ title: "BebeStat 수유 알림", body: "Synthetic legacy text", babyId: "fixture" });
+    await deliver({ kind: "feeding-reminder", locale: "ja" });
+    await deliver({ title: "An unknown title", body: "An unknown body" });
+    expect(showNotification.mock.calls).toEqual([
+      ["BebeStat 수유 알림", { body: "앱에서 최근 수유 기록을 확인해 보세요.", icon: "/bebestat-icon-192.png", badge: "/bebestat-notification-badge.png" }],
+      ["BebeStat 授乳のお知らせ", { body: "アプリで最近の授乳記録を確認してください。", icon: "/bebestat-icon-192.png", badge: "/bebestat-notification-badge.png" }],
+    ]);
+  });
+
+  it("focuses only the public app root and does not navigate a current draft", async () => {
+    const unsafe = vi.fn();
+    const navigate = vi.fn();
+    const app = { url: origin + "/?example=public#draft", focus: vi.fn().mockResolvedValue({}), navigate };
+    const { click, openWindow, close } = fixture([{ url: origin + "/rescue", focus: unsafe }, app]);
+    await click();
+    expect(app.focus).toHaveBeenCalledOnce();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(unsafe).not.toHaveBeenCalled();
+    expect(openWindow).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("tries another matching app root before opening a window if the first app root closes", async () => {
+    const closing = vi.fn().mockRejectedValue(new Error("closed"));
+    const next = vi.fn().mockResolvedValue({});
+    const { click, openWindow } = fixture([
+      { url: origin + "/", focus: closing },
+      { url: origin + "/#draft", focus: next },
+    ]);
+    await click();
+    expect(closing).toHaveBeenCalledOnce();
+    expect(next).toHaveBeenCalledOnce();
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it("opens a plain home when no same-origin app root is open or focus has failed", async () => {
+    const unexpected = vi.fn();
+    const past = fixture([
+      { url: origin + "/rescue?example=public#draft", focus: unexpected },
+      { url: "https://unrelated.example.invalid/", focus: unexpected },
+    ]);
+    await past.click();
+    expect(unexpected).not.toHaveBeenCalled();
+    expect(past.openWindow).toHaveBeenCalledExactlyOnceWith(origin + "/");
+    const closing = fixture([{ url: origin + "/", focus: vi.fn().mockRejectedValue(new Error("closed")) }]);
+    await closing.click();
+    expect(closing.openWindow).toHaveBeenCalledExactlyOnceWith(origin + "/");
+    const cold = fixture();
+    await cold.click();
+    expect(cold.openWindow).toHaveBeenCalledExactlyOnceWith(origin + "/");
   });
 });
 
@@ -270,5 +401,8 @@ describe("feeding notification capability across releases", () => {
       for (const listener of listeners) listener({ data, ports: [{ postMessage }] });
       expect(postMessage).toHaveBeenCalledExactlyOnceWith("FEEDING_PUSH_V1");
     }
+    const modern = vi.fn();
+    for (const listener of listeners) listener({ data: "BEBESTAT_GENERIC_FEEDING_PUSH_CAPABILITY", ports: [{ postMessage: modern }] });
+    expect(modern).toHaveBeenCalledExactlyOnceWith("BEBESTAT_GENERIC_FEEDING_PUSH_V2");
   });
 });

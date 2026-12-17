@@ -266,7 +266,6 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
-  const notificationLinkHandledRef = useRef(false);
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
@@ -309,22 +308,6 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     : data.snapshot.syncState?.status === "ERROR" ? (locale === "ko" ? "동기화 확인" : "同期を確認")
     : data.snapshot.pendingCount > 0 ? (locale === "ko" ? `대기 ${data.snapshot.pendingCount}건` : `待機 ${data.snapshot.pendingCount}件`)
     : (locale === "ko" ? "동기화됨" : "同期済み");
-
-  useEffect(() => {
-    if (notificationLinkHandledRef.current || data.snapshot.babies.length === 0) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("open") !== "feeding-alert") return;
-    notificationLinkHandledRef.current = true;
-    const timeout = window.setTimeout(() => {
-      const baby = data.snapshot.babies.find((item) => item.id === params.get("baby"));
-      if (baby) void data.setActiveBaby(baby.id);
-      setView("home");
-      params.delete("open");
-      params.delete("baby");
-      window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}${window.location.hash}`);
-    }, 0);
-    return () => window.clearTimeout(timeout);
-  }, [data]);
 
   useEffect(() => {
     if (!data.ready) return;
