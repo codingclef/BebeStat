@@ -193,8 +193,7 @@ function syncTimeLabel(value: string | null | undefined, locale: Locale) {
   }).format(new Date(value));
 }
 
-function backupTimeLabel(value: string | null, locale: Locale) {
-  if (!value) return locale === "ko" ? "아직 이 기기에서 만든 백업이 없어요." : "この端末ではまだバックアップを作成していません。";
+function backupTimeLabel(value: string, locale: Locale) {
   const formatted = new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "ja-JP", {
     year: "numeric",
     month: "numeric",
@@ -759,15 +758,31 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
               </div>;
             })}
           </section>
+          <section className="setting-section data-management-setting" aria-labelledby="data-management-title">
+            <h2 id="data-management-title">{locale === "ko" ? "데이터 관리" : "データ管理"}</h2>
+            <div className="data-management-card">
+              <a href="/rescue" className="data-management-row">
+                <span className="data-management-copy">
+                  <strong>{locale === "ko" ? "이 기기 백업" : "この端末をバックアップ"}</strong>
+                  <small>{locale === "ko" ? "기기의 기록을 암호화해 파일로 저장" : "端末の記録を暗号化してファイルに保存"}</small>
+                  {lastBackupAt && <small>{backupTimeLabel(lastBackupAt, locale)}</small>}
+                </span>
+                <ChevronIcon aria-hidden="true" />
+              </a>
+              <div className="data-management-row">
+                <span className="data-management-copy">
+                  <strong>{locale === "ko" ? "새 가족에 복원" : "新しい家族に復元"}</strong>
+                  <small>{locale === "ko" ? "기록이 없는 새 가족의 시작 화면에서 복원" : "記録のない新しい家族の初期設定から復元"}</small>
+                </span>
+                <span className="data-management-badge" aria-hidden="true">{locale === "ko" ? "새 가족 전용" : "新しい家族専用"}</span>
+              </div>
+            </div>
+          </section>
           <section className="setting-section development-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? "성장·놀이" : "成長・あそび"}</strong><span>{locale === "ko" ? "현재 시기에 함께 해볼 수 있는 놀이와 안전 안내를 확인해요." : "今の時期に一緒にできるあそびと安全のポイントを確認できます。"}</span></div>
             <button onClick={() => navigate("development")}>{locale === "ko" ? "성장·놀이 보기" : "成長・あそびを見る"}</button>
           </section>
           <OutfitFeedbackSettings key={activeBaby.id} locale={locale} scopeId={scopeId} babyId={activeBaby.id} />
-          <section className="setting-section backup-entry-setting">
-            <div className="setting-copy"><strong>{locale === "ko" ? "기기 암호화 백업" : "端末の暗号化バックアップ"}</strong><span>{backupTimeLabel(lastBackupAt, locale)}</span></div>
-            <a href="/rescue">{locale === "ko" ? "백업 파일 만들기" : "バックアップを作成"}</a>
-          </section>
           {attentionCount > 0 && <section className="setting-section data-review-entry-setting">
             <div className="setting-copy"><strong>{locale === "ko" ? `확인 필요한 기록 ${attentionCount}건` : `確認が必要な記録 ${attentionCount}件`}</strong><span>{locale === "ko" ? "어떤 기록과 값이 문제인지 확인하고 바로 수정하거나 삭제해요." : "問題のある記録と値を確認し、その場で修正または削除できます。"}</span></div>
             <button type="button" onClick={() => navigate("issues")}>{locale === "ko" ? "문제 기록 확인하기" : "問題のある記録を確認"}</button>
