@@ -1,77 +1,185 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("visitors can try outfits and records in both languages", async ({ page }) => {
+const demo = "#record";
+
+async function openAbout(page: Page) {
   const appRequests: string[] = [];
+  const errors: string[] = [];
+  const downloads: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("download", (download) => downloads.push(download.suggestedFilename()));
+  const origin = new URL(test.info().project.use.baseURL!).origin;
   page.on("request", (request) => {
     const url = new URL(request.url());
-    if (url.pathname.startsWith("/api/") || url.origin !== "http://127.0.0.1:3000") {
+    if (url.pathname.startsWith("/api/") || url.origin !== origin || request.method() !== "GET") {
       appRequests.push(request.url());
     }
   });
-
   await page.goto("/about");
+  return { appRequests, errors, downloads };
+}
+
+test("Home and Analysis lead, and sample actions stay local in both languages", async ({ page }) => {
+  const { appRequests, errors, downloads } = await openAbout(page);
+  const clientData = () => page.evaluate(async () => ({
+    local: Object.entries(localStorage), session: Object.entries(sessionStorage),
+    databases: typeof indexedDB.databases === "function" ? await indexedDB.databases() : [],
+  }));
+  const before = await clientData();
   await expect(page.locator("html")).toHaveAttribute("lang", "ko-KR");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("오늘 뭐 입힐까?");
-  await page.getByRole("link", { name: "옷차림 추천 체험하기" }).click();
-  await expect(page).toHaveURL(/#outfit$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("가족이 함께 기록해요.");
+  await expect(page.locator("head meta[name=keywords]")).toHaveAttribute("content", /수유 기록/);
 
-  const temperature = page.locator("#outfit-temperature");
-  await expect(temperature).toHaveText("22°C");
-  await page.getByRole("button", { name: "외출", exact: true }).click();
-  await page.getByRole("button", { name: "1도 낮추기" }).click();
-  await expect(temperature).toHaveText("12°C");
-  await expect(page.getByText("방한 케이프", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "홈 체험하기" }).click();
+  await expect(page).toHaveURL(/#record$/);
+  const home = page.getByRole("tab", { name: "홈", exact: true });
+  const analysis = page.getByRole("tab", { name: "분석", exact: true });
+  await expect(home).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("마지막 기상", { exact: false })).toContainText("06:45");
+  await expect(page.getByText("1시간 35분째 깨어 있어요")).toBeVisible();
 
+  await home.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(analysis).toBeFocused();
+  await expect(analysis).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Home");
+  await expect(home).toBeFocused();
+  await expect(home).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("link", { name: "주간 분석 보기" }).click();
+  await expect(page).toHaveURL(/#analysis$/);
+  await expect(analysis).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "07:10 분유 80mL 예시 추가" })).toBeHidden();
+  const date = page.getByRole("combobox", { name: "날짜 선택" });
+  await date.selectOption({ label: "12/1 (화)" });
+  await page.locator('[data-breakdown="supplement"] > summary').click();
+  await expect(page.locator('[data-breakdown="supplement"]').getByText("09:20", { exact: true })).toBeVisible();
+
+  await home.click();
+  await expect(page.getByText("09:10", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "07:10 분유 80mL 예시 추가" }).click();
+  await expect(page.getByText("10:10", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /07:10 분유 예시를 추가했어요/ })).toBeDisabled();
+  const added = page.locator(demo + ' details[data-kind="feed"]').first();
+  await expect(added.locator("summary")).toBeFocused();
+  await expect(added).toHaveAttribute("open", "");
+  await expect(added.locator("dl").getByText("아빠", { exact: true })).toBeVisible();
+
+  await analysis.click();
+  await expect(date).toHaveValue("1");
+  const sample = page.getByRole("img", { name: /^12\/6/ });
+  await expect(sample).toHaveAccessibleName(/수유 시작 02:35, 06:10, 07:10.*대변 06:55/);
   await page.getByRole("button", { name: "日本語" }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja-JP");
   await expect(page).toHaveTitle("BebeStat · ふたりで見守る赤ちゃんの一日");
-  await expect(page.getByRole("button", { name: "おでかけ", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("tab", { name: "分析" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("combobox", { name: "日付を選択" }).locator("option:checked")).toHaveText("12/1 (火)");
+  await expect(page.locator('[data-breakdown="supplement"]').getByText("09:20", { exact: true })).toBeVisible();
+
+  await page.getByText("家族で記録を共有し、バックアップする", { exact: true }).click();
+  await expect(page.getByText("暗号化したバックアップファイル", { exact: false })).toBeVisible();
+  const temperature = page.locator("#outfit-temperature");
+  await page.getByRole("button", { name: "おでかけ", exact: true }).click();
+  await page.getByRole("button", { name: "1度下げる" }).click();
   await expect(temperature).toHaveText("12°C");
   await expect(page.getByText("防寒ケープ", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "ねんね", exact: true }).click();
   await expect(temperature).toHaveText("21°C");
 
-  await page.getByRole("button", { name: "7日間" }).click();
-  const sampleDay = page.getByRole("img", { name: /^12\/6/ });
-  await expect(sampleDay).toHaveAccessibleName(/00:00–05:45, 06:20–06:45.*授乳開始 06:10.*うんち 06:55/);
-  await expect(page.getByRole("img", { name: /^12\/1.*サプリメント.*09:20/ })).toBeVisible();
-  const datePicker = page.getByRole("combobox", { name: "日付を選択" });
-  await datePicker.selectOption({ label: "12/1 (火)" });
+  expect(await clientData()).toEqual(before);
+  expect(appRequests).toEqual([]);
+  expect(errors).toEqual([]);
+  expect(downloads).toEqual([]);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "분석" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("combobox", { name: "날짜 선택" })).toHaveValue("6");
+  await page.getByRole("tab", { name: "홈" }).click();
+  await expect(page.getByText("09:10", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "07:10 분유 80mL 예시 추가" })).toBeEnabled();
+  await expect(temperature).toHaveText("22°C");
+});
 
-  await page.getByRole("button", { name: "07:10 ミルク80mLを記録する" }).click();
-  await expect(page.getByText("10:10", { exact: true })).toBeVisible();
-  const addedRecord = page.locator('#record details[data-kind="feed"]').first();
-  const addedSummary = addedRecord.locator("summary");
-  await expect(addedSummary).toBeFocused();
-  await expect(addedRecord).toHaveAttribute("open", "");
-  await expect(addedRecord.getByText("パパ", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "7日間" }).click();
-  await expect(sampleDay).toHaveAccessibleName(/授乳開始 06:10, 07:10/);
-  await expect(datePicker.locator("option:checked")).toHaveText("12/1 (火)");
-  await page.locator("#record summary").filter({ hasText: "サプリメント · 体験用" }).click();
-  await expect(page.getByText("09:20", { exact: true })).toBeVisible();
+test("the 7-day sample keeps equal timestamps, logical overnight sleeps and narrow hit areas", async ({ page }) => {
+  await openAbout(page);
+  await page.getByRole("link", { name: "주간 분석 보기" }).click();
+  await expect(page.getByRole("tabpanel", { name: "분석" })).toBeVisible();
+  const pair = page.locator('[data-date="12/1"] [data-points="09:20"]');
+  await expect(pair.locator("i.pattern-stool")).toBeVisible();
+  await expect(pair.locator("i.supplement-glyph")).toBeVisible();
+  const [stool, pill] = await Promise.all([
+    pair.locator('[data-point="stool"]').boundingBox(), pair.locator('[data-point="supplement"]').boundingBox(),
+  ]);
+  expect(stool).not.toBeNull();
+  expect(pill).not.toBeNull();
+  if (!stool || !pill) throw new Error("Missing paired marker geometry");
+  expect(Math.abs((stool.y + stool.height / 2) - (pill.y + pill.height / 2))).toBeLessThan(0.5);
+  expect(stool.x + stool.width).toBeLessThanOrEqual(pill.x + 0.5);
+  const tracks = await pair.evaluate((point) => {
+    const track = point.parentElement!.getBoundingClientRect();
+    const [stool, pill] = [...point.children].map((mark) => mark.getBoundingClientRect());
+    return { inside: stool.left >= track.left && pill.right <= track.right, y: (stool.y + stool.height / 2 - track.y) / track.height };
+  });
+  expect(tracks.inside).toBe(true);
+  expect(tracks.y).toBeCloseTo((9 * 60 + 20) / 1440, 2);
+  await expect(page.locator('[data-date] svg.pattern-solid-food')).toHaveCount(2);
+  const pointQuality = await page.locator("[data-date]").evaluateAll((days) => days.flatMap((day) => {
+    const bounds = [...day.querySelectorAll("[data-point]")].map((point) => ({
+      kind: point.getAttribute("data-point"), box: point.getBoundingClientRect(),
+    }));
+    const sleep = [...day.querySelectorAll("[data-sleep]")].map((bar) => bar.getBoundingClientRect());
+    const issues: string[] = [];
+    for (const [index, { kind, box }] of bounds.entries()) {
+      if (bounds.slice(index + 1).some(({ box: other }) =>
+        box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top,
+      )) issues.push("overlapping points: " + day.getAttribute("data-date"));
+      const center = box.top + box.height / 2;
+      if (kind === "solidFood" && sleep.some((bar) => center > bar.top && center < bar.bottom)) {
+        issues.push("sample solids during sleep: " + day.getAttribute("data-date"));
+      }
+    }
+    return issues;
+  }));
+  expect(pointQuality).toEqual([]);
+  await expect(page.locator('[data-date="12/6"] [data-point="stool"]')).toBeVisible();
 
-  await page.getByText("授乳・おむつ・睡眠を記録する", { exact: true }).click();
-  await expect(page.getByText("ホームの「母乳」から", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "한국어" }).click();
-  await expect(page.locator("html")).toHaveAttribute("lang", "ko-KR");
-  await expect(page.getByRole("button", { name: "7일", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("combobox", { name: "날짜 선택" }).locator("option:checked")).toHaveText("12/1 (화)");
-  await expect(page.getByText("09:20", { exact: true })).toBeVisible();
-  await expect(page.getByText("홈의 ‘모유 수유 시작’으로", { exact: false })).toBeVisible();
-  await page.getByRole("button", { name: "오늘", exact: true }).click();
-  await expect(addedSummary).toContainText("07:10");
-  await expect(addedRecord.getByText("아빠", { exact: true })).toBeVisible();
-  await addedSummary.click();
-  await expect(addedRecord.getByText("아빠", { exact: true })).toBeHidden();
-  await page.getByRole("button", { name: "외출", exact: true }).click();
-  await expect(temperature).toHaveText("12°C");
-
+  const endingDay = page.locator('[data-date="12/6"]');
+  const prevBand = page.locator('[data-date="12/5"] [data-sleep="night6"]');
+  const afterBand = endingDay.locator('[data-sleep="night6"]');
+  await expect(prevBand).toHaveAttribute("data-edge", "end");
+  await expect(afterBand).toHaveAttribute("data-edge", "start");
+  const geometry = await afterBand.evaluate((bar) => {
+    const track = bar.parentElement!;
+    const feed = track.querySelector('[data-feed="02:35"]')!;
+    const bounds = bar.getBoundingClientRect();
+    const marker = feed.getBoundingClientRect();
+    return {
+      startsAtTop: Math.abs(bounds.top - track.getBoundingClientRect().top) <= 1,
+      within: marker.top > bounds.top && marker.bottom < bounds.bottom,
+      above: Number(getComputedStyle(feed).zIndex) > Number(getComputedStyle(bar).zIndex),
+    };
+  });
+  expect(geometry).toEqual({ startsAtTop: true, within: true, above: true });
+  expect(await prevBand.evaluate((bar) => Math.abs(bar.getBoundingClientRect().bottom - bar.parentElement!.getBoundingClientRect().bottom))).toBeLessThanOrEqual(1);
+  await page.locator('[data-breakdown="sleep"] > summary').click();
+  await expect(page.locator('[data-breakdown="sleep"] li').filter({ hasText: "12/5 20:15–12/6 05:45" })).toHaveCount(1);
+  await expect(page.locator('[data-breakdown="sleep"] > summary')).toContainText("2건");
+  const date = page.getByRole("combobox", { name: "날짜 선택" });
+  const dateBox = await date.boundingBox();
+  expect(dateBox!.height).toBeGreaterThanOrEqual(44);
+  expect(dateBox!.width).toBeGreaterThanOrEqual(44);
+  await date.selectOption({ label: "12/5 (토)" });
+  await page.locator('[data-breakdown="sleep"] > summary').click();
+  await expect(page.locator('[data-breakdown="sleep"] li').filter({ hasText: "12/5 20:15–12/6 05:45" })).toHaveCount(0);
+  await expect(page.locator('[data-breakdown="sleep"] p').filter({ hasText: "12/5 20:15–12/6 05:45" })).toBeVisible();
+  await page.getByRole("tab", { name: "홈", exact: true }).click();
+  await page.getByRole("button", { name: "07:10 분유 80mL 예시 추가" }).click();
+  await page.getByRole("tab", { name: "분석", exact: true }).click();
+  const visibleFeed = await endingDay.locator('[data-feed="07:10"]').evaluate((feed) => {
+    const box = feed.getBoundingClientRect();
+    const near = feed.parentElement!.querySelector('[data-point="stool"]')!.getBoundingClientRect();
+    return near.left - box.left;
+  });
+  expect(visibleFeed).toBeGreaterThan(4);
   const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(fits).toBe(true);
-  expect(appRequests).toEqual([]);
-
-  await page.reload();
-  await expect(page.getByRole("button", { name: "07:10 분유 80mL 기록하기" })).toBeVisible();
-  await expect(temperature).toHaveText("22°C");
 });

@@ -7,7 +7,7 @@ import type { Locale } from "@/lib/domain";
 import { documentLanguage } from "@/lib/device-preferences";
 import { defaultRoomTemperature, garments, outfitFor, outfitModes, type GarmentId, type OutfitMode } from "@/lib/outfits";
 import { aboutCopy } from "./about-copy";
-import { RecordDemo } from "./RecordDemo";
+import { RecordDemo, type DemoView } from "./RecordDemo";
 import styles from "./about.module.css";
 
 type AboutCopy = (typeof aboutCopy)[Locale];
@@ -50,7 +50,7 @@ function OutfitDemo({ locale, copy }: { locale: Locale; copy: AboutCopy }) {
     <div id="outfit" className={styles.stage} tabIndex={-1}>
       <section className={styles.demo} aria-labelledby="outfit-title">
         <header>
-          <h2 id="outfit-title">{copy.outfitTitle}</h2>
+          <h3 id="outfit-title">{copy.outfitControls}</h3>
           <small>{copy.sampleAge}</small>
         </header>
         <div className={styles.tabs} role="group" aria-labelledby="outfit-title">
@@ -91,6 +91,7 @@ function OutfitDemo({ locale, copy }: { locale: Locale; copy: AboutCopy }) {
 
 export function AboutPage() {
   const [locale, setLocale] = useState<Locale>("ko");
+  const [view, setView] = useState<DemoView>("home");
   const copy = aboutCopy[locale];
   const lang = documentLanguage(locale);
 
@@ -101,8 +102,24 @@ export function AboutPage() {
     return () => { document.documentElement.lang = previousLanguage; };
   }, [lang, copy.title]);
 
+  useEffect(() => {
+    function selectFromAnchor() {
+      if (window.location.hash === "#analysis") setView("analysis");
+      if (window.location.hash === "#record" || !window.location.hash) setView("home");
+    }
+    selectFromAnchor();
+    window.addEventListener("hashchange", selectFromAnchor);
+    return () => window.removeEventListener("hashchange", selectFromAnchor);
+  }, []);
+
+  function openPreview(next: DemoView) {
+    setView(next);
+    window.requestAnimationFrame(() => document.getElementById("about-" + next + "-tab")?.focus({ preventScroll: true }));
+  }
+
   return (
     <div className={styles.page} id="top" lang={lang}>
+      <a className={styles.skip} href="#about-main">{copy.skip}</a>
       <header className={styles.header}>
         <div className={`${styles.container} ${styles.headerInner}`}>
           <a href="#top" className={styles.brand}><Image src={appIcon} unoptimized width={32} height={32} alt="" />BebeStat</a>
@@ -116,28 +133,28 @@ export function AboutPage() {
         </div>
       </header>
 
-      <main>
+      <main id="about-main" tabIndex={-1}>
         <section className={`${styles.container} ${styles.hero}`} aria-labelledby="hero-title">
           <div className={styles.intro}>
             <div className={styles.beta}>{copy.beta}</div>
             <h1 id="hero-title"><span>{copy.hero[0]}</span>{" "}<span>{copy.hero[1]}</span></h1>
             <p>{copy.intro}</p>
             <div className={styles.actions}>
-              <a className={`${styles.button} ${styles.primary}`} href="#outfit">{copy.tryOutfit}</a>
-              <a className={styles.button} href="#record">{copy.tryRecord}</a>
+              <a className={`${styles.button} ${styles.primary}`} href="#record" onClick={() => openPreview("home")}>{copy.tryHome}</a>
+              <a className={styles.button} href="#analysis" onClick={() => openPreview("analysis")}>{copy.tryAnalysis}</a>
             </div>
           </div>
-          <OutfitDemo locale={locale} copy={copy} />
+          <RecordDemo locale={locale} view={view} setView={setView} />
         </section>
 
         <div className={styles.storyWrap}>
-          <section id="record" className={`${styles.container} ${styles.story}`} aria-labelledby="story-title" tabIndex={-1}>
+          <section className={`${styles.container} ${styles.story}`} aria-labelledby="outfit-story-title">
             <div className={styles.storyCopy}>
-              <p className={styles.label}>{copy.family}</p>
-              <h2 id="story-title">{copy.storyTitle}</h2>
-              <p>{copy.story}</p>
+              <p className={styles.label}>{copy.outfitLabel}</p>
+              <h2 id="outfit-story-title">{copy.outfitStory}</h2>
+              <p>{copy.outfitIntro}</p>
             </div>
-            <RecordDemo locale={locale} />
+            <OutfitDemo locale={locale} copy={copy} />
           </section>
         </div>
 
