@@ -133,6 +133,7 @@ revision history 필수 회귀 테스트:
 ## 8. 인증과 비밀정보
 
 - 공개 signup은 비활성화한다.
+- 이메일 OTP 요청은 실제 UTF-8 JSON 본문을 1,024바이트로 한정한다. 헤더가 없거나 실제 크기보다 작아도 본문을 제한하며, 초과한 요청은 계정 조회·OTP 발송 전에 기존 입력 오류로 종료한다. 이 제한은 속도 제한이나 계정 응답 통일을 대신하지 않는다.
 - 초대 code는 지정 이메일과 일치하고 1시간만 유효하며 새 code 발급 시 이전 code를 무효화한다.
 - `SUPABASE_SERVICE_ROLE_KEY`, SMTP app password, `BEBESTAT_INVITE_SECRET`은 client bundle, Git, browser storage, 로그, backup에 넣지 않는다.
 - 브라우저에는 Supabase URL과 publishable key만 노출한다.
