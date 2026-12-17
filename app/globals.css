@@ -3798,8 +3798,7 @@ button.sync-status {
 .quality-window span { color: var(--ink-secondary); font-size: 0.66rem; line-height: 1.55; }
 .quality-window.active { border-color: var(--sun); background: var(--sun-soft); }
 .quality-section button,
-.development-entry-setting > button,
-.backup-entry-setting > a {
+.development-entry-setting > button {
   display: inline-grid;
   place-items: center;
   min-height: 3rem;
@@ -3813,6 +3812,49 @@ button.sync-status {
   text-decoration: none;
 }
 .quality-section button.quality-cancel { color: var(--ink-secondary); }
+
+.data-management-setting { gap: 0.625rem; }
+.data-management-setting h2 { margin: 0; font-size: 0.92rem; }
+.data-management-card {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.data-management-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  min-height: 4rem;
+  padding: 0.6875rem 0.875rem;
+  border-radius: inherit;
+  color: var(--ink);
+  text-decoration: none;
+}
+.data-management-row:first-child { border-end-start-radius: 0; border-end-end-radius: 0; }
+.data-management-row + .data-management-row {
+  border-top: 1px solid var(--line);
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+}
+.data-management-copy { min-width: 0; }
+.data-management-copy strong { display: block; font-size: 0.83rem; }
+.data-management-copy small {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--ink-secondary);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+.data-management-row svg { flex: 0 0 1rem; width: 1rem; color: var(--primary-strong); transform: rotate(-90deg); }
+.data-management-badge {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.25rem 0.4375rem;
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
 
 /* v0.3: local-snapshot analysis visualization */
 .analysis-range-tabs {
