@@ -168,14 +168,32 @@ test("keeps all five rolling time labels legible at large text on a narrow scree
   await onboard(page);
   await btn(page, "분석").click();
   await btn(page, "최근 24시간").click();
-  await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
   const ticks = page.locator(".rolling-flow-axis .flow-axis-track span");
   await expect(ticks).toHaveCount(5);
-  expect(await ticks.evaluateAll((elements) => {
-    const rects = elements.map((element) => element.getBoundingClientRect());
-    return rects.every((a, i) => a.width > 0 && rects.slice(i + 1).every((b) =>
-      a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
-  })).toBe(true);
+  for (const width of [320, 344, 393, 480]) {
+    await page.setViewportSize({ width, height: 620 });
+    for (const rootSize of ["16px", "32px"]) {
+      await page.evaluate(async (size) => {
+        document.documentElement.style.fontSize = size;
+        await document.fonts.ready;
+      }, rootSize);
+      // Use real rendered boxes after the browser has applied new viewport and font metrics.
+      await expect.poll(() => ticks.evaluateAll((elements) => {
+        const track = elements[0]?.parentElement;
+        const firstRow = track?.closest(".analysis-flow")?.querySelector(".flow-row");
+        if (!track || !firstRow) return ["missing axis or plot"];
+        const axis = track.getBoundingClientRect();
+        const plot = firstRow.getBoundingClientRect();
+        const labels = elements.map((element) => ({ name: element.textContent, box: element.getBoundingClientRect() }));
+        return labels.flatMap(({ name, box: a }, i) => {
+          if (a.width <= 0 || a.height <= 0) return [name + " hidden"];
+          if (a.top < axis.top || a.bottom > axis.bottom || a.bottom > plot.top) return [name + " outside the axis lane"];
+          return labels.slice(i + 1).flatMap(({ name: other, box: b }) =>
+            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top ? [] : [name + " overlaps " + other]);
+        });
+      }), { message: "rolling ticks at " + width + "px and root font " + rootSize }).toEqual([]);
+    }
+  }
 });
 
 test("discarding a rejected bottle draft does not dismiss a newer timer error", async ({ page }) => {

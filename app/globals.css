@@ -5160,7 +5160,6 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 .analysis-screen .analysis-flow .analysis-section-heading h2 { font-size: 1rem; }
 .analysis-screen .analysis-flow .flow-row { min-height: 56px; }
 .analysis-screen .analysis-flow .flow-row > strong { font-size: .75rem; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
-.analysis-screen .analysis-flow .flow-axis-track { min-height: 1lh; }
 .analysis-screen .analysis-flow .flow-legend { gap: 6px 14px; }
 .flow-food-label { padding-inline-end: 5px; }
 .flow-record-picker { padding-inline: 14px; border-radius: 15px; background: var(--primary-soft); }
@@ -5201,10 +5200,18 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 
 .bottle-discard-content p { word-break: keep-all; overflow-wrap: anywhere; }
 
+/* Keep time-label baselines independent of engine defaults while sharing the plot's exact x-axis. */
 .analysis-screen .rolling-flow-axis { container: rolling-axis / inline-size; }
+.rolling-flow-axis .flow-axis-track { min-height: 1.35em; }
+.rolling-flow-axis .flow-axis-track span { top: 0; line-height: 1.2; white-space: nowrap; }
 @container rolling-axis (max-width: calc(72px + 17em)) {
-  .rolling-flow-axis .flow-axis-track { min-height: 2.15lh; }
-  .rolling-flow-axis .flow-axis-track span:nth-child(even) { top: 1.1lh; }
+  .rolling-flow-axis .flow-axis-track { min-height: 2.65em; }
+  .rolling-flow-axis .flow-axis-track span:nth-child(even) { top: 1.35em; }
+}
+@container rolling-axis (max-width: calc(72px + 9.5em)) {
+  /* At very large text sizes the endpoints and center would still overlap in row one. */
+  .rolling-flow-axis .flow-axis-track { min-height: 4em; }
+  .rolling-flow-axis .flow-axis-track span:nth-child(3) { top: 2.7em; }
 }
 
 .bottle-entry-dismiss-layer { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; }
