@@ -71,6 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
+      BEBESTAT_SMTP_EMAIL: ci@sender.invalid
       BEBESTAT_SMTP_PASSWORD: local-test-placeholder
       DOCS_ONLY: ${{ needs.change-scope.result == 'success' && needs.change-scope.outputs.docs-only == 'true' }}
       FULL_SUPABASE_STACK: ${{ needs.change-scope.result != 'success' || needs.change-scope.outputs.full-stack != 'false' }}

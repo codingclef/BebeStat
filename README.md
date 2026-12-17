@@ -43,6 +43,8 @@ BebeStat은 일본에서 생활하는 한국인 부모가 함께 쓰는 신생�
 
 ## 실행
 
+**로컬 SMTP 설정**: `npm run supabase:start` 전에 저장소 루트의 Git에 포함되지 않는 `.env`에 `BEBESTAT_SMTP_EMAIL`(로그인 계정과 발신 주소로 함께 사용)과 `BEBESTAT_SMTP_PASSWORD`(앱 비밀번호)를 설정하세요. 기존 개발 환경이나 `.env.example` 사본에는 `BEBESTAT_SMTP_EMAIL`을 직접 추가하세요. 두 값 모두 비워 두지 말고, 운영 Supabase 설정에 로컬 값을 적용하지 마세요.
+
 ```bash
 npm install
 npm run supabase:start
@@ -71,7 +73,7 @@ Supabase schema/RPC/RLS 변경은 GitHub의 `Database security` 검사와 로컬
 
 Supabase 환경 변수는 `.env.example`을 복사해 설정합니다. 브라우저에는 URL, publishable key와 VAPID public key만 노출합니다. `SUPABASE_SERVICE_ROLE_KEY`, `BEBESTAT_INVITE_SECRET`, `WEB_PUSH_PRIVATE_KEY`, `BEBESTAT_NOTIFICATION_CRON_SECRET`은 server route에서만 사용하며 browser bundle에는 포함하지 않습니다. 수유 알림 운영 설정은 [운영 runbook](docs/engineering/operations-runbook-ko.md)을 따릅니다.
 
-로컬 Supabase의 프로젝트 ID는 `bebestat`이고 로컬 SMTP 환경 변수는 `BEBESTAT_SMTP_PASSWORD`입니다. 구 프로젝트 ID로 만든 로컬 개발 DB는 별도 볼륨에 있습니다. 해당 데이터가 필요한 경우 원래 설정으로 SQL 백업을 만든 뒤 새 로컬 인스턴스에서 복원하세요.
+로컬 Supabase의 프로젝트 ID는 `bebestat`입니다. 구 프로젝트 ID로 만든 로컬 개발 DB는 별도 볼륨에 있습니다. 해당 데이터가 필요한 경우 원래 설정으로 SQL 백업을 만든 뒤 새 로컬 인스턴스에서 복원하세요.
 
 AI flag는 기본 비활성이다. 내부 검증은 `BEBESTAT_AI_PROVIDER=mock`을 사용한다. [`ADR 0022`](docs/decisions/0022-family-beta-ai-activation-without-medical-review.md)의 부모 2인 가족 beta를 활성화하는 환경은 `BEBESTAT_AI_PROVIDER=openai`와 server-only `OPENAI_API_KEY`를 사용한다. `/ai-preview`는 `BEBESTAT_AI_UI_PREVIEW_ENABLED=true`일 때만 직접 열 수 있으며, 실제 provider를 켜면 두 부모가 `family-beta-v2`에 각각 동의해야 한다. OpenAI key는 browser bundle, Git과 로그에 넣지 않는다.
 
