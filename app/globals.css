@@ -4999,6 +4999,13 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 .extra-group-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 .extra-group-heading strong { color: var(--ink-secondary); font-size: 0.75rem; }
 .extra-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.extra-last-record {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+.extra-last-record:not(:empty) { margin-top: 0.5rem; }
 .extra-choice,
 .extra-link {
   min-height: 44px;

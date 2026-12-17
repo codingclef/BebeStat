@@ -824,6 +824,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
       {(entrySheet === "breast" || entrySheet === "baby") && <EntrySheetView type={entrySheet} locale={locale} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {isExtraEventType(entrySheet) && <ExtraRecordSheet key={`${activeBaby.id}:${entrySheet}`}
         locale={locale} baby={activeBaby} kind={entrySheet}
+        supplementHistory={entrySheet === "SUPPLEMENT" ? { events: babyEvents, blockedIds: data.snapshot.blockedExtraEventIds, now: tick } : undefined}
         presets={(entrySheet === "SOLID_FOOD" ? data.snapshot.solidFoodPresets : data.snapshot.supplementPresets) ?? []} blockedPresetIds={data.snapshot.blockedPresetIds ?? []}
         onClose={() => setEntrySheet(null)} onPreset={data.saveSupplementPreset}
         onSave={async (extra, at, presetId, note) => {
