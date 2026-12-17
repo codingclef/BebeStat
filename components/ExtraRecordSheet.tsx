@@ -6,6 +6,7 @@ import { nowIso } from "@/lib/domain";
 import { cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraRecord, SOLID_FOOD_NOTE_MAX, SUPPLEMENT_NAME_MAX } from "@/lib/extra-record";
 import { formatClock, fromDateTimeLocal, toDateTimeLocal } from "@/lib/time";
 import { MAX_FUTURE_EVENT_MS } from "@/lib/care-validation";
+import { lastSupplementRecordedToday, type SupplementHistory } from "@/lib/supplement-history";
 import { DateTimeLocalField } from "./DateTimeLocalField";
 import { SpoonIcon } from "./Icons";
 
@@ -14,6 +15,7 @@ const copy = {
     titles: { GROWTH: "키·몸무게", SUPPLEMENT: "영양제", SOLID_FOOD: "이유식・간식" },
     growthHelp: "측정한 값만 입력해요.", height: "키", weight: "몸무게", measuredAt: "측정 시각",
     givenAt: "먹인 시각", given: "먹인 영양제", now: "지금", manage: "종류 관리",
+    lastRecordedToday: "오늘 마지막 기록",
     manageTitle: "영양제 종류 관리", manageHelp: "이름을 바꾸거나 목록에서 지워도 이전 기록은 그대로 남아요.",
     empty: "영양제 이름을 추가하면 다음에 바로 고를 수 있어요.", addKind: "+ 종류 추가",
     newName: "새 영양제 이름", name: "영양제 이름", add: "추가", edit: "수정",
@@ -32,6 +34,7 @@ const copy = {
     titles: { GROWTH: "身長・体重", SUPPLEMENT: "サプリメント", SOLID_FOOD: "離乳食・おやつ" },
     growthHelp: "測った値だけ入力してください。", height: "身長", weight: "体重", measuredAt: "測定時刻",
     givenAt: "与えた時刻", given: "与えたサプリメント", now: "今", manage: "種類を管理",
+    lastRecordedToday: "今日の最後の記録",
     manageTitle: "サプリメントの種類", manageHelp: "名前を変えたり一覧から削除したりしても、過去の記録は残ります。",
     empty: "名前を追加すると、次から一覧で選べます。", addKind: "＋ 種類を追加",
     newName: "新しいサプリメント名", name: "サプリメント名", add: "追加", edit: "編集",
@@ -93,6 +96,7 @@ type Props = {
   baby: Baby;
   kind: ExtraRecord["kind"];
   record?: CareEvent;
+  supplementHistory?: SupplementHistory;
   presets: SupplementPreset[];
   blockedPresetIds: string[];
   onClose: () => void;
@@ -101,7 +105,7 @@ type Props = {
   onDelete?: () => Promise<void>;
 };
 
-export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedPresetIds, onClose, onSave, onPreset, onDelete }: Props) {
+export function ExtraRecordSheet({ locale, baby, kind, record, supplementHistory, presets, blockedPresetIds, onClose, onSave, onPreset, onDelete }: Props) {
   const solidFood = kind === "SOLID_FOOD";
   const foodCopy = solidFoodCopy[locale];
   const t = solidFood ? { ...copy[locale], ...foodCopy } : copy[locale];
@@ -112,6 +116,9 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
   const [presetId, setPresetId] = useState<string>();
   const [historical, setHistorical] = useState(Boolean(originalName));
   const selected = available.find((preset) => preset.id === presetId && !blockedPresetIds.includes(preset.id));
+  const lastSupplementAt = kind === "SUPPLEMENT" && !record && selected && supplementHistory
+    ? lastSupplementRecordedToday(supplementHistory, baby, selected.name)
+    : null;
   const [height, setHeight] = useState(initial?.kind === "GROWTH" && initial.heightMm !== null ? String(initial.heightMm / 10) : "");
   const [weight, setWeight] = useState(initial?.kind === "GROWTH" && initial.weightG !== null ? String(initial.weightG / 1000) : "");
   const [at, setAt] = useState(() => toDateTimeLocal(record?.occurredAt ?? new Date().toISOString()));
@@ -243,6 +250,9 @@ export function ExtraRecordSheet({ locale, baby, kind, record, presets, blockedP
             <p className="extra-note">{t.empty}</p>
             <button type="button" className="extra-choice" onClick={() => setManaging(true)}>{t.addKind}</button>
           </>}
+          {kind === "SUPPLEMENT" && !record && <p className="extra-last-record" role="status">
+            {lastSupplementAt ? `${t.lastRecordedToday} ${formatClock(lastSupplementAt, locale)}` : null}
+          </p>}
         </div>}
         <DateTimeLocalField label={isGrowth ? t.measuredAt : t.givenAt} value={at}
           displayValue={atNow ? `${t.now} · ${formatClock(fromDateTimeLocal(at), locale)}` : undefined}
