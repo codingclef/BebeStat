@@ -339,5 +339,5 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
   if (error || !family) return <div className="prototype-root" data-theme="light"><div className="app-frame"><div className="loading-state error-state"><strong>{locale === "ko" ? "연결하지 못했어요" : "接続できませんでした"}</strong><span>{error}</span><button onClick={() => window.location.reload()}>{locale === "ko" ? "다시 시도" : "再試行"}</button><a className="rescue-link" href="/rescue">{locale === "ko" ? "서버 없이 이 기기 기록 백업" : "サーバーなしで端末の記録をバックアップ"}</a></div></div></div>;
   const actorId = session?.user.id ?? offlineActor?.userId ?? null;
   const authEmail = session?.user.email ?? offlineActor?.email ?? "";
-  return <BebeStatApp appVersion={appVersion} scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
+  return <BebeStatApp key={family.familyId + ":" + (actorId ?? "")} appVersion={appVersion} scopeId={family.familyId} actorId={actorId} familyRecorders={family.members} authEmail={authEmail} role={family.role} onCreateInvite={session ? createInvite : undefined} onSignOut={signOut} />;
 }
