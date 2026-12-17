@@ -227,16 +227,16 @@ otp_expiry = 3600
 subject = "BebeStat 로그인 인증번호"
 content_path = "./supabase/templates/magic_link.html"
 
-# Family beta sender. Keep BEBESTAT_SMTP_PASSWORD outside Git and rotate it when
+# Family beta sender. Keep the email and password outside Git. Rotate the password when
 # the Google account password changes. Replace this provider with a dedicated
 # transactional SMTP service before public launch.
 [auth.email.smtp]
 enabled = true
 host = "smtp.gmail.com"
 port = 465
-user = "bebestats.auth@gmail.com"
+user = "env(BEBESTAT_SMTP_EMAIL)"
 pass = "env(BEBESTAT_SMTP_PASSWORD)"
-admin_email = "bebestats.auth@gmail.com"
+admin_email = "env(BEBESTAT_SMTP_EMAIL)"
 sender_name = "BebeStat"
 
 # Uncomment to customize email template
