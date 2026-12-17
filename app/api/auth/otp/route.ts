@@ -3,22 +3,45 @@ import { hashInviteValue } from "@/lib/family-invite";
 import { createAdminClient, createPublicClient, getServerConfig } from "@/lib/supabase-server";
 
 type ErrorPayload = { ok: false; code: string };
+const OTP_REQUEST_MAX_BYTES = 1_024;
+
+async function readOtpRequestBody(request: Request): Promise<unknown> {
+  if (!request.body || request.bodyUsed || request.body.locked) return null;
+  const declaredLength = Number(request.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declaredLength) && declaredLength > OTP_REQUEST_MAX_BYTES) {
+    void request.body.cancel().catch(() => undefined);
+    return null;
+  }
+
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    reader = request.body.getReader();
+    const bytes = new Uint8Array(OTP_REQUEST_MAX_BYTES);
+    let length = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return JSON.parse(new TextDecoder().decode(bytes.subarray(0, length)));
+      if (value.byteLength > bytes.length - length) {
+        // Do not wait on upstream cancellation to answer an invalid request.
+        void reader.cancel().catch(() => undefined);
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } catch {
+    return null;
+  } finally {
+    reader?.releaseLock();
+  }
+}
 
 function json(payload: { ok: true } | ErrorPayload, status: number) {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > 1024) return json({ ok: false, code: "INVALID_EMAIL" }, 400);
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ ok: false, code: "INVALID_EMAIL" }, 400);
-  }
-
+  const body = await readOtpRequestBody(request);
   const email = normalizeEmail((body as { email?: unknown } | null)?.email);
   if (!email) return json({ ok: false, code: "INVALID_EMAIL" }, 400);
 
