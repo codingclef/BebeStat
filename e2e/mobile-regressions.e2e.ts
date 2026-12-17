@@ -361,10 +361,11 @@ test("shows the default next feeding estimate and hides it during active breastf
   await page.getByRole("button", { name: "홈", exact: true }).click();
   await expect(estimate).toContainText("예상 시간이 지났어요");
   await expect(estimateTime).toHaveText("어제 22:32");
-  await expect(estimateTime).toHaveCSS("font-size", "16px");
-  const [titleBox, timeBox] = await Promise.all([estimate.getByText("다음 수유 예상").boundingBox(), estimateTime.boundingBox()]);
+  await expect(estimateTime).toHaveCSS("font-size", "22px");
+  const [titleBox, timeBox, estimateBox] = await Promise.all([estimate.getByText("다음 수유 예상").boundingBox(), estimateTime.boundingBox(), estimate.boundingBox()]);
   expect(Math.abs(timeBox!.y - titleBox!.y)).toBeLessThan(titleBox!.height);
-  expect(timeBox!.x - (titleBox!.x + titleBox!.width)).toBeLessThanOrEqual(12);
+  expect(timeBox!.x).toBeGreaterThan(titleBox!.x + titleBox!.width);
+  expect(estimateBox!.x + estimateBox!.width - (timeBox!.x + timeBox!.width)).toBeCloseTo(16, 0);
   await assertNoHorizontalOverflow(page);
 
   await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
@@ -1229,11 +1230,16 @@ test("records and edits optional bottle feeding duration without mobile overflow
 });
 
 test("keeps record edit inputs large enough to avoid iPhone focus zoom", async ({ page }) => {
+  const startedAt = new Date("2026-12-17T10:00:00+09:00").getTime();
+  await page.clock.setFixedTime(startedAt);
   await configureDevice(page);
   await onboard(page);
 
   await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
   await page.getByRole("button", { name: "왼쪽 왼쪽부터", exact: true }).click();
+  await expect(page.locator(".timer-clock small")).toHaveText("전체 00:00");
+  await page.clock.setFixedTime(startedAt + 60_000);
+  await expect(page.locator(".timer-clock small")).toHaveText("전체 01:00");
   await page.getByRole("button", { name: "수유 끝내기", exact: true }).click();
   await page.getByRole("button", { name: "타임라인", exact: true }).click();
   await page.locator(".record-breast .record-summary").first().click();
@@ -2388,6 +2394,10 @@ test("uses three home columns and lets each solid food record be reopened from a
   const spoon = page.locator(".solid-food-point").last();
   await expect(spoon.locator("svg")).toBeVisible();
   await spoon.click();
+  const nearby = page.getByRole("region", { name: "이유식・간식 기록을 선택하세요", exact: true });
+  await expect(nearby.getByRole("listitem")).toHaveCount(2);
+  await expect(nearby.getByRole("button", { name: /12:00:00.*쌀미음/ })).toHaveCount(2);
+  await nearby.getByRole("button", { name: /쌀미음.*\(2\)/ }).click();
   await expect(sheet.getByLabel("먹인 시각")).toHaveValue("2026-12-07T12:00");
   await sheet.getByRole("button", { name: "닫기", exact: true }).click();
   await page.locator(".flow-solid-food-records summary").click();

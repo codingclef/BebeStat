@@ -5090,3 +5090,121 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 @media (max-width: 360px) {
   .pattern-track .pattern-pill { width: min(0.6875rem, var(--point-width, 34%)); }
 }
+/* v0.3 polish: app shell, chart targets and new bottle entry only */
+.app-frame > .bottom-nav button { position: relative; padding-inline: 0; font-size: .71875rem; line-height: 1.25; gap: 3px; }
+.app-frame > .bottom-nav button[aria-current="page"] { font-weight: 750; }
+.app-frame > .bottom-nav button[aria-current="page"]::before {
+  position: absolute; top: -1px; width: 32px; height: 3px; border-radius: 0 0 4px 4px;
+  background: var(--primary-strong); content: "";
+}
+.app-frame > .bottom-nav button:not(.nav-record) svg { width: 1.375rem; height: 1.375rem; }
+.app-frame > .bottom-nav .nav-record svg { background: var(--primary-soft); color: var(--primary-strong); }
+.screen-home .next-feeding-estimate { gap: 4px; padding: 12px 16px; }
+.screen-home .next-feeding-estimate > div { align-items: center; justify-content: space-between; }
+.screen-home .next-feeding-estimate strong { font-size: 1.375rem; line-height: 1.15; letter-spacing: -.02em; }
+.screen-home .next-feeding-estimate span { font-weight: 600; }
+.screen-home :is(.next-feeding-estimate small, .last-wake-summary p, .sync-status) { font-size: .75rem; }
+.screen-home .quick-section { padding-top: 21px; }
+.screen-home .recent-section { padding-top: 24px; }
+.screen-home :is(.quick-section, .recent-section) .eyebrow { font-size: .875rem; color: var(--ink); }
+.screen-home .quick-grid { gap: 10px; margin-top: 10px; }
+.screen-home .quick-grid .quick-action:not(.quick-sleeping) {
+  border-color: color-mix(in srgb, var(--record-color, var(--ink-faint)) 42%, transparent);
+}
+.screen-home .quick-grid .quick-action { min-height: 66px; border-radius: 14px; }
+.screen-home .quick-grid .quick-action svg { width: 1.375rem; height: 1.375rem; }
+.screen-home .quick-grid .quick-action span { margin: 0; line-height: 1.4; }
+:is(.screen-home, .timeline-screen) .record-summary time { font-size: .78125rem; font-weight: 600; }
+:is(.screen-home, .timeline-screen) .record-copy strong { font-size: .875rem; }
+:is(.screen-home, .timeline-screen) .record-copy small { font-size: .75rem; }
+.screen-home .recent-section .record-list { margin-top: 0; }
+.screen-home .recent-section .record-summary { min-height: 61px; }
+.screen-home .recent-section .section-heading button { min-height: 44px; font-size: .75rem; }
+.timeline-screen .title-header { gap: 8px; }
+.timeline-screen .add-record-button {
+  display: inline-flex; align-items: center; gap: 5px; width: auto; min-width: 44px; min-height: 44px; height: auto;
+  padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 13px; font-size: .75rem;
+  color: var(--primary-strong); background: var(--surface); font-weight: 700; line-height: 1.35;
+}
+.timeline-screen .add-record-button svg { width: 16px; height: 16px; flex: none; }
+.timeline-screen .filter-row { margin-top: 16px; }
+:is(.timeline-screen .filter-row, .analysis-screen .analysis-range-tabs) button { font-size: .75rem; padding-inline: 3px; overflow-wrap: anywhere; }
+.timeline-screen .timeline-range-label { font-size: .75rem; margin-top: 20px; }
+.timeline-screen .date-label { font-size: .8125rem; padding-top: 14px; color: var(--ink); }
+.timeline-screen .record-list { margin-top: 2px; }
+.timeline-screen .record-summary { min-height: 63px; }
+.bottle-create-sheet .bottle-entry-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
+.bottle-create-sheet .entry-heading { padding-bottom: 16px; }
+.bottle-create-sheet .entry-heading p { font-size: .75rem; line-height: 1.45; }
+.bottle-create-sheet :is(.amount-choice legend, .milk-type-choice legend, .amount-field > span:first-child, .bottle-duration-fields legend, .unknown-amount, .entry-close) { font-size: .75rem; }
+.bottle-create-sheet .amount-chips button.active {
+  background: var(--primary-soft); color: var(--primary-strong); box-shadow: inset 0 0 0 1px var(--primary-mark);
+}
+.bottle-create-sheet .amount-chips button span { font-size: .6875rem; }
+.bottle-create-sheet .bottle-duration-fields { margin-top: 4px; padding-top: 0; }
+.bottle-create-sheet .bottle-duration-fields legend { padding: 6px 0 8px; }
+.bottle-create-sheet .bottle-duration-fields > div { gap: 8px; }
+.bottle-create-sheet .entry-submit { font-size: .9375rem; }
+.bottle-create-sheet .entry-submit:not(:disabled), .bottle-discard-actions button:last-child { background: var(--primary-strong); color: var(--surface); }
+.bottle-create-sheet .bottle-draft-alert { margin: 10px 0 0; color: var(--danger); font-size: .75rem; font-weight: 600; line-height: 1.55; }
+.bottle-create-sheet.bottle-discard-sheet { padding-top: 24px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; }
+.bottle-discard-content h2 { margin: 0 0 9px; font-size: 1.1875rem; }
+.bottle-discard-content p { margin: 0 0 19px; color: var(--ink-secondary); font-size: .875rem; line-height: 1.6; }
+.bottle-discard-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 9px; }
+.bottle-discard-actions button {
+  min-height: 52px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 14px;
+  color: var(--danger); background: var(--surface-raised); font-size: .875rem; font-weight: 700; overflow-wrap: anywhere;
+}
+.analysis-screen .analysis-flow { --flow-label-width: min(4.5rem, 72px); gap: 10px; }
+.analysis-screen .analysis-flow :is(.analysis-section-heading span, .flow-legend, .flow-axis) { font-size: .71875rem; }
+.analysis-screen .analysis-flow .analysis-section-heading h2 { font-size: 1rem; }
+.analysis-screen .analysis-flow .flow-row { min-height: 56px; }
+.analysis-screen .analysis-flow .flow-row > strong { font-size: .75rem; line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; }
+.analysis-screen .analysis-flow .flow-axis-track { min-height: 1lh; }
+.analysis-screen .analysis-flow .flow-legend { gap: 6px 14px; }
+.flow-food-label { padding-inline-end: 5px; }
+.flow-record-picker { padding-inline: 14px; border-radius: 15px; background: var(--primary-soft); }
+.flow-record-picker > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; color: var(--primary-strong); font-size: .8125rem; }
+.flow-record-picker button { min-width: 44px; min-height: 44px; padding: 5px; border: 0; background: transparent; color: var(--primary-strong); font-size: .75rem; font-weight: 700; }
+.flow-record-picker ul { margin: 0; padding: 0; list-style: none; }
+.flow-record-picker li { border-top: 1px solid color-mix(in srgb, var(--primary-strong) 23%, transparent); }
+.flow-record-picker li button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  width: 100%; min-height: 48px; padding-block: 8px; color: var(--ink); text-align: start; font-size: .875rem;
+}
+.flow-record-picker li b { font-variant-numeric: tabular-nums; }
+.flow-record-picker li span { overflow-wrap: anywhere; }
+.flow-record-picker svg { width: 14px; height: 14px; transform: rotate(-90deg); }
+@media (max-height: 700px) {
+  .bottle-create-sheet {
+    padding: 10px max(16px, env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  }
+  .bottle-create-sheet .entry-sheet-handle { margin-bottom: 4px; }
+  .bottle-create-sheet .entry-heading { padding-bottom: 12px; }
+  .bottle-create-sheet .entry-heading p { margin-top: 4px; }
+  .bottle-create-sheet .milk-type-choice { margin-bottom: 10px; }
+  .bottle-create-sheet .amount-field { margin-top: 10px; }
+  .bottle-create-sheet :is(.amount-chips button, .milk-type-choice button) { min-height: 45px; }
+  .bottle-create-sheet .unknown-amount { margin-top: 3px; min-height: 44px; }
+  .bottle-create-sheet .entry-submit { min-height: 51px; margin-top: 12px; }
+  .bottle-create-sheet .bottle-duration-fields { margin-top: 0; }
+  .bottle-create-sheet :is(.amount-input-wrap, .duration-input-wrap) { min-height: 48px; }
+  .bottle-create-sheet :is(.amount-input-wrap input, .duration-input-wrap input) { min-height: 45px; height: 46px; }
+}
+@media (max-width: 360px) {
+  .timeline-screen .title-header h1 { font-size: 1.25rem; }
+  .timeline-screen .add-record-button { padding-inline: 8px; font-size: .71875rem; }
+  .app-frame > .bottom-nav button { font-size: .6875rem; }
+  .screen-home .quick-grid { gap: 8px; }
+  .analysis-screen .analysis-flow { --flow-label-width: min(4rem, 64px); }
+}
+
+.bottle-discard-content p { word-break: keep-all; overflow-wrap: anywhere; }
+
+.analysis-screen .rolling-flow-axis { container: rolling-axis / inline-size; }
+@container rolling-axis (max-width: calc(72px + 17em)) {
+  .rolling-flow-axis .flow-axis-track { min-height: 2.15lh; }
+  .rolling-flow-axis .flow-axis-track span:nth-child(even) { top: 1.1lh; }
+}
+
+.bottle-entry-dismiss-layer { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import type { Baby, CareSnapshot, Locale } from "@/lib/domain";
 import {
   createAnalysisVisualization,
@@ -104,6 +104,90 @@ export function AnalysisRangeTabs({ locale, value, onChange }: {
   </div>;
 }
 
+type ChartPoint = { eventId: string; at: number; label: string; appearance: string; spoon?: boolean };
+
+function FlowPoints({ locale, row, title, marks, onEditEvent, axisFrom, axisTo }: {
+  locale: Locale; row: string; title: string; marks: ChartPoint[]; onEditEvent: (id: string) => void; axisFrom: number; axisTo: number;
+}) {
+  const t = copy[locale];
+  const [selection, setSelection] = useState<{ ids: string[]; trigger: HTMLButtonElement } | null>(null);
+  const firstOption = useRef<HTMLButtonElement>(null);
+  const pickerLabel = locale === "ko" ? title + " 기록을 선택하세요" : title + "の記録を選んでください";
+  const daysByMinute = new Map<string, number | null>();
+  const byMinute = new Map<string, number>();
+  const bySecond = new Map<string, number>();
+  const identity = (point: ChartPoint, unit: "minute" | "second") =>
+    point.label + "|" + Math.floor(point.at / (unit === "minute" ? 60_000 : 1000));
+  const displayMinute = (point: ChartPoint) =>
+    point.label + "|" + Math.floor((point.at - tokyoDayStart(point.at)) / 60_000);
+  for (const point of marks) {
+    const minute = identity(point, "minute");
+    const second = identity(point, "second");
+    const key = displayMinute(point);
+    const day = tokyoDayStart(point.at);
+    const seenDay = daysByMinute.get(key);
+    daysByMinute.set(key, seenDay === undefined || seenDay === day ? day : null);
+    byMinute.set(minute, (byMinute.get(minute) ?? 0) + 1);
+    bySecond.set(second, (bySecond.get(second) ?? 0) + 1);
+  }
+  const ordinals = new Map<string, number>();
+  const entries = new Map(marks.map((point) => {
+    const second = identity(point, "second");
+    const ordinal = (ordinals.get(second) ?? 0) + 1;
+    ordinals.set(second, ordinal);
+    const clock = formatClock(point.at, locale, (byMinute.get(identity(point, "minute")) ?? 0) > 1);
+    const onMultipleDays = daysByMinute.get(displayMinute(point)) === null;
+    const time = (onMultipleDays ? shortTokyoDate.format(point.at) + " " : "") + clock;
+    const label = point.label + ((bySecond.get(second) ?? 0) > 1 ? " (" + ordinal + ")" : "");
+    return [point.eventId, { time, label }];
+  }));
+  const candidates = selection?.ids.filter((id) => entries.has(id)) ?? [];
+
+  useEffect(() => { if (selection) firstOption.current?.focus(); }, [selection]);
+
+  function closePicker() {
+    if (selection?.trigger.isConnected) selection.trigger.focus();
+    setSelection(null);
+  }
+
+  return <>
+    <div className="flow-row">
+      <strong className={row === "food" ? "flow-food-label" : undefined}>{row === "food" && locale === "ko" ? <>이유식・<wbr />간식</> : title}</strong>
+      <div className="flow-track">
+        {marks.map((point) => {
+          const { time, label } = entries.get(point.eventId)!;
+          return <button key={point.eventId} type="button" className={"flow-point " + point.appearance}
+            style={{ "--position": percent(point.at, axisFrom, axisTo) + "%" } as CSSProperties}
+            data-flow-id={point.eventId} aria-label={label + " · " + time}
+            onClick={(event) => {
+              // Keyboard and assistive activation have no hit coordinates.
+              if (event.detail !== 0) {
+                const { clientX, clientY, currentTarget } = event;
+                const ids = Array.from(currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>("button[data-flow-id]")).flatMap((button) => {
+                  const rect = button.getBoundingClientRect();
+                  const id = button.dataset.flowId;
+                  return id && clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom ? [id] : [];
+                });
+                if (ids.length > 1) { setSelection({ ids, trigger: currentTarget }); return; }
+              }
+              onEditEvent(point.eventId);
+            }}>{point.spoon && <SpoonIcon />}</button>;
+        })}
+      </div>
+    </div>
+    {candidates.length > 0 && <section className="flow-record-picker" aria-label={pickerLabel} onKeyDown={(event) => {
+      if (event.key === "Escape") { event.stopPropagation(); closePicker(); }
+    }}>
+      <div><strong>{pickerLabel}</strong><button type="button" onClick={closePicker}>{t.close}</button></div>
+      <ul>{candidates.map((id, index) => {
+        const { time, label } = entries.get(id)!;
+        return <li key={id}><button type="button" ref={index === 0 ? firstOption : undefined} onClick={() => onEditEvent(id)}><b>{time}</b><span>{label}</span><ChevronIcon /></button></li>;
+      })}</ul>
+    </section>}
+  </>;
+}
+
+
 export function FlowTimeline({ locale, visualization, onEditEvent }: {
   locale: Locale;
   visualization: AnalysisVisualization;
@@ -129,20 +213,13 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
   const rowLabel = visualization.range === "TODAY" ? t.flow : t.rollingFlow;
   return <section className="analysis-flow" aria-labelledby="analysis-flow-title">
     <div className="analysis-section-heading"><h2 id="analysis-flow-title">{rowLabel}</h2><span>{sleepEntries.length ? t.shortSleepHelp : t.tapDetail}</span></div>
-    <div className="flow-axis" aria-hidden="true"><div className="flow-axis-track">
+    <div className={visualization.range === "TODAY" ? "flow-axis" : "flow-axis rolling-flow-axis"} aria-hidden="true"><div className="flow-axis-track">
       {axisLabels.map((label, index) => <span key={index} style={{ left: `${index * 25}%` }}>{label}</span>)}
     </div></div>
-    <div className="flow-row">
-      <strong>{t.feeding}</strong><div className="flow-track">
-        {visualization.feedingMarks.map((mark) => <button
-          key={mark.eventId}
-          className={`flow-point feeding-point ${mark.method === "BOTTLE" ? "bottle" : "breast"}`}
-          style={{ "--position": `${percent(mark.at, visualization.axisFrom, visualization.axisTo)}%` } as CSSProperties}
-          aria-label={`${mark.method === "BOTTLE" ? (mark.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk : t.formula) : t.breast} · ${formatClock(mark.at, locale)}`}
-          onClick={() => onEditEvent(mark.eventId)}
-        />)}
-      </div>
-    </div>
+    <FlowPoints locale={locale} row="feeding" title={t.feeding} axisFrom={visualization.axisFrom} axisTo={visualization.axisTo} onEditEvent={onEditEvent}
+      marks={visualization.feedingMarks.map((mark) => ({ eventId: mark.eventId, at: mark.at,
+        label: mark.method !== "BOTTLE" ? t.breast : mark.milkType === "EXPRESSED_BREAST_MILK" ? t.expressedMilk : mark.milkType === "FORMULA" ? t.formula : t.bottle,
+        appearance: "feeding-point " + (mark.method === "BOTTLE" ? "bottle" : "breast") }))} />
     <div className="flow-row">
       <strong>{t.sleep}</strong><div className="flow-track">
         {sleepEntries.map(({ band, period, status }) => {
@@ -165,26 +242,11 @@ export function FlowTimeline({ locale, visualization, onEditEvent }: {
         })}
       </div>
     </div>
-    <div className="flow-row">
-      <strong>{t.diaper}</strong><div className="flow-track">
-        {visualization.diaperMarks.map((mark) => <button
-          key={mark.eventId}
-          className={`flow-point diaper-point${mark.hasStool ? " stool" : ""}`}
-          style={{ "--position": `${percent(mark.at, visualization.axisFrom, visualization.axisTo)}%` } as CSSProperties}
-          aria-label={`${t.diaper} · ${[mark.hasUrine ? t.urine : null, mark.hasStool ? t.stool : null].filter(Boolean).join(" + ")} · ${formatClock(mark.at, locale)}`}
-          onClick={() => onEditEvent(mark.eventId)}
-        />)}
-      </div>
-    </div>
-    <div className="flow-row">
-      <strong>{t.solidFood}</strong><div className="flow-track">
-        {visualization.solidFoodMarks.map(({ eventId, at, name }) => <button key={eventId} type="button"
-          className="flow-point solid-food-point"
-          style={{ "--position": `${percent(at, visualization.axisFrom, visualization.axisTo)}%` } as CSSProperties}
-          aria-label={`${t.solidFood} · ${formatClock(at, locale)} · ${name}`}
-          onClick={() => onEditEvent(eventId)}><SpoonIcon /></button>)}
-      </div>
-    </div>
+    <FlowPoints locale={locale} row="diaper" title={t.diaper} axisFrom={visualization.axisFrom} axisTo={visualization.axisTo} onEditEvent={onEditEvent}
+      marks={visualization.diaperMarks.map((mark) => ({ eventId: mark.eventId, at: mark.at, appearance: "diaper-point" + (mark.hasStool ? " stool" : ""),
+        label: t.diaper + " · " + [mark.hasUrine ? t.urine : null, mark.hasStool ? t.stool : null].filter(Boolean).join(" + ") }))} />
+    <FlowPoints locale={locale} row="food" title={t.solidFood} axisFrom={visualization.axisFrom} axisTo={visualization.axisTo} onEditEvent={onEditEvent}
+      marks={visualization.solidFoodMarks.map(({ eventId, at, name }) => ({ eventId, at, appearance: "solid-food-point", label: t.solidFood + " · " + name, spoon: true }))} />
     <div className="flow-legend" aria-hidden="true"><span><i className="legend-breast" />{t.breast}</span><span><i className="legend-bottle" />{t.bottle}</span><span><i className="legend-sleep" />{t.sleep}</span>
       {sleepEntries.some(({ band }) => band.ongoing) && <span><i className="legend-sleep ongoing" />{t.duringSleep}</span>}
       <span><i className="legend-urine" />{t.urine}</span>
