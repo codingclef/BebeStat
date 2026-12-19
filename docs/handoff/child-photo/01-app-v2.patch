@@ -1,0 +1,833 @@
+--- a/components/BebeStatApp.tsx
++++ b/components/BebeStatApp.tsx
+@@ -5,6 +5,8 @@
+ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+ import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
+ import { LOCAL_SCOPE_ID } from "@/lib/domain";
++import { ChildPhotoSheet } from "@/components/ChildPhotoSheet";
++import { clearDeviceChildPhoto, useChildPhoto } from "@/lib/use-child-photo";
+ import { documentLanguage, readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
+ import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
+ import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
+@@ -268,6 +270,23 @@
+   const t = copy[locale];
+   const theme = resolveTheme(themePreference, systemPrefersDark);
+   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
++  const sharedPhotoEnabled = process.env.NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED === "true";
++  const photoFamily = scopeId === LOCAL_SCOPE_ID ? null : scopeId;
++  const photoKey = JSON.stringify([photoFamily, actorId, activeBaby?.id ?? null]);
++  const canEditPhoto = photoFamily ? sharedPhotoEnabled && role === "owner" : actorId === null;
++  const photoOnScreen = view === "home" || view === "settings";
++  const [photoCrop,setPhotoCrop] = useState<{ key: string; file: File } | null>(null);
++  const [photoResult,setPhotoResult] = useState<{ key: string; text: string } | null>(null);
++  const photoFile = useRef<HTMLInputElement>(null);
++  const photo = useChildPhoto(photoOnScreen && activeBaby && (!photoFamily || sharedPhotoEnabled) ? { family: photoFamily, actor: actorId, baby: activeBaby.id } : null);
++  const photoSyncSignal = data.snapshot.syncState?.lastSuccessfulSyncAt;
++  const reloadPhoto = photo.reload;
++  useEffect(() => {
++    if (photoFamily && photoSyncSignal) void reloadPhoto();
++  }, [photoFamily, photoSyncSignal, reloadPhoto]);
++  useEffect(() => {
++    return () => { setPhotoCrop(null); setPhotoResult(null); };
++  }, [photoKey,view,canEditPhoto]);
+   const currentOutfitProposal = view === "home" && outfitProposal?.scopeId === scopeId && outfitProposal.babyId === activeBaby?.id ? outfitProposal : null;
+   useEntrySheetBehavior(entrySheet !== null || editingId !== null || currentOutfitProposal !== null);
+   const timelineWindowKey = `${activeBaby?.id ?? "none"}:${filter}`;
+@@ -440,6 +459,9 @@
+   async function archiveBaby(baby: Baby) {
+     try {
+       await data.archiveBaby(baby.id);
++      if (scopeId === LOCAL_SCOPE_ID) {
++        void clearDeviceChildPhoto(baby.id).catch(() => undefined);
++      }
+       setBabyDeleteConfirm(null);
+       showSaved(locale === "ko"
+         ? `${baby.displayName}를 목록에서 삭제했어요. 기록은 안전하게 보관돼요.`
+@@ -598,6 +620,8 @@
+           <header className="app-header">
+             <label className="baby-picker">
+               <span className="sr-only">{locale === "ko" ? "아이 선택" : "赤ちゃんを選択"}</span>
++              {/* eslint-disable-next-line @next/next/no-img-element -- authenticated, transient Blob not an optimizer route */}
++              {photo.url && <img className="baby-picker-photo" src={photo.url} width={30} height={30} alt="" />}
+               <select value={activeBaby.id} onChange={(event) => void data.setActiveBaby(event.target.value)}>
+                 {data.snapshot.babies.map((baby) => <option value={baby.id} key={baby.id}>{baby.displayName}</option>)}
+               </select>
+@@ -751,6 +775,24 @@
+                   <button className={`baby-setting-main${baby.id === activeBaby.id ? " active" : ""}`} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>
+                   {role === "owner" && <button className="baby-remove-button" type="button" disabled={lastBaby} title={lastBaby ? (locale === "ko" ? "마지막 아이는 삭제할 수 없어요" : "最後の赤ちゃんは削除できません") : undefined} onClick={() => setBabyDeleteConfirm(confirmingDelete ? null : baby.id)}>{locale === "ko" ? "삭제" : "削除"}</button>}
+                 </div>
++                {canEditPhoto && baby.id === activeBaby.id && <div className="child-photo-controls">
++                  <div>
++                    <input ref={photoFile} type="file" accept="image/*,.heic,.heif" hidden onChange={(event) => {
++                      const file = event.currentTarget.files?.[0];
++                      event.currentTarget.value = "";
++                      if (file) setPhotoCrop({key:photoKey,file});
++                    }} />
++                    <button type="button" className="text-action" disabled={photo.busy || !photo.available} onClick={() => photoFile.current?.click()}>{locale === "ko" ? photo.url ? "사진 변경" : "사진 설정" : photo.url ? "写真を変更" : "写真を設定"}</button>
++                    {photo.url && <button type="button" className="text-action" disabled={photo.busy} onClick={() => {
++                      const key = photoKey;
++                      void photo.change(null).then(() => setPhotoResult({key,text:locale === "ko" ? "사진을 지웠어요." : "写真を削除しました。"}))
++                        .catch(() => setPhotoResult({key,text:locale === "ko" ? "사진을 지우지 못했어요." : "写真を削除できませんでした。"}));
++                    }}>{locale === "ko" ? "사진 지우기" : "写真を削除"}</button>}
++                  </div>
++                  <p>{locale === "ko" ? photoFamily ? "이 가족 구성원에게만 보여요." : "이 기기에만 저장돼요." : photoFamily ? "この家族のメンバーにのみ表示されます。" : "この端末にのみ保存されます。"}</p>
++                  {!photo.available && <p>{locale === "ko" ? "사진을 관리할 수 없어요. 연결 상태를 확인해 주세요." : "写真を管理できません。接続を確認してください。"}</p>}
++                  {photoResult?.key === photoKey && <p role="status">{photoResult.text}</p>}
++                </div>}
+                 {confirmingDelete && <div className="baby-delete-confirm" role="alertdialog" aria-labelledby={`delete-baby-${baby.id}`}>
+                   <p id={`delete-baby-${baby.id}`}><strong>{locale === "ko" ? `${baby.displayName}를 삭제할까요?` : `${baby.displayName}を削除しますか？`}</strong><span>{locale === "ko" ? "연결된 기록은 지우지 않고 안전하게 보관해요." : "関連する記録は消さず、安全に保管します。"}</span></p>
+                   <div><button type="button" onClick={() => setBabyDeleteConfirm(null)}>{locale === "ko" ? "취소" : "キャンセル"}</button><button className="confirm-delete" type="button" onClick={() => void archiveBaby(baby)}>{locale === "ko" ? "삭제하기" : "削除する"}</button></div>
+@@ -836,6 +878,13 @@
+       </nav>}
+ 
+       {entrySheet === "bottle" && bottleOwner?.scopeId === scopeId && <BottleEntrySheet locale={locale} profileChanged={bottleOwner.babyId !== activeBaby.id} onSave={saveBottle} onClose={closeBottleEntry} />}
++      {view === "settings" && canEditPhoto && photoCrop?.key === photoKey && <ChildPhotoSheet key={photoKey}
++        file={photoCrop.file} name={activeBaby.displayName} locale={locale} linked={Boolean(photoFamily)}
++        onClose={() => setPhotoCrop(null)} onSave={async (blob) => {
++          const key = photoKey;
++          await photo.change(blob);
++          setPhotoResult({key,text:locale === "ko" ? "사진을 저장했어요." : "写真を保存しました。"});
++        }} />}
+       {(entrySheet === "breast" || entrySheet === "baby") && <EntrySheetView type={entrySheet} locale={locale} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
+       {isExtraEventType(entrySheet) && <ExtraRecordSheet key={`${activeBaby.id}:${entrySheet}`}
+         locale={locale} baby={activeBaby} kind={entrySheet}
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -5264,3 +5264,25 @@
+ }
+ 
+ .bottle-entry-dismiss-layer { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; }
++
++
++.baby-picker:has(.baby-picker-photo) { min-width: 0; max-width: 100%; gap: .44rem; }
++.baby-picker:has(.baby-picker-photo) select { min-width: 0; text-overflow: ellipsis; }
++.baby-picker-photo { width: 30px; height: 30px; flex: none; object-fit: cover; border-radius: 50%; pointer-events: none; }
++.child-photo-controls { margin-block: .42rem; }
++.child-photo-controls > div { display: flex; gap: .85rem; flex-wrap: wrap; }
++.child-photo-controls > p { margin: 0; color: var(--ink-secondary); font-size: .73rem; }
++.child-photo-sheet.entry-sheet { position: fixed; inset: auto 0 0; margin: 0 auto; max-height: min(90dvh, 42rem); padding-bottom: max(1.25rem,env(safe-area-inset-bottom)); }
++.child-photo-sheet::backdrop { background: rgb(7 10 15 / .6); }
++.child-photo-sheet h2 { margin: .75rem 3.1rem .35rem 0; font-size: 1.2rem; }
++.child-photo-sheet p { font-size: .8rem; color: var(--ink-secondary); }
++.child-photo-adjust { position: relative; aspect-ratio: 1; width: min(100%, 260px); margin-inline: auto; background: var(--surface-soft); overflow: hidden; border-radius: 1rem; touch-action: none; cursor: grab; }
++.child-photo-adjust:active { cursor: grabbing; }
++.child-photo-adjust:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
++.child-photo-adjust img { position: absolute; top: 50%; left: 50%; max-width: none; pointer-events: none; user-select: none; }
++.child-photo-adjust-mask { position: absolute; inset: 0; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 0 350px rgb(9 12 18 / .55); pointer-events: none; }
++.child-photo-aid summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--primary-strong); font-size: .8rem; text-decoration: underline; }
++.child-photo-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
++.child-photo-buttons button { min-width: 44px; min-height: 44px; color: var(--ink); background: var(--surface-soft); border: 0; border-radius: .65rem; }
++.child-photo-sheet .child-photo-disclosure { color: var(--primary-strong); font-weight: 700; }
++.child-photo-sheet .child-photo-error { color: var(--danger); }
+--- /dev/null
++++ b/app/api/child-photo/route.ts
+@@ -0,0 +1,9 @@
++import { createPhotoBackend, handleChildPhoto, photoScope } from "@/lib/child-photo-server";
++export const runtime = "nodejs";
++export const dynamic = "force-dynamic";
++async function route(request: Request) {
++  const enabled = process.env.NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED === "true";
++  return await handleChildPhoto(request, photoScope(request.headers.get("X-BebeStat-Family"),request.headers.get("X-BebeStat-Child")), enabled ? createPhotoBackend() : null);
++}
++export { route as GET, route as PUT, route as DELETE };
++
+--- /dev/null
++++ b/components/ChildPhotoSheet.tsx
+@@ -0,0 +1,151 @@
++
++"use client";
++
++import { useEffect, useRef, useState, type PointerEvent } from "react";
++import { PHOTO_EDGE } from "@/lib/use-child-photo";
++
++type Locale = "ko" | "ja";
++const strings = {
++  ko: { title: "사진 맞추기", cancel: "취소", help: "사진을 움직이거나 두 손가락으로 확대하세요.", buttons: "버튼으로 조정", use: "이 사진 사용", linked: "이 가족 구성원에게 보여요.", device: "이 기기에만 저장돼요.", bad: "이 사진을 열 수 없어요. JPG 또는 PNG 사진을 다시 선택해 주세요.", failed: "사진을 저장하지 못했어요. 잠시 후 다시 시도해 주세요.", busy: "저장 중", stage: "사진 위치: 화살표로 이동, 더하기 또는 빼기로 확대 및 축소", minus: "축소", plus: "확대", left: "왼쪽으로 이동", right: "오른쪽으로 이동", up: "위로 이동", down: "아래로 이동" },
++  ja: { title: "写真を調整", cancel: "キャンセル", help: "写真を動かすか、2本の指で拡大してください。", buttons: "ボタンで調整", use: "この写真を使う", linked: "この家族のメンバーに表示されます。", device: "この端末にのみ保存されます。", bad: "写真を開けません。JPGまたはPNGを選んでください。", failed: "写真を保存できませんでした。時間をおいてもう一度お試しください。", busy: "保存中", stage: "写真の位置。矢印キーで移動、プラスまたはマイナスキーで拡大・縮小", minus: "縮小", plus: "拡大", left: "左へ移動", right: "右へ移動", up: "上へ移動", down: "下へ移動" },
++} as const;
++
++// Track coordinates relative to the crop (260 referenced units), not viewport.
++type Position = { x: number; y: number; zoom: number };
++const ORIGIN: Position = { x:0,y:0,zoom:1 };
++const FRAME = 260;
++function limits(w: number,h: number,value: Position) {
++  const zoom=Math.max(1,Math.min(4,value.zoom));
++  const base=FRAME/Math.min(w,h);
++  const width=w*base*zoom,height=h*base*zoom;
++  const rx=(width-FRAME)/2,ry=(height-FRAME)/2;
++  return { x:Math.max(-rx,Math.min(rx,value.x)), y:Math.max(-ry,Math.min(ry,value.y)), zoom };
++}
++
++export function ChildPhotoSheet({ file, name, locale, linked, onClose, onSave }: {
++  file: File; name: string; locale: Locale; linked: boolean;
++  onClose: () => void; onSave: (photo: Blob) => Promise<void>;
++}) {
++  const t=strings[locale];
++  const [url,setUrl] = useState("");
++  const [rejection,setRejection] = useState<"bad"|"failed"|null>(null);
++  const [size,setSize] = useState<{w:number;h:number}|null>(null);
++  const [position,setPosition] = useState(ORIGIN);
++  const [saving,setSaving] = useState(false);
++  const [side,setSide] = useState(1);
++  const mounted=useRef(false);
++  const live=useRef<Position>(ORIGIN);
++  const dialog=useRef<HTMLDialogElement>(null);
++  const image=useRef<HTMLImageElement>(null);
++  const frame=useRef<HTMLDivElement>(null);
++  const pointers=useRef(new Map<number,[number,number]>());
++  useEffect(()=>{
++    mounted.current=true;
++    const d=dialog.current;
++    const previous=document.activeElement;
++    d?.showModal();
++    return ()=>{
++      mounted.current=false;d?.close();
++      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
++    };
++  },[]);
++  const invalidFile = file.size > 12*1024*1024 || file.size === 0 || /svg/i.test(file.type) || /\.svgz?$/i.test(file.name);
++  const visibleError = invalidFile ? "bad" : rejection;
++  useEffect(()=>{
++    if (invalidFile) return;
++    let next: string | null = null;
++    const task = window.setTimeout(()=>{
++      next=URL.createObjectURL(file);
++      setUrl(next);
++    },0);
++    return ()=>{ window.clearTimeout(task); if(next) URL.revokeObjectURL(next); };
++  },[file,invalidFile]);
++  useEffect(()=>{
++    const e=frame.current;
++    if (!e) return;
++    const observer=new ResizeObserver(([entry])=>setSide(entry.contentRect.width));
++    observer.observe(e);
++    return ()=>observer.disconnect();
++  },[]);
++  function update(value: Position) {
++    if (!size || saving) return;
++    live.current=limits(size.w,size.h,value);
++    setPosition(live.current);
++  }
++  function nudge(x:number,y:number) { update({...live.current,x:live.current.x+x,y:live.current.y+y}); }
++  function zoom(d:number) { update({...live.current,zoom:live.current.zoom+d}); }
++  function slide(e:PointerEvent<HTMLDivElement>) {
++    const p=pointers.current;
++    const old=p.get(e.pointerId);
++    if (!old || !side) return;
++    const [u,v]=[e.clientX,e.clientY];
++    p.set(e.pointerId,[u,v]);
++    const scale=FRAME/side;
++    if (p.size===1) nudge((u-old[0])*scale,(v-old[1])*scale);
++    else if (p.size===2) {
++      const another=[...p].find(([id])=>id!==e.pointerId)?.[1];
++      if (!another) return;
++      const before=Math.hypot(old[0]-another[0],old[1]-another[1]);
++      const after=Math.hypot(u-another[0],v-another[1]);
++      if (before>1) update({...live.current,zoom:live.current.zoom*after/before});
++    }
++  }
++  async function save() {
++    if (!size || !image.current || saving) return;
++    setSaving(true);setRejection(null);
++    try {
++      const canvas=document.createElement("canvas");
++      canvas.width=canvas.height=PHOTO_EDGE;
++      const ctx=canvas.getContext("2d");
++      if (!ctx) throw new Error("PHOTO_FAILED");
++      const base=PHOTO_EDGE*position.zoom/Math.min(size.w,size.h);
++      const dw=size.w*base,dh=size.h*base;
++      ctx.fillStyle="#fff";ctx.fillRect(0,0,PHOTO_EDGE,PHOTO_EDGE);
++      ctx.beginPath();
++      ctx.arc(PHOTO_EDGE/2,PHOTO_EDGE/2,PHOTO_EDGE/2,0,Math.PI*2);
++      ctx.clip();
++      ctx.drawImage(image.current,(PHOTO_EDGE-dw)/2+position.x*PHOTO_EDGE/FRAME,(PHOTO_EDGE-dh)/2+position.y*PHOTO_EDGE/FRAME,dw,dh);
++      const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob((b)=>b ? resolve(b) : reject(new Error("PHOTO_FAILED")),"image/jpeg",0.86));
++      if (!mounted.current) return;
++      await onSave(blob);
++      if (mounted.current) onClose();
++    } catch {
++      if (mounted.current) setRejection("failed");
++    } finally {
++      if (mounted.current) setSaving(false);
++    }
++  }
++  const w=(size?.w??FRAME)/Math.min(size?.w??FRAME,size?.h??FRAME)*100;
++  const h=(size?.h??FRAME)/Math.min(size?.w??FRAME,size?.h??FRAME)*100;
++  return <dialog className="entry-sheet child-photo-sheet" ref={dialog} aria-labelledby="child-photo-title" onCancel={e=>{e.preventDefault();if(!saving)onClose();}}>
++    <span className="entry-sheet-handle" aria-hidden="true" />
++    <button type="button" className="entry-close" onClick={onClose} disabled={saving}>{t.cancel}</button>
++    <h2 id="child-photo-title">{name} · {t.title}</h2>
++    <p>{t.help}</p>
++    <div className="child-photo-adjust" ref={frame} tabIndex={0} role="group" aria-label={t.stage}
++      onPointerDown={e=>{if(!size||saving||pointers.current.size>=2)return;e.currentTarget.setPointerCapture(e.pointerId);pointers.current.set(e.pointerId,[e.clientX,e.clientY]);}}
++      onPointerMove={slide} onPointerUp={e=>pointers.current.delete(e.pointerId)} onPointerCancel={e=>pointers.current.delete(e.pointerId)} onLostPointerCapture={e=>pointers.current.delete(e.pointerId)}
++      onKeyDown={e=>{const step=e.shiftKey?12:4;switch(e.key){case "ArrowLeft":nudge(-step,0);break;case "ArrowRight":nudge(step,0);break;case "ArrowUp":nudge(0,-step);break;case "ArrowDown":nudge(0,step);break;case "+":case "=":zoom(.15);break;case "-":zoom(-.15);break;default:return;}e.preventDefault();}}>
++      {url&&/* eslint-disable-next-line @next/next/no-img-element -- native selected Blob, never an optimized URL */
++      <img ref={image} src={url} alt="" draggable={false}
++        onLoad={e=>{const {naturalWidth:w,naturalHeight:h}=e.currentTarget;if(w<1||h<1||w*h>24_000_000){setRejection("bad");return;}setSize({w,h});}}
++        onError={()=>setRejection("bad")}
++        style={{width:`${w*position.zoom}%`,height:`${h*position.zoom}%`,translate:`calc(-50% + ${position.x*side/FRAME}px) calc(-50% + ${position.y*side/FRAME}px)`}} />}
++      <span className="child-photo-adjust-mask" aria-hidden="true" />
++    </div>
++    <details className="child-photo-aid"><summary>{t.buttons}</summary>
++      <div className="child-photo-buttons">
++        <button type="button" aria-label={t.minus} onClick={()=>zoom(-.15)} disabled={saving}>−</button>
++        <button type="button" aria-label={t.plus} onClick={()=>zoom(.15)} disabled={saving}>＋</button>
++        <button type="button" aria-label={t.left} onClick={()=>nudge(-8,0)} disabled={saving}>←</button>
++        <button type="button" aria-label={t.right} onClick={()=>nudge(8,0)} disabled={saving}>→</button>
++        <button type="button" aria-label={t.up} onClick={()=>nudge(0,-8)} disabled={saving}>↑</button>
++        <button type="button" aria-label={t.down} onClick={()=>nudge(0,8)} disabled={saving}>↓</button>
++      </div>
++    </details>
++    <p className="child-photo-disclosure">{linked?t.linked:t.device}</p>
++    {visibleError&&<p className="child-photo-error" role="alert">{t[visibleError]}</p>}
++    <button type="button" className="entry-submit" onClick={()=>void save()} disabled={!size||saving}>{saving?t.busy:t.use}</button>
++  </dialog>;
++}
++
+--- /dev/null
++++ b/lib/child-photo-server.ts
+@@ -0,0 +1,223 @@
++
++import sharp from "sharp";
++import { createClient } from "@supabase/supabase-js";
++import { getServerConfig, readBearerToken } from "./supabase-server";
++
++const BUCKET = "bebestat-child-photos";
++export const PHOTO_BYTES = 98_304;
++export const PHOTO_EDGE = 256;
++const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
++const NO_CACHE = {
++  "Cache-Control": "private, no-store, max-age=0",
++  "Pragma": "no-cache",
++  "Vary": "Authorization",
++  "X-Content-Type-Options": "nosniff",
++  "Cross-Origin-Resource-Policy": "same-origin",
++};
++
++type Scope = { family: string; baby: string };
++type Record = { revision: string | null; can_edit: boolean; generation: string };
++export function photoScope(family: unknown, baby: unknown): Scope | null {
++  return typeof family === "string" && typeof baby === "string" && idPattern.test(family) && idPattern.test(baby)
++    ? { family, baby } : null;
++}
++function objectKey(scope: Scope, revision: string) {
++  if (!idPattern.test(revision)) throw new Error("PHOTO_FAILED");
++  return `${scope.family}/${scope.baby}/${revision}.jpg`;
++}
++function response(status: number, photo?: Blob, generation?: string) {
++  return new Response(photo ?? null, {
++    status,
++    headers: { ...NO_CACHE, ...(photo ? {"Content-Type":"image/jpeg"} : {}), ...(generation ? {"X-BebeStat-Photo-Generation":generation} : {}) },
++  });
++}
++
++export async function sanitizePhoto(request: Request): Promise<Uint8Array<ArrayBuffer> | null> {
++  const n = request.headers.get("Content-Length");
++  if (request.headers.get("Content-Type") !== "image/jpeg" || !request.body ||
++      (n !== null && (!/^\d+$/.test(n) || +n < 4 || +n > PHOTO_BYTES))) return null;
++  const reader = request.body.getReader();
++  const chunks: Uint8Array[] = [];
++  let size = 0;
++  // Bound streaming bodies, including when Content-Length is omitted.
++  const timer = setTimeout(() => { void reader.cancel().catch(() => undefined); }, 5000);
++  const stop = () => { void reader.cancel().catch(() => undefined); };
++  request.signal.addEventListener("abort", stop, { once: true });
++  const start = performance.now();
++  try {
++    while (true) {
++      const { value, done } = await reader.read();
++      if (request.signal.aborted || performance.now() - start >= 5000) return null;
++      if (done) break;
++      size += value.byteLength;
++      if (size > PHOTO_BYTES) {
++        stop();
++        return null;
++      }
++      chunks.push(value);
++    }
++    if (size < 4 || (n !== null && size !== +n)) return null;
++    const pipeline = sharp(Buffer.concat(chunks, size), { failOn: "warning", limitInputPixels: PHOTO_EDGE * PHOTO_EDGE, pages: 1 });
++    const m = await pipeline.metadata();
++    if (m.format !== "jpeg" || m.width !== PHOTO_EDGE || m.height !== PHOTO_EDGE ||
++        (m.pages ?? 1) !== 1) return null;
++    const circle = Buffer.from('<svg width="256" height="256" xmlns="http://www.w3.org/2000/svg"><circle cx="128" cy="128" r="128" fill="white"/></svg>');
++    const masked = await pipeline.toColourspace("srgb").ensureAlpha().composite([{ input: circle, blend: "dest-in" }]).png().toBuffer();
++    const clean = await sharp(masked).flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer();
++    return clean.byteLength <= PHOTO_BYTES ? new Uint8Array(clean) : null;
++  } catch {
++    return null;
++  } finally {
++    clearTimeout(timer);
++    request.signal.removeEventListener("abort", stop);
++    reader.releaseLock();
++  }
++}
++
++export interface ChildPhotoBackend {
++  verify(token: string): Promise<string | null>;
++  view(user: string, scope: Scope): Promise<Record | null>;
++  reserve(user: string, scope: Scope, generation: string): Promise<string>;
++  upload(scope: Scope, revision: string, bytes: Uint8Array<ArrayBuffer>): Promise<void>;
++  publish(user: string, scope: Scope, revision: string): Promise<void>;
++  download(scope: Scope, revision: string): Promise<Blob>;
++  clear(user: string, scope: Scope, generation: string): Promise<void>;
++}
++
++export async function handleChildPhoto(request: Request, scope: Scope | null, backend: ChildPhotoBackend | null) {
++  if (!scope || !backend) return response(404);
++  try {
++    const token = readBearerToken(request);
++    if (!token || token.length > 8192 || request.signal.aborted) return response(401);
++    const user = await backend.verify(token);
++    if (!user) return response(401);
++    const access = await backend.view(user, scope);
++    if (!access) return response(403);
++    if (request.method === "GET") {
++      if (!access.revision) return response(404);
++      // Authenticated revalidation; do not let browser or CDN serve it.
++      // The marker is accepted only after current membership was checked.
++      if (request.headers.get("X-BebeStat-Known-Generation") === access.generation) {
++        return response(204,undefined,access.generation);
++      }
++      const photo = await backend.download(scope, access.revision);
++      // A revoke/removal/replacement during Storage I/O never returns bytes.
++      const current = await backend.view(user, scope);
++      if (current?.revision !== access.revision || request.signal.aborted) return response(404);
++      if (photo.size < 4 || photo.size > PHOTO_BYTES) return response(503);
++      return response(200, photo, access.generation);
++    }
++    if (!access.can_edit) return response(403);
++    if (request.method === "DELETE") {
++      if (request.signal.aborted) return response(409);
++      await backend.clear(user, scope, access.generation);
++      return response(204);
++    }
++    if (request.method !== "PUT") return response(405);
++    const bytes = await sanitizePhoto(request);
++    if (!bytes) return response(422);
++    const revision = await backend.reserve(user, scope, access.generation);
++    if (request.signal.aborted) return response(409);
++    await backend.upload(scope, revision, bytes);
++    if (request.signal.aborted) return response(409);
++    // SQL checks active child, live owner and expected previous revision
++    // transactionally; uncommitted storage objects are never delivered.
++    await backend.publish(user, scope, revision);
++    return response(204);
++  } catch (reason) {
++    if (reason instanceof Error) {
++      if (reason.message === "PHOTO_FORBIDDEN") return response(403);
++      if (reason.message === "PHOTO_BUSY" || reason.message === "PHOTO_CONFLICT") return response(409);
++    }
++    return response(503);
++  }
++}
++
++function photoSupabase() {
++  const config = getServerConfig();
++  if (!config) return null;
++  return createClient(config.supabaseUrl, config.serviceRoleKey, {
++    db: { retry: false, timeout: 8000 },
++    auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
++    global: {
++      fetch: (input, init) => fetch(input, {
++        ...init, cache: "no-store", redirect: "error",
++        signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
++      }),
++    },
++  });
++}
++
++export function createPhotoBackend(): ChildPhotoBackend | null {
++  const client = photoSupabase();
++  if (!client) return null;
++  const store = client.storage.from(BUCKET);
++  function args(user: string, scope: Scope) {
++    return { p_user: user, p_family: scope.family, p_baby: scope.baby };
++  }
++  return {
++    async verify(token) {
++      const { data, error } = await client.auth.getUser(token);
++      return error || !data.user || data.user.is_anonymous ? null : data.user.id;
++    },
++    async view(user, scope) {
++      const { data, error } = await client.rpc("bebestat_child_photo_view", args(user,scope)).maybeSingle<Record>();
++      if (error) throw new Error("PHOTO_FAILED");
++      return data;
++    },
++    async reserve(user, scope, generation) {
++      const { data, error } = await client.rpc("bebestat_child_photo_reserve", { ...args(user,scope), p_generation: generation });
++      if (error || typeof data !== "string") throw new Error(error?.message ?? "PHOTO_FAILED");
++      return data;
++    },
++    async upload(scope, revision, bytes) {
++      const { error } = await store.upload(objectKey(scope,revision), bytes, {
++        cacheControl: "0", upsert: false, contentType: "image/jpeg",
++      });
++      if (error) throw new Error("PHOTO_FAILED");
++    },
++    async publish(user, scope, revision) {
++      const { error } = await client.rpc("bebestat_child_photo_publish", { ...args(user,scope), p_revision: revision });
++      if (error) throw new Error(error.message);
++    },
++    async download(scope, revision) {
++      const { data, error } = await store.download(objectKey(scope,revision));
++      if (error || !data) throw new Error("PHOTO_FAILED");
++      return data;
++    },
++    async clear(user, scope, generation) {
++      const { error } = await client.rpc("bebestat_child_photo_clear", { ...args(user,scope), p_generation: generation });
++      if (error) throw new Error(error.message);
++    },
++  };
++}
++
++// Called by a server-only worker; integrate with an independently approved
++// schedule before feature activation. No client endpoint calls this.
++export async function purgeRetiredChildPhotos() {
++  const client = photoSupabase();
++  if (!client) throw new Error("PHOTO_CLEANUP_FAILED");
++  const { data, error } = await client.rpc("bebestat_child_photo_purge_candidates");
++  if (error || !Array.isArray(data) || data.length > 16) throw new Error("PHOTO_CLEANUP_FAILED");
++  const keys = data.map(({ family_id, baby_id, revision }) => {
++    const scope = photoScope(family_id,baby_id);
++    if (!scope || typeof revision !== "string") throw new Error("PHOTO_CLEANUP_FAILED");
++    return objectKey(scope, revision);
++  });
++  if (!keys.length) return 0;
++  const store = client.storage.from(BUCKET);
++  const result = await store.remove(keys);
++  if (result.error) throw new Error("PHOTO_CLEANUP_FAILED");
++  // Do not discard durable records after a partially completed vendor delete.
++  const absent = await Promise.allSettled(keys.map(key => store.exists(key)));
++  const verified = data.filter((_, index) => {
++    const check = absent[index];
++    return check.status === "fulfilled" && check.value.data === false;
++  });
++  if (!verified.length) return 0;
++  const ack = await client.from("bebestat_child_photo_assets").delete()
++    .in("revision", verified.map(row => row.revision)).neq("state", "active").lte("purge_after", new Date().toISOString());
++  if (ack.error) throw new Error("PHOTO_CLEANUP_FAILED");
++  return verified.length;
++}
++
+--- /dev/null
++++ b/lib/child-photo-server.test.ts
+@@ -0,0 +1,91 @@
++
++import { describe,it,expect,vi } from "vitest";
++import sharp from "sharp";
++import { handleChildPhoto, photoScope, type ChildPhotoBackend } from "./child-photo-server";
++const fixture = photoScope("20000000-1111-4111-8111-111111111111","30000000-1111-4111-8111-111111111111")!;
++const byte = async (size=256) => new Uint8Array(await sharp({ create: { width:size,height:size,channels:3,background:"#55aabe" } }).withMetadata({ exif: { IFD0:{ Artist:"test-fixture" } } }).jpeg().toBuffer());
++const url = "https://example.test/api/child-photo";
++const request=(method:string,token:string|null="test",body?:BodyInit)=>new Request(url,{
++  method, headers:{ ...(token ? { Authorization:`Bearer ${token}` } : {}), ...(body ? {"Content-Type":"image/jpeg"} : {}) }, body,
++});
++function fake(can_edit=true) {
++  return {
++    verify:vi.fn(async()=> "synthetic-user"),
++    view:vi.fn(async()=>({revision:"synthetic-rev",can_edit,generation:"11"})),
++    reserve:vi.fn(async()=> "new-rev"),
++    upload:vi.fn(async()=>undefined),
++    publish:vi.fn(async()=>undefined),
++    download:vi.fn(async()=>new Blob([Uint8Array.from([255,216,255,217])],{type:"image/jpeg"})),
++    clear:vi.fn(async()=>undefined),
++  } satisfies ChildPhotoBackend;
++}
++describe("family photo authenticated route",()=>{
++  it("rejects requests without verified auth before storage",async()=>{
++    const b=fake();
++    expect((await handleChildPhoto(request("GET",null),fixture,b)).status).toBe(401);
++    expect(b.verify).not.toHaveBeenCalled();
++    expect(b.download).not.toHaveBeenCalled();
++  });
++  it("allows family members to read but not save or delete; forbids caching",async()=>{
++    const b=fake(false);
++    const r=await handleChildPhoto(request("GET"),fixture,b);
++    expect(r.status).toBe(200);
++    expect(r.headers.get("Cache-Control")).toContain("private, no-store");
++    expect(r.headers.get("Vary")).toBe("Authorization");
++    expect((await handleChildPhoto(request("DELETE"),fixture,b)).status).toBe(403);
++    expect((await handleChildPhoto(request("PUT","test",await byte()),fixture,b)).status).toBe(403);
++    expect(b.clear).not.toHaveBeenCalled();expect(b.reserve).not.toHaveBeenCalled();
++  });
++  it("discards already-downloaded bytes if same-family access changes mid-call",async()=>{
++    const b=fake(false);
++    b.view.mockResolvedValueOnce({revision:"synthetic-rev",can_edit:false,generation:"11"});
++    b.view.mockResolvedValueOnce({revision:"new-rev",can_edit:false,generation:"12"});
++    const r=await handleChildPhoto(request("GET"),fixture,b);
++    expect(r.status).toBe(404);expect((await r.arrayBuffer()).byteLength).toBe(0);
++    expect(r.headers.get("Cache-Control")).toContain("no-store");
++  });
++  it("re-encodes only small 256px JPEG, dropping original metadata",async()=>{
++    const b=fake();
++    const r=await handleChildPhoto(request("PUT","test",await byte()),fixture,b);
++    expect(r.status).toBe(204);
++    const uploaded=b.upload.mock.calls[0] as unknown as [unknown,unknown,Uint8Array];
++    const m=await sharp(Buffer.from(uploaded[2])).metadata();
++    expect(m.exif).toBeUndefined();expect(m.width).toBe(256);expect(m.height).toBe(256);
++    const pixels=await sharp(Buffer.from(uploaded[2])).raw().toBuffer();
++    expect([...pixels.subarray(0,3)].every(v=>v>240)).toBe(true);
++    expect([...pixels.subarray((128*256+128)*3,(128*256+128)*3+3)].some(v=>v<200)).toBe(true);
++    expect(b.reserve).toHaveBeenCalledWith("synthetic-user",fixture,"11");
++    expect(b.publish).toHaveBeenCalledWith("synthetic-user",fixture,"new-rev");
++    expect((await handleChildPhoto(request("PUT","test",await byte(64)),fixture,b)).status).toBe(422);
++    expect((await handleChildPhoto(request("PUT","test",new Uint8Array(98305)),fixture,b)).status).toBe(422);
++    expect((await handleChildPhoto(request("PUT","test",new Uint8Array([1,2,3,4])),fixture,b)).status).toBe(422);
++    expect(b.upload).toHaveBeenCalledTimes(1);
++  });
++  it("revalidates current authorized generation without downloading bytes",async()=>{
++    const b=fake(false);
++    const same=new Request(url,{headers:{Authorization:"Bearer test","X-BebeStat-Known-Generation":"11"}});
++    const r=await handleChildPhoto(same,fixture,b);
++    expect(r.status).toBe(204);expect(r.headers.get("Cache-Control")).toContain("no-store");
++    expect(r.headers.get("X-BebeStat-Photo-Generation")).toBe("11");
++    expect(b.download).not.toHaveBeenCalled();
++  });
++  it("rejects stale original intent, never uploading after a post-read clear",async()=>{
++    const b=fake();
++    b.reserve.mockRejectedValueOnce(new Error("PHOTO_CONFLICT"));
++    expect((await handleChildPhoto(request("PUT","test",await byte()),fixture,b)).status).toBe(409);
++    expect(b.reserve).toHaveBeenCalledWith("synthetic-user",fixture,"11");
++    expect(b.upload).not.toHaveBeenCalled();
++    b.clear.mockRejectedValueOnce(new Error("PHOTO_CONFLICT"));
++    expect((await handleChildPhoto(request("DELETE"),fixture,b)).status).toBe(409);
++    expect(b.clear).toHaveBeenCalledWith("synthetic-user",fixture,"11");
++  });
++  it("does not report publication if the active owner is revoked before commit",async()=>{
++    const b=fake();
++    b.publish.mockRejectedValueOnce(new Error("PHOTO_FORBIDDEN"));
++    const r=await handleChildPhoto(request("PUT","test",await byte()),fixture,b);
++    expect(r.status).toBe(403);
++    expect(b.upload).toHaveBeenCalledTimes(1);
++    expect(b.clear).not.toHaveBeenCalled();
++  });
++});
++
+--- /dev/null
++++ b/lib/use-child-photo.ts
+@@ -0,0 +1,223 @@
++
++"use client";
++
++import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
++import { getSupabaseClient } from "./supabase-client";
++
++export type PhotoTarget = { baby: string; family: string | null; actor: string | null };
++export const PHOTO_EDGE = 256;
++const PHOTO_BYTES = 98304;
++const DEVICE_PHOTOS = "bebestat-device-child-photos";
++const STORE = "photos";
++const getKey = (t: PhotoTarget) => JSON.stringify([t.actor, t.family, t.baby]);
++const eligible = (t: PhotoTarget) => t.family ? !!t.actor : !t.actor;
++function openDevicePhotos(): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const req = indexedDB.open(DEVICE_PHOTOS, 1);
++    req.onupgradeneeded = () => { req.result.createObjectStore(STORE); };
++    req.onsuccess = () => resolve(req.result);
++    req.onerror = () => reject(new Error("PHOTO_FAILED"));
++    req.onblocked = () => reject(new Error("PHOTO_FAILED"));
++  });
++}
++
++async function devicePhoto(baby: string, change?: Blob | null, signal?: AbortSignal): Promise<Blob | null> {
++  const db = await openDevicePhotos();
++  try {
++    signal?.throwIfAborted();
++    return await new Promise<Blob | null>((resolve, reject) => {
++      const tx = db.transaction(STORE, change === undefined ? "readonly" : "readwrite");
++      const abort = () => { try { tx.abort(); } catch { /* Completed. */ } };
++      signal?.addEventListener("abort", abort, { once: true });
++      const store = tx.objectStore(STORE);
++      const req = change === undefined ? store.get(baby) : change === null ? store.delete(baby) : store.put(change,baby);
++      const clean = () => signal?.removeEventListener("abort",abort);
++      tx.oncomplete = () => { clean(); resolve(change === undefined ? req.result instanceof Blob ? req.result : null : change); };
++      tx.onabort = tx.onerror = () => { clean(); reject(new Error("PHOTO_FAILED")); };
++    });
++  } finally { db.close(); }
++}
++
++export async function clearDeviceChildPhoto(baby: string) {
++  return await devicePhoto(baby,null);
++}
++
++type RemoteResult = { blob: Blob | null; generation?: string; unchanged?: boolean };
++async function remotePhoto(t: PhotoTarget, change: Blob | null | undefined, signal: AbortSignal, known?: string): Promise<RemoteResult> {
++  const client = await getSupabaseClient();
++  const { data } = (await client?.auth.getSession()) ?? {};
++  const session = data?.session;
++  signal.throwIfAborted();
++  if (!t.family || !navigator.onLine || !session || session.user.id !== t.actor) throw new Error("PHOTO_FAILED");
++  const method = change === undefined ? "GET" : change === null ? "DELETE" : "PUT";
++  const request = await fetch("/api/child-photo", {
++    method, cache: "no-store", credentials: "omit", redirect: "error",
++    signal: AbortSignal.any([signal,AbortSignal.timeout(12000)]),
++    headers: {
++      Authorization: `Bearer ${session.access_token}`,
++      "X-BebeStat-Family": t.family,
++      "X-BebeStat-Child": t.baby,
++      ...(change ? { "Content-Type": "image/jpeg" } : {}),
++      ...(method === "GET" && known ? { "X-BebeStat-Known-Generation": known } : {}),
++    },
++    body: change ?? null,
++  });
++  if (method === "GET" && request.status === 404) return { blob:null };
++  if (!request.ok) throw new Error("PHOTO_FAILED");
++  if (method !== "GET") return { blob:null };
++  const generation = request.headers.get("X-BebeStat-Photo-Generation");
++  if (!generation || !/^\d+$/.test(generation)) throw new Error("PHOTO_FAILED");
++  if (request.status === 204 && generation === known) return { blob:null,generation,unchanged:true };
++  if (request.headers.get("Content-Type") !== "image/jpeg") throw new Error("PHOTO_FAILED");
++  const asset = await request.blob();
++  if (asset.size < 4 || asset.size > PHOTO_BYTES) throw new Error("PHOTO_FAILED");
++  return { blob:asset, generation };
++}
++
++export function useChildPhoto(target: PhotoTarget | null) {
++  const key = target && eligible(target) ? getKey(target) : null;
++  const currentTarget = useRef<PhotoTarget | null>(null);
++  const lastRead = useRef(0);
++  const get = useRef<AbortController | null>(null);
++  const write = useRef<AbortController | null>(null);
++  const imageUrl = useRef<string | null>(null);
++  const expiry = useRef<number | null>(null);
++  const remoteRevision = useRef<string | undefined>(undefined);
++  const [image,setImage] = useState<{ key: string; url: string } | null>(null);
++  const [busy,setBusy] = useState(false);
++  const [available,setAvailable] = useState<string | null>(null);
++  const release = useCallback(() => {
++    if (expiry.current !== null) { window.clearTimeout(expiry.current); expiry.current = null; }
++    if (imageUrl.current) URL.revokeObjectURL(imageUrl.current);
++    imageUrl.current = null;
++    remoteRevision.current = undefined;
++    setImage(null);
++  }, []);
++  const refreshExpiry = useCallback(() => {
++    if (expiry.current !== null) window.clearTimeout(expiry.current);
++    expiry.current = window.setTimeout(release,45000);
++  },[release]);
++  const display = useCallback((current: PhotoTarget, blob: Blob | null, generation?: string) => {
++    release();
++    if (blob) {
++      const url = URL.createObjectURL(blob);
++      imageUrl.current = url;
++      setImage({ key: getKey(current), url });
++      if (current.family) { remoteRevision.current = generation; refreshExpiry(); }
++    }
++  },[refreshExpiry,release]);
++  const reload = useCallback(async (force = false) => {
++    const t = currentTarget.current;
++    if (!t || get.current || write.current || document.hidden ||
++        (!force && Date.now() - lastRead.current < 5000)) return;
++    if (t.family && !navigator.onLine) { release(); return; }
++    const ctl = new AbortController();
++    get.current = ctl;
++    lastRead.current = Date.now();
++    try {
++      const readRemote = () => remotePhoto(t,undefined,ctl.signal,remoteRevision.current);
++      let next: RemoteResult = t.family ? await readRemote() : { blob:await devicePhoto(t.baby,undefined,ctl.signal) };
++      // A marker can come back just after the local 45s lease expired. It
++      // cannot extend an absent Blob; get fresh bytes once instead.
++      if (next.unchanged && (!imageUrl.current || remoteRevision.current !== next.generation)
++          && !ctl.signal.aborted && currentTarget.current === t) next = await readRemote();
++      if (!ctl.signal.aborted && currentTarget.current === t) {
++        if (next.unchanged) refreshExpiry();
++        else display(t,next.blob,next.generation);
++        setAvailable(getKey(t));
++      }
++    } catch {
++      if (!ctl.signal.aborted && currentTarget.current === t) { release(); setAvailable(null); }
++    } finally {
++      if (get.current === ctl) get.current = null;
++    }
++  },[display,refreshExpiry,release]);
++  const family = target?.family ?? null;
++  const actor = target?.actor ?? null;
++  const baby = target?.baby ?? null;
++  useLayoutEffect(() => {
++    currentTarget.current = key && baby ? { family, actor, baby } : null;
++    lastRead.current = 0;
++    const start = window.setTimeout(() => {
++      setAvailable(null);
++      setBusy(false);
++      if (currentTarget.current) void reload(true);
++    }, 0);
++    return () => {
++      window.clearTimeout(start);
++      get.current?.abort(); get.current = null;
++      write.current?.abort(); write.current = null;
++      currentTarget.current = null;
++      release();
++    };
++  },[key,family,actor,baby,reload,release]);
++  useEffect(() => {
++    if (!key) return;
++    const onVisible = () => { if (!document.hidden) void reload(); };
++    const hideRemote = () => {
++      get.current?.abort();
++      get.current=null;
++      write.current?.abort();
++      release();
++      setAvailable(null);
++    };
++    const onOffline = () => { if (family) hideRemote(); };
++    const onOnline = () => { if (family) void reload(true); };
++    const onHidden = () => {
++      if (family && document.hidden) hideRemote();
++      else if (!document.hidden) void reload(true);
++    };
++    window.addEventListener("focus",onVisible);
++    window.addEventListener("offline",onOffline);
++    window.addEventListener("online",onOnline);
++    document.addEventListener("visibilitychange",onHidden);
++    let gone = false;
++    let unsubscribe: (() => void) | undefined;
++    if (family) void Promise.resolve(getSupabaseClient()).then(client => {
++      if (gone || !client) return;
++      const { data: { subscription } } = client.auth.onAuthStateChange((event, session) => {
++        if (event === "SIGNED_OUT" || (session && session.user.id !== actor)) {
++          get.current?.abort(); get.current=null;
++          write.current?.abort(); write.current=null;
++          currentTarget.current=null; release(); setAvailable(null); setBusy(false);
++        }
++      });
++      unsubscribe=()=>subscription.unsubscribe();
++    }).catch(() => undefined);
++    return () => {
++      gone=true;unsubscribe?.();
++      window.removeEventListener("focus",onVisible);
++      window.removeEventListener("offline",onOffline);
++      window.removeEventListener("online",onOnline);
++      document.removeEventListener("visibilitychange",onHidden);
++    };
++  },[actor,family,key,reload,release]);
++  const change = useCallback(async (blob: Blob | null) => {
++    const t = currentTarget.current;
++    if (!t || write.current) throw new Error("PHOTO_FAILED");
++    if (blob && (blob.type !== "image/jpeg" || blob.size < 4 || blob.size > PHOTO_BYTES)) throw new Error("PHOTO_FAILED");
++    get.current?.abort(); get.current=null;
++    const ctl = new AbortController();
++    write.current=ctl;
++    setBusy(true);
++    try {
++      if (t.family) {
++        // Never turn the local file into a shared image optimistically. The
++        // subsequent authenticated read is the only source of shared bytes.
++        release();
++        await remotePhoto(t,blob,ctl.signal);
++        if (document.hidden || !navigator.onLine) throw new Error("PHOTO_FAILED");
++      } else await devicePhoto(t.baby,blob,ctl.signal);
++      if (ctl.signal.aborted || currentTarget.current !== t) throw new Error("PHOTO_FAILED");
++      if (!t.family) display(t,blob);
++    } finally {
++      if (write.current === ctl) {
++        write.current=null;
++        setBusy(false);
++        if (t.family && currentTarget.current === t && !document.hidden && navigator.onLine) void reload(true);
++      }
++    }
++  },[display,release,reload]);
++  return { url: image?.key === key ? image?.url : null, busy, available: key !== null && available === key, change, reload };
++}
++

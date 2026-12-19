@@ -1,0 +1,137 @@
+diff --git a/lib/child-photo-server.ts b/lib/child-photo-server.ts
+--- a/lib/child-photo-server.ts
++++ b/lib/child-photo-server.ts
+@@ -133,7 +133,7 @@
+   }
+ }
+ 
+-function photoSupabase() {
++function photoSupabase(deadline?: AbortSignal) {
+   const config = getServerConfig();
+   if (!config) return null;
+   return createClient(config.supabaseUrl, config.serviceRoleKey, {
+@@ -142,7 +142,11 @@
+     global: {
+       fetch: (input, init) => fetch(input, {
+         ...init, cache: "no-store", redirect: "error",
+-        signal: init?.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
++        signal: AbortSignal.any([
++          AbortSignal.timeout(8000),
++          ...(init?.signal ? [init.signal] : []),
++          ...(deadline ? [deadline] : []),
++        ]),
+       }),
+     },
+   });
+@@ -192,32 +196,59 @@
+   };
+ }
+ 
+-// Called by a server-only worker; integrate with an independently approved
+-// schedule before feature activation. No client endpoint calls this.
+-export async function purgeRetiredChildPhotos() {
+-  const client = photoSupabase();
++type CleanupClient = NonNullable<ReturnType<typeof photoSupabase>>;
++
++async function cleanupBucketIdentity(client: CleanupClient) {
++  const { data, error } = await client.storage.getBucket(BUCKET);
++  if (error || !data || data.id !== BUCKET || data.public !== false ||
++      data.file_size_limit !== PHOTO_BYTES || data.allowed_mime_types?.length !== 1 ||
++      data.allowed_mime_types[0] !== "image/jpeg" || !data.created_at || !data.updated_at ||
++      (data.versioning_status !== undefined && data.versioning_status !== "DISABLED")) {
++    throw new Error("PHOTO_CLEANUP_FAILED");
++  }
++  return JSON.stringify([data.created_at, data.updated_at]);
++}
++
++// Only the private internal worker calls this. A failed or ambiguous step
++// leaves durable retirement rows available for the next bounded dispatch.
++export async function purgeRetiredChildPhotos(deadline = AbortSignal.timeout(14_000)) {
++  deadline.throwIfAborted();
++  const client = photoSupabase(deadline);
+   if (!client) throw new Error("PHOTO_CLEANUP_FAILED");
+   const { data, error } = await client.rpc("bebestat_child_photo_purge_candidates");
+   if (error || !Array.isArray(data) || data.length > 16) throw new Error("PHOTO_CLEANUP_FAILED");
+   const keys = data.map(({ family_id, baby_id, revision }) => {
+-    const scope = photoScope(family_id,baby_id);
++    const scope = photoScope(family_id, baby_id);
+     if (!scope || typeof revision !== "string") throw new Error("PHOTO_CLEANUP_FAILED");
+     return objectKey(scope, revision);
+   });
+   if (!keys.length) return 0;
++  const initialBucket = await cleanupBucketIdentity(client);
+   const store = client.storage.from(BUCKET);
+-  const result = await store.remove(keys);
+-  if (result.error) throw new Error("PHOTO_CLEANUP_FAILED");
+-  // Do not discard durable records after a partially completed vendor delete.
+-  const absent = await Promise.allSettled(keys.map(key => store.exists(key)));
+-  const verified = data.filter((_, index) => {
+-    const check = absent[index];
+-    return check.status === "fulfilled" && check.value.data === false;
+-  });
+-  if (!verified.length) return 0;
++  const removal = await store.remove(keys);
++  if (removal.error) throw new Error("PHOTO_CLEANUP_FAILED");
++
++  const verified: string[] = [];
++  for (let offset = 0; offset < keys.length; offset += 4) {
++    deadline.throwIfAborted();
++    const checks = await Promise.allSettled(keys.slice(offset, offset + 4).map(key => store.exists(key)));
++    for (const [index, check] of checks.entries()) {
++      if (check.status !== "fulfilled" || check.value.data !== false || !check.value.error) continue;
++      const failure = check.value.error;
++      const code = "code" in failure ? failure.code : undefined;
++      if (code === "NoSuchKey" || (failure.status === 404 && code === undefined)) {
++        verified.push(data[offset + index].revision);
++      }
++    }
++  }
++  if (!verified.length || await cleanupBucketIdentity(client) !== initialBucket) {
++    throw new Error("PHOTO_CLEANUP_FAILED");
++  }
++  deadline.throwIfAborted();
+   const ack = await client.from("bebestat_child_photo_assets").delete()
+-    .in("revision", verified.map(row => row.revision)).neq("state", "active").lte("purge_after", new Date().toISOString());
+-  if (ack.error) throw new Error("PHOTO_CLEANUP_FAILED");
+-  return verified.length;
+-}
+-
++    .in("revision", verified).neq("state", "active").lte("purge_after", new Date().toISOString()).select("revision");
++  if (ack.error || !Array.isArray(ack.data) || verified.length !== keys.length) {
++    throw new Error("PHOTO_CLEANUP_FAILED");
++  }
++  return ack.data.length;
++}
+diff --git a/app/api/internal/child-photo-cleanup/route.ts b/app/api/internal/child-photo-cleanup/route.ts
+new file mode 100644
+--- /dev/null
++++ b/app/api/internal/child-photo-cleanup/route.ts
+@@ -0,0 +1,28 @@
++import { createHash, timingSafeEqual } from "node:crypto";
++import { purgeRetiredChildPhotos } from "@/lib/child-photo-server";
++
++export const runtime = "nodejs";
++export const maxDuration = 20;
++
++function json(status: number, body: { ok: boolean; removed?: number }) {
++  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
++}
++
++function digest(value: string) {
++  return createHash("sha256").update(value, "utf8").digest();
++}
++
++export async function POST(request: Request) {
++  const secret = process.env.BEBESTAT_CHILD_PHOTO_CLEANUP_SECRET;
++  if (!secret || secret.length < 32) return json(503, { ok: false });
++  const value = request.headers.get("authorization");
++  if (!value || value.length > 1024 || !timingSafeEqual(digest(value), digest(`Bearer ${secret}`))) {
++    return json(401, { ok: false });
++  }
++  try {
++    const deadline = AbortSignal.any([request.signal, AbortSignal.timeout(14_000)]);
++    return json(200, { ok: true, removed: await purgeRetiredChildPhotos(deadline) });
++  } catch {
++    return json(503, { ok: false });
++  }
++}
