@@ -5264,3 +5264,25 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 }
 
 .bottle-entry-dismiss-layer { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; }
+
+
+.baby-picker:has(.baby-picker-photo) { min-width: 0; max-width: 100%; gap: .44rem; }
+.baby-picker:has(.baby-picker-photo) select { min-width: 0; text-overflow: ellipsis; }
+.baby-picker-photo { width: 30px; height: 30px; flex: none; object-fit: cover; border-radius: 50%; pointer-events: none; }
+.child-photo-controls { margin-block: .42rem; }
+.child-photo-controls > div { display: flex; gap: .85rem; flex-wrap: wrap; }
+.child-photo-controls > p { margin: 0; color: var(--ink-secondary); font-size: .73rem; }
+.child-photo-sheet.entry-sheet { position: fixed; inset: auto 0 0; margin: 0 auto; max-height: min(90dvh, 42rem); padding-bottom: max(1.25rem,env(safe-area-inset-bottom)); }
+.child-photo-sheet::backdrop { background: rgb(7 10 15 / .6); }
+.child-photo-sheet h2 { margin: .75rem 3.1rem .35rem 0; font-size: 1.2rem; }
+.child-photo-sheet p { font-size: .8rem; color: var(--ink-secondary); }
+.child-photo-adjust { position: relative; aspect-ratio: 1; width: min(100%, 260px); margin-inline: auto; background: var(--surface-soft); overflow: hidden; border-radius: 1rem; touch-action: none; cursor: grab; }
+.child-photo-adjust:active { cursor: grabbing; }
+.child-photo-adjust:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.child-photo-adjust img { position: absolute; top: 50%; left: 50%; max-width: none; pointer-events: none; user-select: none; }
+.child-photo-adjust-mask { position: absolute; inset: 0; border: 2px solid white; border-radius: 50%; box-shadow: 0 0 0 350px rgb(9 12 18 / .55); pointer-events: none; }
+.child-photo-aid summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--primary-strong); font-size: .8rem; text-decoration: underline; }
+.child-photo-buttons { display: flex; flex-wrap: wrap; gap: .35rem; }
+.child-photo-buttons button { min-width: 44px; min-height: 44px; color: var(--ink); background: var(--surface-soft); border: 0; border-radius: .65rem; }
+.child-photo-sheet .child-photo-disclosure { color: var(--primary-strong); font-weight: 700; }
+.child-photo-sheet .child-photo-error { color: var(--danger); }

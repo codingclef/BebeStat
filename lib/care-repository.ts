@@ -143,7 +143,7 @@ export class CareRepository {
   static async adoptLocalScope(db: BebeStatDatabase, targetScopeId: string) {
     if (targetScopeId === LOCAL_SCOPE_ID) return;
     const storageVersion = await extraStorageVersion(targetScopeId);
-    await db.transaction("rw", [db.babies, db.careEvents, db.appState, db.localMutations, db.extraCareEvents, db.extraMutations, db.supplementPresets,
+    await db.transaction("rw", [db.babies, db.deviceChildPhotos, db.careEvents, db.appState, db.localMutations, db.extraCareEvents, db.extraMutations, db.supplementPresets,
       db.solidFoodEvents, db.solidFoodMutations, db.solidFoodPresets], async () => {
       const targetState = await db.appState.get(targetScopeId);
       const sourceState = await db.appState.get(LOCAL_SCOPE_ID);
@@ -153,6 +153,7 @@ export class CareRepository {
           db.careEvents.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
           db.localMutations.where("scopeId").equals(LOCAL_SCOPE_ID).toArray(),
         ]);
+        await db.deviceChildPhotos.bulkDelete(babies.map(({ id }) => id));
         await db.babies.bulkPut(babies.map((baby) => ({ ...baby, scopeId: targetScopeId })));
         await db.careEvents.bulkPut(events.map((event) => ({ ...event, scopeId: targetScopeId })));
         await db.localMutations.bulkPut(mutations.map((item) => ({ ...item, scopeId: targetScopeId })));
@@ -208,7 +209,7 @@ export class CareRepository {
   }
 
   static async purgeScope(db: BebeStatDatabase, scopeId: string) {
-    await db.transaction("rw", [db.babies, db.feedingIntervals, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets,
+    await db.transaction("rw", [db.babies, db.deviceChildPhotos, db.feedingIntervals, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.extraMutations, db.supplementPresets,
       db.solidFoodEvents, db.solidFoodMutations, db.solidFoodPresets], async () => {
       await CareRepository.assertScopeHasNoPendingRecords(db, scopeId);
       const scopedBabies = await db.babies.where("scopeId").equals(scopeId).toArray();
@@ -228,6 +229,7 @@ export class CareRepository {
       await db.solidFoodMutations.where("scopeId").equals(scopeId).delete();
       await db.solidFoodPresets.where("scopeId").equals(scopeId).delete();
       await db.careEvents.where("scopeId").equals(scopeId).delete();
+      await db.deviceChildPhotos.bulkDelete(scopedBabies.map(({ id }) => id));
       await db.babies.where("scopeId").equals(scopeId).delete();
       await db.feedingIntervals.where("scopeId").equals(scopeId).delete();
       if (scopeId !== LOCAL_SCOPE_ID) {
@@ -483,8 +485,9 @@ export class CareRepository {
       ? activeBabies.find((item) => item.id !== babyId)?.id ?? null
       : state.activeBabyId;
 
-    await this.db.transaction("rw", this.db.babies, this.db.appState, this.db.localMutations, this.db.extraMutations, this.db.solidFoodMutations, async () => {
+    await this.db.transaction("rw", [this.db.babies, this.db.deviceChildPhotos, this.db.appState, this.db.localMutations, this.db.extraMutations, this.db.solidFoodMutations], async () => {
       await this.db.babies.put(updatedBaby);
+      await this.db.deviceChildPhotos.delete(babyId);
       await clearRejectedPresetsForArchivedBaby(this.db, updatedBaby);
       await this.db.appState.put({ ...state, activeBabyId: nextActiveBabyId, updatedAt: timestamp });
       await this.db.localMutations.add(mutation(this.scopeId, babyId, "DELETE", "BABY", updatedBaby, baby.version));

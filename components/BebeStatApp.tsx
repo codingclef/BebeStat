@@ -5,6 +5,8 @@ import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
+import { ChildPhotoSheet } from "@/components/ChildPhotoSheet";
+import { useChildPhoto } from "@/lib/use-child-photo";
 import { documentLanguage, readDevicePreferences, resolveTheme, saveLocale, saveThemePreference, type Theme, type ThemePreference } from "@/lib/device-preferences";
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY, type RestoreLocalBackupResult } from "@/lib/local-backup";
@@ -268,8 +270,26 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const t = copy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
+  const childPhotosEnabled = process.env.NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED === "true";
+  const photoFamily = scopeId === LOCAL_SCOPE_ID ? null : scopeId;
+  const photoKey = JSON.stringify([photoFamily, actorId, activeBaby?.id ?? null]);
+  const canEditPhoto = childPhotosEnabled && (photoFamily ? role === "owner" : actorId === null);
+  const photoOnScreen = view === "home" || view === "settings";
+  const [photoCrop, setPhotoCrop] = useState<{ key: string; file: File; revision: string } | null>(null);
+  const [photoResult, setPhotoResult] = useState<{ key: string; text: string } | null>(null);
+  const photoFile = useRef<HTMLInputElement>(null);
+  const photoSelection = useRef<{ key: string; revision: string } | null>(null);
+  const photo = useChildPhoto(childPhotosEnabled && photoOnScreen && activeBaby
+    ? { family: photoFamily, actor: actorId, baby: activeBaby.id }
+    : null);
+  const openPhotoCrop = view === "settings" && canEditPhoto && photoCrop?.key === photoKey ? photoCrop : null;
+  useEffect(() => () => {
+    photoSelection.current = null;
+    setPhotoCrop(null);
+    setPhotoResult(null);
+  }, [photoKey, view, canEditPhoto]);
   const currentOutfitProposal = view === "home" && outfitProposal?.scopeId === scopeId && outfitProposal.babyId === activeBaby?.id ? outfitProposal : null;
-  useEntrySheetBehavior(entrySheet !== null || editingId !== null || currentOutfitProposal !== null);
+  useEntrySheetBehavior(entrySheet !== null || editingId !== null || currentOutfitProposal !== null || openPhotoCrop !== null);
   const timelineWindowKey = `${activeBaby?.id ?? "none"}:${filter}`;
   const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
   const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
@@ -598,6 +618,8 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
           <header className="app-header">
             <label className="baby-picker">
               <span className="sr-only">{locale === "ko" ? "아이 선택" : "赤ちゃんを選択"}</span>
+              {/* eslint-disable-next-line @next/next/no-img-element -- authenticated, transient Blob not an optimizer route */}
+              {photo.url && <img className="baby-picker-photo" src={photo.url} width={30} height={30} alt="" />}
               <select value={activeBaby.id} onChange={(event) => void data.setActiveBaby(event.target.value)}>
                 {data.snapshot.babies.map((baby) => <option value={baby.id} key={baby.id}>{baby.displayName}</option>)}
               </select>
@@ -751,6 +773,34 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
                   <button className={`baby-setting-main${baby.id === activeBaby.id ? " active" : ""}`} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>
                   {role === "owner" && <button className="baby-remove-button" type="button" disabled={lastBaby} title={lastBaby ? (locale === "ko" ? "마지막 아이는 삭제할 수 없어요" : "最後の赤ちゃんは削除できません") : undefined} onClick={() => setBabyDeleteConfirm(confirmingDelete ? null : baby.id)}>{locale === "ko" ? "삭제" : "削除"}</button>}
                 </div>
+                {canEditPhoto && baby.id === activeBaby.id && <div className="child-photo-controls">
+                  <div>
+                    <input ref={photoFile} type="file" accept="image/*,.heic,.heif" hidden onChange={(event) => {
+                      const file = event.currentTarget.files?.[0];
+                      event.currentTarget.value = "";
+                      const selection = photoSelection.current;
+                      photoSelection.current = null;
+                      if (file && selection?.key === photoKey) setPhotoCrop({ ...selection, file });
+                    }} />
+                    <button type="button" className="text-action" disabled={photo.busy || photo.revision === null} onClick={() => {
+                      if (!photo.revision) return;
+                      photoSelection.current = { key: photoKey, revision: photo.revision };
+                      photoFile.current?.click();
+                    }}>{locale === "ko" ? photo.url ? "사진 변경" : "사진 설정" : photo.url ? "写真を変更" : "写真を設定"}</button>
+                    {photo.url && <button type="button" className="text-action" disabled={photo.busy} onClick={() => {
+                      const revision = photo.revision;
+                      if (!revision) return;
+                      void photo.change(null, revision).then(() => {
+                        setPhotoResult({ key: photoKey, text: locale === "ko" ? "사진을 지웠어요." : "写真を削除しました。" });
+                      }).catch(() => {
+                        setPhotoResult({ key: photoKey, text: locale === "ko" ? "사진을 지우지 못했어요." : "写真を削除できませんでした。" });
+                      });
+                    }}>{locale === "ko" ? "사진 지우기" : "写真を削除"}</button>}
+                  </div>
+                  <p>{locale === "ko" ? photoFamily ? "이 가족 구성원에게만 보여요." : "이 기기에만 저장돼요." : photoFamily ? "この家族のメンバーにのみ表示されます。" : "この端末にのみ保存されます。"}</p>
+                  {photo.revision === null && !photo.busy && <p>{locale === "ko" ? "사진을 관리할 수 없어요. 연결 상태를 확인해 주세요." : "写真を管理できません。接続を確認してください。"}</p>}
+                  {photoResult?.key === photoKey && <p role="status">{photoResult.text}</p>}
+                </div>}
                 {confirmingDelete && <div className="baby-delete-confirm" role="alertdialog" aria-labelledby={`delete-baby-${baby.id}`}>
                   <p id={`delete-baby-${baby.id}`}><strong>{locale === "ko" ? `${baby.displayName}를 삭제할까요?` : `${baby.displayName}を削除しますか？`}</strong><span>{locale === "ko" ? "연결된 기록은 지우지 않고 안전하게 보관해요." : "関連する記録は消さず、安全に保管します。"}</span></p>
                   <div><button type="button" onClick={() => setBabyDeleteConfirm(null)}>{locale === "ko" ? "취소" : "キャンセル"}</button><button className="confirm-delete" type="button" onClick={() => void archiveBaby(baby)}>{locale === "ko" ? "삭제하기" : "削除する"}</button></div>
@@ -836,6 +886,12 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
       </nav>}
 
       {entrySheet === "bottle" && bottleOwner?.scopeId === scopeId && <BottleEntrySheet locale={locale} profileChanged={bottleOwner.babyId !== activeBaby.id} onSave={saveBottle} onClose={closeBottleEntry} />}
+      {openPhotoCrop && <ChildPhotoSheet key={photoKey}
+        file={openPhotoCrop.file} name={activeBaby.displayName} locale={locale} linked={Boolean(photoFamily)}
+        onClose={() => setPhotoCrop(null)} onSave={async (blob) => {
+          await photo.change(blob, openPhotoCrop.revision);
+          setPhotoResult({ key: photoKey, text: locale === "ko" ? "사진을 저장했어요." : "写真を保存しました。" });
+        }} />}
       {(entrySheet === "breast" || entrySheet === "baby") && <EntrySheetView type={entrySheet} locale={locale} onStartTimer={(side) => void startTimer(side)} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {isExtraEventType(entrySheet) && <ExtraRecordSheet key={`${activeBaby.id}:${entrySheet}`}
         locale={locale} baby={activeBaby} kind={entrySheet}

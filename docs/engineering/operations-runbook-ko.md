@@ -43,6 +43,14 @@
 4. 발송 실패를 조사할 때 `feeding_notification_deliveries`의 식별자·상태·HTTP code만 확인한다. endpoint나 key를 출력하거나 알림 문구·아이 이름을 별도 log에 남기지 않는다.
 5. 장애 시 두 cron job을 먼저 중지한다. 기록 원자료와 활성 구독은 삭제하지 않으며, 전달 이력·비활성 구독 cleanup은 14일·회당 500건 상한을 유지한다.
 
+### 아이 사진 최초 설정
+
+1. 새 마이그레이션을 격리된 Supabase에서 먼저 적용한다. 합성 가족의 역할별 조회·편집, 구성원 회수, 아이 보관, 교체 후 원본 파일의 실제 삭제를 확인한다. iPhone Safari·홈 화면 앱과 Android Chrome·홈 화면 앱에서 사진 선택, 확대, HEIC 열기 또는 JPG/PNG 안내, 초점과 안전 영역을 확인한다.
+2. 필수 GitHub 검사와 독립 검토가 끝나면 운영 migration을 먼저 반영한다. `bebestat-child-photos` 버킷 설정에서 비공개, 96 KiB, JPEG 전용, 버전 관리 `DISABLED`를 확인한다. 첫 앱 배포의 `NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED`와 `BEBESTAT_CHILD_PHOTOS_ENABLED`는 기본 `false`로 둔다.
+3. Vercel의 서버 환경 변수 `BEBESTAT_CHILD_PHOTO_CLEANUP_SECRET`과 Supabase Vault의 `bebestat_child_photo_cleanup_secret`에 같은 별도 비밀값을 설정한다. 내부 정리 POST를 호출해 빈 대기열에서 `200`을 확인한 뒤 서비스 역할로 `select public.configure_bebestat_child_photo_cleanup();`를 한 번 실행한다.
+4. `cron.job`에 `bebestat-child-photo-cleanup`이 5분마다 하나만 실행되는지, 출발 프로젝트에서 `pg_net`의 성공 응답을 받는지 확인한다. 두 기능 플래그는 실기기·권한·정리 검증이 끝난 뒤 활성화한다. 브라우저 플래그의 값은 빌드 시 확정되므로 앱을 다시 빌드한다.
+5. 사진 접근을 중단할 때 두 기능 플래그를 끈다. 기기 저장소 수명주기 정리 코드와 원격 정리 작업을 유지하는 배포를 사용한다. 가족 베타 운영 점검에서 주 1회 식별자 없이 정리 대기 건수를 확인한다. 정리 대기 건이 오래 남으면 서비스 역할로 `bebestat_child_photo_assets`에서 `cleanup_attempts = 6`과 비활성 상태를 확인한다. 원인을 해결한 뒤 대상 행의 `cleanup_attempts`를 0, `cleanup_claim`을 NULL, `purge_after`를 현재 시각으로 설정해 재개한다. 전송 결과가 불분명한 행은 단순 조회 실패만으로 삭제 처리하지 않는다. 비밀값, 사진 경로·바이트, 사용자 식별자를 공개 로그에 남기지 않는다.
+
 ## 장애
 
 - CPU 급등·health 실패 시 새로고침과 수동 동기화를 반복하지 않는다.

@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { reconcileDeviceChildPhotos } from "./child-photo-device";
 import { BebeStatDatabase } from "./local-db";
 
 export const LOCAL_DATABASE_NAME = "bebestat-local";
@@ -24,7 +25,10 @@ export function getBebeStatDatabase(): Promise<BebeStatDatabase> {
   if (typeof window === "undefined") throw new Error("BebeStat device database is only available in the browser");
   if (!database) {
     const device = new BebeStatDatabase(LOCAL_DATABASE_NAME);
-    database = device.open().then(() => device);
+    database = device.open().then(async () => {
+      await reconcileDeviceChildPhotos(device).catch(() => undefined);
+      return device;
+    });
   }
   return database;
 }

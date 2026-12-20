@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table } from "dexie";
+import type { DeviceChildPhoto } from "./child-photo-device";
 import type {
   Baby,
   BabyFeedingInterval,
@@ -36,6 +37,7 @@ export class BebeStatDatabase extends Dexie {
   solidFoodPresets!: EntityTable<SupplementPreset, "id">;
   healthObservationItems!: EntityTable<HealthObservationItem, "id">;
   storageMigrations!: Table<string, string>;
+  deviceChildPhotos!: EntityTable<DeviceChildPhoto, "babyId">;
 
   constructor(name = "bebestat-local") {
     super(name);
@@ -154,6 +156,7 @@ export class BebeStatDatabase extends Dexie {
       feedingIntervals: "[babyId+kind], scopeId",
     });
     if (name === "bebestat-local") this.version(11).stores({ storageMigrations: "" });
+    this.version(12).stores({ deviceChildPhotos: "babyId" });
   }
 
   extraRecordStores(solidFood: boolean) {
