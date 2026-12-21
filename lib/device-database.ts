@@ -1,4 +1,5 @@
 import Dexie from "dexie";
+import { reconcileFamilyChildPhotoCache } from "./child-photo-cache";
 import { reconcileDeviceChildPhotos } from "./child-photo-device";
 import { BebeStatDatabase } from "./local-db";
 
@@ -27,6 +28,7 @@ export function getBebeStatDatabase(): Promise<BebeStatDatabase> {
     const device = new BebeStatDatabase(LOCAL_DATABASE_NAME);
     database = device.open().then(async () => {
       await reconcileDeviceChildPhotos(device).catch(() => undefined);
+      await reconcileFamilyChildPhotoCache(device).catch(() => undefined);
       return device;
     });
   }

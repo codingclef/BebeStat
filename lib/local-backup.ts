@@ -754,7 +754,7 @@ export async function restoreLocalBackup(
 
   await db.transaction(
     "rw",
-    [db.babies, db.deviceChildPhotos, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.supplementPresets, db.extraMutations,
+    [db.babies, db.deviceChildPhotos, db.familyChildPhotoCache, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.supplementPresets, db.extraMutations,
       db.solidFoodEvents, db.solidFoodPresets, db.solidFoodMutations],
     async () => {
       const existing = await Promise.all([
@@ -770,7 +770,10 @@ export async function restoreLocalBackup(
 
       const state = await db.appState.get(targetScopeId);
       if (!state) throw new Error("RESTORE_TARGET_NOT_READY");
-      await db.deviceChildPhotos.bulkDelete(babies.map(({ id }) => id));
+      const restoredBabyIds = babies.map(({ id }) => id);
+      await db.deviceChildPhotos.bulkDelete(restoredBabyIds);
+      await db.familyChildPhotoCache.where("scopeId").equals(targetScopeId).delete();
+      if (restoredBabyIds.length > 0) await db.familyChildPhotoCache.where("babyId").anyOf(restoredBabyIds).delete();
       await db.babies.bulkPut(babies);
       if (legacyEvents.length > 0) await db.careEvents.bulkPut(legacyEvents);
       for (const group of extraGroups) {

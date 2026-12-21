@@ -516,11 +516,14 @@ async function pullChanges(db: BebeStatDatabase, client: SupabaseClient, scopeId
   if (babyError) throw babyError;
   for (const row of many<RemoteRow>(babyRows)) {
     const baby = remoteBaby(row);
-    await db.transaction("rw", [db.babies, db.appState, db.feedingIntervals, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
+    await db.transaction("rw", [db.babies, db.familyChildPhotoCache, db.appState, db.feedingIntervals, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
       if (!await db.appState.get(scopeId)) return;
       if (await db.localMutations.where("entityId").equals(baby.id).count() > 0) return;
       await db.babies.put(baby);
-      if (baby.archivedAt) await clearRejectedPresetsForArchivedBaby(db, baby);
+      if (baby.archivedAt) {
+        await db.familyChildPhotoCache.delete([scopeId, baby.id]);
+        await clearRejectedPresetsForArchivedBaby(db, baby);
+      }
       if (storageVersion >= 10 && !baby.archivedAt) await applyFeedingIntervals(db, scopeId, baby.id, row.baby_feeding_intervals);
     });
   }

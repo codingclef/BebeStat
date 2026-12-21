@@ -5,6 +5,7 @@ import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useState } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
+import { clearAllFamilyChildPhotoCache, clearOtherActorsFamilyChildPhotoCache } from "@/lib/child-photo-cache";
 import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
 import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
 import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyIdentity } from "@/lib/family-identity-cache";
@@ -175,8 +176,13 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
       if (!cancelled && (!navigator.onLine && restoreCachedIdentity())) return;
       if (!cancelled) setReady(true);
     });
-    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, nextSession) => {
       if (cancelled) return;
+      if (event === "SIGNED_OUT") {
+        void getBebeStatDatabase().then((db) => clearAllFamilyChildPhotoCache(db)).catch(() => undefined);
+      } else if (nextSession?.user?.id) {
+        void getBebeStatDatabase().then((db) => clearOtherActorsFamilyChildPhotoCache(db, nextSession.user.id)).catch(() => undefined);
+      }
       setSession(nextSession);
       if (nextSession) {
         setOfflineActor(null);
@@ -251,6 +257,7 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
     if (family) {
       await CareRepository.assertScopeHasNoPendingRecords(db, family.familyId);
     }
+    await clearAllFamilyChildPhotoCache(db).catch(() => undefined);
     await clearRetiredDeviceRecords(db);
     if (family) {
       await CareRepository.purgeScope(db, family.familyId);

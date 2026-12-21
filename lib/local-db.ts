@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable, type Table } from "dexie";
+import type { FamilyChildPhotoCache } from "./child-photo-cache";
 import type { DeviceChildPhoto } from "./child-photo-device";
 import type {
   Baby,
@@ -38,6 +39,7 @@ export class BebeStatDatabase extends Dexie {
   healthObservationItems!: EntityTable<HealthObservationItem, "id">;
   storageMigrations!: Table<string, string>;
   deviceChildPhotos!: EntityTable<DeviceChildPhoto, "babyId">;
+  familyChildPhotoCache!: Table<FamilyChildPhotoCache, [string, string]>;
 
   constructor(name = "bebestat-local") {
     super(name);
@@ -157,6 +159,7 @@ export class BebeStatDatabase extends Dexie {
     });
     if (name === "bebestat-local") this.version(11).stores({ storageMigrations: "" });
     this.version(12).stores({ deviceChildPhotos: "babyId" });
+    this.version(13).stores({ familyChildPhotoCache: "[scopeId+babyId], scopeId, babyId" });
   }
 
   extraRecordStores(solidFood: boolean) {
