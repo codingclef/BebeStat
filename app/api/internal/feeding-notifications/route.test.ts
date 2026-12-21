@@ -52,6 +52,28 @@ describe("feeding notification sender", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it("rejects wrong-length, same-length wrong, and missing-env secrets", async () => {
+    const wrongLength = await POST(new Request("https://bebestat.example/api/internal/feeding-notifications", {
+      method: "POST",
+      headers: { Authorization: "Bearer short" },
+    }));
+    expect(wrongLength.status).toBe(401);
+
+    const sameLengthWrong = await POST(new Request("https://bebestat.example/api/internal/feeding-notifications", {
+      method: "POST",
+      headers: { Authorization: "Bearer cron-secreX" },
+    }));
+    expect(sameLengthWrong.status).toBe(401);
+
+    vi.stubEnv("BEBESTAT_NOTIFICATION_CRON_SECRET", "");
+    const missingSecret = await POST(new Request("https://bebestat.example/api/internal/feeding-notifications", {
+      method: "POST",
+      headers: { Authorization: "Bearer " },
+    }));
+    expect(missingSecret.status).toBe(401);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it.each([
     ["ko", "하루의 수유 기록을 확인해 보세요."],
     ["ja", "하루の授乳記録を確認してみてください。"],
