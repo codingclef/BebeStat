@@ -273,7 +273,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const childPhotosEnabled = process.env.NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED === "true";
   const photoFamily = scopeId === LOCAL_SCOPE_ID ? null : scopeId;
   const photoKey = JSON.stringify([photoFamily, actorId, activeBaby?.id ?? null]);
-  const canEditPhoto = childPhotosEnabled && (photoFamily ? role === "owner" : actorId === null);
+  const canEditPhoto = childPhotosEnabled && (photoFamily ? (role === "owner" || role === "parent") : actorId === null);
   const photoOnScreen = view === "home" || view === "settings";
   const [photoCrop, setPhotoCrop] = useState<{ key: string; file: File; revision: string } | null>(null);
   const [photoResult, setPhotoResult] = useState<{ key: string; text: string } | null>(null);

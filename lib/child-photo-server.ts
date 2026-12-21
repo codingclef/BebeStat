@@ -126,7 +126,7 @@ export async function handleChildPhoto(request: Request, scope: Scope | null, ba
     if (request.signal.aborted) return response(409);
     await backend.upload(scope, revision, bytes);
     if (request.signal.aborted) return response(409);
-    // SQL checks active child, live owner and expected previous revision
+    // SQL checks active child, live family parent membership and expected previous revision
     // transactionally; uncommitted storage objects are never delivered.
     await backend.publish(user, scope, revision);
     return response(204);

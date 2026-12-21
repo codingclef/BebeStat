@@ -34,7 +34,7 @@ describe("family photo authenticated route",()=>{
     expect(b.verify).not.toHaveBeenCalled();
     expect(b.download).not.toHaveBeenCalled();
   });
-  it("allows family members to read but not save or delete; forbids caching",async()=>{
+  it("allows read-only access when can_edit is false; forbids caching",async()=>{
     const b=fake(false);
     const r=await handleChildPhoto(request("GET"),fixture,b);
     expect(r.status).toBe(200);
@@ -126,7 +126,7 @@ describe("family photo authenticated route",()=>{
     expect(backend.upload).not.toHaveBeenCalled();
     expect(backend.publish).not.toHaveBeenCalled();
   });
-  it("does not report publication if the active owner is revoked before commit",async()=>{
+  it("does not report publication if editor membership is revoked before commit",async()=>{
     const b=fake();
     b.publish.mockRejectedValueOnce(new Error("PHOTO_FORBIDDEN"));
     const r=await handleChildPhoto(request("PUT","test",await byte()),fixture,b);
