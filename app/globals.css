@@ -202,13 +202,23 @@ textarea:focus-visible {
   min-height: 3rem;
   padding: 0 2rem 0 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 0.65rem;
   appearance: none;
   color: var(--ink);
   background: transparent;
   font-size: 1.5rem;
   font-weight: 700;
   letter-spacing: -0.045em;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.baby-picker select:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.baby-picker select[data-pointer-focus="true"]:focus-visible {
+  outline: none;
 }
 
 .baby-picker svg {
@@ -943,6 +953,7 @@ button.sync-status {
   min-height: 2.75rem;
   padding: 0;
   border: 0;
+  border-radius: 999px;
   color: var(--ink-secondary);
   background: transparent;
   font-size: 0.72rem;
@@ -5271,10 +5282,12 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 .baby-picker-group .baby-picker select { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .baby-picker-photo-button { width: 44px; height: 44px; margin: -7px -4px -7px -7px; flex: none; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 .baby-picker-photo-button:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.baby-picker-photo-button[data-pointer-focus="true"]:focus-visible { outline: none; }
 .baby-picker-photo { width: 30px; height: 30px; flex: none; object-fit: cover; border-radius: 50%; pointer-events: none; }
 .child-photo-viewer.entry-sheet { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 2rem), 20.5rem); max-width: 20.5rem; height: fit-content; max-height: min(calc(var(--entry-viewport-height, 100dvh) - 2rem), 34rem); padding: 0; border: 1px solid var(--line); border-radius: 1.65rem; box-shadow: 0 1.5rem 4rem rgb(24 26 30 / 26%); }
 .child-photo-viewer::backdrop { background: rgb(7 10 15 / .6); }
 .child-photo-viewer-card { position: relative; padding: 3.5rem 1.5rem 1.65rem; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.child-photo-viewer-card:focus { outline: none; }
 .child-photo-viewer .entry-close { top: .625rem; right: .9rem; font-size: .8rem; }
 .child-photo-viewer-img { width: min(68vw, 256px); height: min(68vw, 256px); border-radius: 50%; object-fit: cover; border: 1px solid var(--line); background: var(--surface-soft); box-shadow: 0 8px 24px rgb(24 26 30 / 10%); }
 .child-photo-viewer-name { margin: 1.1rem 0 .2rem; font-size: 1.25rem; font-weight: 700; letter-spacing: -.03em; color: var(--ink); overflow-wrap: anywhere; }

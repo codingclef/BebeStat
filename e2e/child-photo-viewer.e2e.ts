@@ -63,8 +63,11 @@ test("opens large child profile photo modal from home header and closes cleanly"
   const overflowHome = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflowHome).toBe(false);
 
-  // Baby selector still works independently without opening the modal.
+  // Baby selector still works independently without opening the modal, and pointer tap does not show a focus box.
   const picker = page.getByLabel("아이 선택");
+  await picker.click();
+  await expect(picker).toHaveAttribute("data-pointer-focus", "true");
+  expect(await picker.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
   await picker.selectOption({ label: "서윤" });
   await expect(page.locator("dialog.child-photo-viewer")).toHaveCount(0);
   await expect(page.locator(".baby-picker-photo-button")).toHaveCount(0);
@@ -79,9 +82,19 @@ test("opens large child profile photo modal from home header and closes cleanly"
   await expect(dialog.getByRole("heading", { name: "하민" })).toBeVisible();
   await expect(dialog.locator(".child-photo-viewer-age")).toHaveText("생후 12일");
 
+  // Modal opens with focus on the card container (not showing a focus box on 닫기),
+  // and Tab / Shift+Tab cleanly move focus to the close button.
+  const card = dialog.locator(".child-photo-viewer-card");
+  const closeButton = dialog.getByRole("button", { name: "닫기", exact: true });
+  await expect(card).toBeFocused();
+  await expect(closeButton).not.toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(closeButton).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(closeButton).toBeFocused();
+
   const img = dialog.locator(".child-photo-viewer-img");
   await expect(img).toBeVisible();
-  const closeButton = dialog.getByRole("button", { name: "닫기", exact: true });
   // Close button must not overlap the photo image once the modal animation settles.
   await expect.poll(async () => page.evaluate(() => {
     const close = document.querySelector("dialog.child-photo-viewer .entry-close")?.getBoundingClientRect();
@@ -96,7 +109,7 @@ test("opens large child profile photo modal from home header and closes cleanly"
   // Clicking inside the modal card (not the backdrop or close button) must NOT close the modal.
   await dialog.locator(".child-photo-viewer-name").click();
   await expect(dialog).toBeVisible();
-  const cardBox = await dialog.locator(".child-photo-viewer-card").boundingBox();
+  const cardBox = await card.boundingBox();
   expect(cardBox).not.toBeNull();
   await page.mouse.click(cardBox!.x + 12, cardBox!.y + 12);
   await expect(dialog).toBeVisible();
@@ -105,6 +118,10 @@ test("opens large child profile photo modal from home header and closes cleanly"
   await closeButton.click();
   await expect(dialog).toHaveCount(0);
   await expect(photoButton).toBeFocused();
+
+  // Keyboard Tab clears data-pointer-focus so keyboard focus rings remain visible.
+  await page.keyboard.press("Tab");
+  await expect(photoButton).not.toHaveAttribute("data-pointer-focus", "true");
 
   // Closing via Escape closes the modal and restores focus.
   await photoButton.click();

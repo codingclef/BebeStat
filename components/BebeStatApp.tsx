@@ -294,6 +294,16 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   useEffect(() => () => {
     setPhotoPreview(null);
   }, [photoKey, view, photo.url]);
+  useEffect(() => {
+    const clearPointerFocus = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") return;
+      document.querySelectorAll<HTMLElement>("[data-pointer-focus]").forEach((element) => {
+        delete element.dataset.pointerFocus;
+      });
+    };
+    document.addEventListener("keydown", clearPointerFocus, true);
+    return () => document.removeEventListener("keydown", clearPointerFocus, true);
+  }, []);
   const currentOutfitProposal = view === "home" && outfitProposal?.scopeId === scopeId && outfitProposal.babyId === activeBaby?.id ? outfitProposal : null;
   useEntrySheetBehavior(entrySheet !== null || editingId !== null || currentOutfitProposal !== null || openPhotoCrop !== null || openPhotoPreview);
   const timelineWindowKey = `${activeBaby?.id ?? "none"}:${filter}`;
@@ -628,6 +638,12 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
                   type="button"
                   className="baby-picker-photo-button"
                   aria-label={locale === "ko" ? `${activeBaby.displayName} 프로필 사진 크게 보기` : `${activeBaby.displayName}のプロフィール写真を拡大表示`}
+                  onPointerDown={(event) => {
+                    event.currentTarget.dataset.pointerFocus = "true";
+                  }}
+                  onBlur={(event) => {
+                    if (!openPhotoPreview) delete event.currentTarget.dataset.pointerFocus;
+                  }}
                   onClick={() => {
                     if (photo.url) setPhotoPreview({ key: photoKey, url: photo.url });
                   }}
@@ -638,7 +654,16 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
               )}
               <label className="baby-picker">
                 <span className="sr-only">{locale === "ko" ? "아이 선택" : "赤ちゃんを選択"}</span>
-                <select value={activeBaby.id} onChange={(event) => void data.setActiveBaby(event.target.value)}>
+                <select
+                  value={activeBaby.id}
+                  onPointerDown={(event) => {
+                    event.currentTarget.dataset.pointerFocus = "true";
+                  }}
+                  onBlur={(event) => {
+                    delete event.currentTarget.dataset.pointerFocus;
+                  }}
+                  onChange={(event) => void data.setActiveBaby(event.target.value)}
+                >
                   {data.snapshot.babies.map((baby) => <option value={baby.id} key={baby.id}>{baby.displayName}</option>)}
                 </select>
                 <ChevronIcon />
