@@ -24,10 +24,12 @@ export function ChildPhotoViewerModal({
 }) {
   const t = strings[locale];
   const dialog = useRef<HTMLDialogElement>(null);
+  const card = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
+    card.current?.focus({ preventScroll: true });
     return () => {
       if (element?.open) element.close();
     };
@@ -46,7 +48,7 @@ export function ChildPhotoViewerModal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="child-photo-viewer-card">
+      <div className="child-photo-viewer-card" ref={card} tabIndex={-1}>
         <button type="button" className="entry-close" onClick={onClose}>
           {t.close}
         </button>
