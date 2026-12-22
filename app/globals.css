@@ -155,23 +155,6 @@ textarea:focus-visible {
   container-type: inline-size;
 }
 
-.device-status {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: calc(1.75rem + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) max(1.25rem, env(safe-area-inset-right)) 0 max(1.25rem, env(safe-area-inset-left));
-  color: var(--ink);
-  font-size: 0.69rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.03em;
-}
-
-.device-signals {
-  letter-spacing: 0.14em;
-}
-
 .screen {
   min-height: 100dvh;
   padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right)) calc(5rem + env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
@@ -446,51 +429,6 @@ button.sync-status {
   font-weight: 700;
   letter-spacing: 0.035em;
 }
-
-.summary-section {
-  padding-top: var(--space-xl);
-}
-
-.metric-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  margin-top: var(--space-sm);
-  padding-block: var(--space-md);
-  border-block: 1px solid var(--line);
-}
-
-.metric-row > div {
-  display: grid;
-  gap: var(--space-2xs);
-  padding-inline: var(--space-md);
-  border-inline-end: 1px solid var(--line);
-}
-
-.metric-row > div:first-child {
-  padding-inline-start: var(--space-sm);
-}
-
-.metric-row > div:last-child {
-  border-inline-end: 0;
-}
-
-.metric-row strong {
-  font-family: var(--font-soft);
-  font-size: 1.65rem;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.metric-row span {
-  color: var(--ink-secondary);
-  font-size: 0.67rem;
-}
-
-.metric-row .record-feeding strong { color: var(--primary-strong); }
-.metric-row [data-diaper="urine"] strong { color: var(--urine); }
-.metric-row [data-diaper="stool"] strong { color: var(--stool); }
 
 .next-feeding-estimate {
   display: grid;
@@ -1751,15 +1689,6 @@ button.sync-status {
   }
 }
 
-.about-prototype {
-  display: grid;
-  gap: var(--space-xs);
-  padding: var(--space-lg);
-  border: 1px solid var(--line);
-  border-radius: 1.1rem;
-  background: var(--surface-soft);
-}
-
 .account-settings {
   display: grid;
   gap: var(--space-md);
@@ -2125,24 +2054,6 @@ button.sync-status {
 
 .sign-out-button.confirm {
   color: var(--danger);
-}
-
-.about-prototype span {
-  color: var(--ink-secondary);
-  font-size: 0.68rem;
-  font-weight: 700;
-}
-
-.about-prototype strong {
-  font-size: 0.92rem;
-}
-
-.about-prototype p {
-  max-width: 34ch;
-  margin: var(--space-xs) 0 0;
-  color: var(--ink-secondary);
-  font-size: 0.72rem;
-  line-height: 1.55;
 }
 
 .version-footer {
