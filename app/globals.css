@@ -936,6 +936,26 @@ button.sync-status {
   line-height: 1.55;
 }
 
+.last-side-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-sm);
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--primary-mark);
+  border-radius: 0.85rem;
+  background: var(--primary-soft);
+  color: var(--ink);
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+
+.last-side-hint strong {
+  color: var(--primary-strong);
+  font-weight: 700;
+}
+
 .side-start-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -962,6 +982,24 @@ button.sync-status {
   background: var(--surface-soft);
 }
 
+.side-start-grid button.recommended {
+  border-color: var(--primary-strong);
+  box-shadow: 0 0 0 1px var(--primary-mark);
+}
+
+.side-next-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary-strong);
+  font-style: normal;
+  font-size: 0.65rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
 .side-start-grid span {
   color: var(--ink-secondary);
   font-size: 0.72rem;
@@ -981,7 +1019,7 @@ button.sync-status {
 
 .amount-choice legend,
 .milk-type-choice legend,
-.amount-field > span:first-child {
+.amount-field > label:first-child {
   margin-bottom: var(--space-xs);
   color: var(--ink-secondary);
   font-size: 0.7rem;
@@ -1049,6 +1087,37 @@ button.sync-status {
 .amount-field {
   display: grid;
   margin-top: var(--space-md);
+}
+
+.bottle-dynamic-hint {
+  color: var(--ink-secondary);
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.amount-stepper-row {
+  display: grid;
+  grid-template-columns: 3.1rem minmax(0, 1fr) 3.1rem;
+  gap: var(--space-xs);
+  align-items: stretch;
+}
+
+.amount-step-btn {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.amount-step-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .amount-input-wrap {
@@ -1425,12 +1494,11 @@ button.sync-status {
 
 .filter-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .filter-row button {
   width: 100%;
-  padding-inline: var(--space-xs);
 }
 
 .filter-row button,
@@ -3124,6 +3192,7 @@ button.sync-status {
   display: flex;
   width: 100%;
   min-height: 4rem;
+  gap: var(--space-xs);
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
@@ -3135,15 +3204,32 @@ button.sync-status {
   flex: 1;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-xs);
   align-self: stretch;
-  padding: var(--space-sm) var(--space-sm) var(--space-sm) 0;
+  padding: var(--space-sm) var(--space-xs) var(--space-sm) 0;
   border: 0;
   color: var(--ink);
   background: transparent;
   text-align: start;
 }
 
-.baby-setting-main > span {
+.baby-setting-info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.baby-setting-thumb {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+}
+
+.baby-setting-info > span {
   display: grid;
   min-width: 0;
   gap: var(--space-2xs);
@@ -3151,11 +3237,26 @@ button.sync-status {
 
 .baby-setting-main strong {
   font-size: 0.78rem;
+  overflow-wrap: anywhere;
 }
 
 .baby-setting-main small {
   color: var(--ink-secondary);
   font-size: 0.68rem;
+}
+
+.baby-edit-button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 .baby-setting-main > svg {
@@ -5107,7 +5208,7 @@ html:has(.pattern-average-sheet[open]) { overflow: hidden; }
 .bottle-create-sheet .bottle-entry-controls { min-width: 0; margin: 0; padding: 0; border: 0; }
 .bottle-create-sheet .entry-heading { padding-bottom: 16px; }
 .bottle-create-sheet .entry-heading p { font-size: .75rem; line-height: 1.45; }
-.bottle-create-sheet :is(.amount-choice legend, .milk-type-choice legend, .amount-field > span:first-child, .bottle-duration-fields legend, .unknown-amount, .entry-close) { font-size: .75rem; }
+.bottle-create-sheet :is(.amount-choice legend, .milk-type-choice legend, .amount-field > label:first-child, .bottle-duration-fields legend, .unknown-amount, .entry-close) { font-size: .75rem; }
 .bottle-create-sheet .amount-chips button.active {
   background: var(--primary-soft); color: var(--primary-strong); box-shadow: inset 0 0 0 1px var(--primary-mark);
 }

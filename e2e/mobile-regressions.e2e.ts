@@ -1115,8 +1115,8 @@ test("filters every shipped timeline record category without horizontal overflow
 
   await page.getByRole("button", { name: "타임라인", exact: true }).click();
   const filters = page.locator(".filter-row button");
-  await expect(filters).toHaveCount(6);
-  expect(await page.locator(".filter-row").evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(" ").length)).toBe(3);
+  await expect(filters).toHaveCount(8);
+  expect(await page.locator(".filter-row").evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(" ").length)).toBe(4);
 
   for (const [label, selector] of [
     ["수유", ".record-bottle"],
@@ -2402,5 +2402,83 @@ test("uses three home columns and lets each solid food record be reopened from a
   await sheet.getByRole("button", { name: "닫기", exact: true }).click();
   await page.locator(".flow-solid-food-records summary").click();
   await expect(flow.getByRole("button")).toHaveCount(2);
+  await assertNoHorizontalOverflow(page);
+});
+
+test("edits baby profile, adapts bottle presets with steppers, hints last breast side, and filters solid food and supplements", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-22T15:30:00+09:00"));
+  await configureDevice(page);
+  await onboard(page);
+
+  // 1. Edit baby profile from Settings
+  await page.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.locator(".baby-edit-button").click();
+  const editBabyDialog = page.getByRole("dialog", { name: "아이 프로필 수정" });
+  await expect(editBabyDialog).toBeVisible();
+  await editBabyDialog.getByLabel("표시 이름").fill("하윤");
+  await editBabyDialog.getByLabel("출생일 · 필수").fill("2026-06-15");
+  await editBabyDialog.getByLabel("출생 시각 · 선택").fill("09:15");
+  await editBabyDialog.getByRole("button", { name: "수정 내용 저장", exact: true }).click();
+  await expect(editBabyDialog).toHaveCount(0);
+  await expect(page.locator(".baby-setting-main strong")).toHaveText("하윤");
+  await assertNoHorizontalOverflow(page);
+
+  // 2. Record bottle 160ml via stepper, then verify dynamic presets include 160ml
+  await page.getByRole("button", { name: "홈", exact: true }).click();
+  await expect(page.locator(".baby-picker select option:checked")).toHaveText("하윤");
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  const bottleDialog = page.getByRole("dialog", { name: "젖병 수유" });
+  await bottleDialog.getByRole("button", { name: "분유", exact: true }).click();
+  await expect(bottleDialog.getByRole("button", { name: "10ml 줄이기", exact: true })).toBeDisabled();
+  await bottleDialog.locator(".amount-chips button", { hasText: "120ml" }).click();
+  for (let i = 0; i < 4; i += 1) {
+    await bottleDialog.getByRole("button", { name: "10ml 늘리기", exact: true }).click();
+  }
+  await expect(bottleDialog.getByLabel("먹은 양", { exact: true })).toHaveValue("160");
+  await bottleDialog.getByRole("button", { name: "젖병 수유 기록하기", exact: true }).click();
+  await expect(bottleDialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "젖병 수유", exact: true }).click();
+  await expect(bottleDialog.locator(".amount-chips button")).toHaveText(["40ml", "80ml", "100ml", "160ml"]);
+  await expect(bottleDialog.locator(".bottle-dynamic-hint")).toBeVisible();
+  await bottleDialog.getByRole("button", { name: "닫기", exact: true }).click();
+
+  // 3. Complete a right-side breastfeeding, then verify last-side hint recommends LEFT
+  await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
+  await page.getByRole("button", { name: "오른쪽 오른쪽부터", exact: true }).click();
+  await page.clock.setFixedTime(new Date("2026-12-22T15:35:00+09:00"));
+  await page.getByRole("button", { name: "수유 끝내기", exact: true }).click();
+  await page.getByRole("button", { name: "모유 수유 시작", exact: true }).click();
+  const breastDialog = page.getByRole("dialog", { name: "어느 쪽부터 시작할까요?" });
+  await expect(breastDialog.locator(".last-side-hint")).toContainText("오른쪽 종료");
+  await expect(breastDialog.locator(".side-start-grid button.recommended")).toContainText("다음 차례");
+  await breastDialog.getByRole("button", { name: "닫기", exact: true }).click();
+
+  // 4. Record solid food & supplement, then verify dedicated Timeline filters without overflow
+  const quick = page.locator(".quick-grid");
+  await quick.getByRole("button", { name: "이유식・간식", exact: true }).click();
+  const extraSheet = page.locator(".extra-record-sheet");
+  await extraSheet.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
+  await extraSheet.getByLabel("새 이유식・간식 이름").fill("단호박 퓌레");
+  await extraSheet.getByRole("button", { name: "추가", exact: true }).click();
+  await extraSheet.getByRole("button", { name: "단호박 퓌레", exact: true }).click();
+  await extraSheet.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(extraSheet).toHaveCount(0);
+
+  await quick.getByRole("button", { name: "영양제", exact: true }).click();
+  await extraSheet.getByRole("button", { name: "+ 종류 추가", exact: true }).click();
+  await extraSheet.getByLabel("새 영양제 이름").fill("비타민 D");
+  await extraSheet.getByRole("button", { name: "추가", exact: true }).click();
+  await extraSheet.getByRole("button", { name: "비타민 D", exact: true }).click();
+  await extraSheet.getByRole("button", { name: "기록하기", exact: true }).click();
+  await expect(extraSheet).toHaveCount(0);
+
+  await page.getByRole("button", { name: "타임라인", exact: true }).click();
+  await page.locator(".filter-row").getByRole("button", { name: "이유식・간식", exact: true }).click();
+  await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(1);
+  await expect(page.locator(".timeline-date-group .record-solid-food")).toContainText("단호박 퓌레");
+  await page.locator(".filter-row").getByRole("button", { name: "영양제", exact: true }).click();
+  await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(1);
+  await expect(page.locator(".timeline-date-group .record-supplement")).toContainText("비타민 D");
   await assertNoHorizontalOverflow(page);
 });

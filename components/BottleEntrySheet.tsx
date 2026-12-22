@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import type { Locale, MilkType } from "@/lib/domain";
 import { bottleDurationFromParts, MAX_BOTTLE_FEEDING_DURATION_SECONDS } from "@/lib/bottle-duration";
+import { DEFAULT_BOTTLE_PRESETS } from "@/lib/feeding-hints";
 import { BottleIcon, CheckIcon } from "./Icons";
 import { appCopy } from "./record-display";
 
@@ -23,11 +24,24 @@ const bottleDraftCopy = {
   },
 } as const;
 
-export function BottleEntrySheet({ locale, profileChanged, onClose, onSave }: {
-  locale: Locale; profileChanged: boolean; onClose: () => void; onSave: (input: BottleDraft) => Promise<void>;
+export function BottleEntrySheet({
+  locale,
+  profileChanged,
+  quickAmounts = DEFAULT_BOTTLE_PRESETS,
+  isDynamicAmounts = false,
+  onClose,
+  onSave,
+}: {
+  locale: Locale;
+  profileChanged: boolean;
+  quickAmounts?: readonly number[];
+  isDynamicAmounts?: boolean;
+  onClose: () => void;
+  onSave: (input: BottleDraft) => Promise<void>;
 }) {
   const t = appCopy[locale];
   const c = bottleDraftCopy[locale];
+  const amountInputId = useId();
   const [milkType, setMilkType] = useState<MilkType | null>(null);
   const [amount, setAmount] = useState("");
   const [unknown, setUnknown] = useState(false);
@@ -105,6 +119,17 @@ export function BottleEntrySheet({ locale, profileChanged, onClose, onSave }: {
     }
   }
 
+  const numericAmount = amount === "" ? Number.NaN : Number(amount);
+  const canStepDown = !unknown && Number.isFinite(numericAmount) && numericAmount > 0;
+  const canStepUp = !unknown && (!Number.isFinite(numericAmount) || numericAmount < 9_990);
+
+  function stepAmount(delta: number) {
+    const base = Number.isFinite(numericAmount) && numericAmount >= 0 ? Math.round(numericAmount) : 0;
+    const next = Math.max(0, Math.min(9_990, base + delta));
+    setAmount(String(next));
+    setUnknown(false);
+  }
+
   return <div className="entry-backdrop">
     <button className="bottle-entry-dismiss-layer" type="button" tabIndex={-1} aria-hidden="true"
       onMouseDown={(event) => event.preventDefault()} onClick={requestClose} />
@@ -120,12 +145,16 @@ export function BottleEntrySheet({ locale, profileChanged, onClose, onSave }: {
             <button type="button" ref={firstChoice} autoFocus className={milkType === "FORMULA" ? "active" : ""} aria-pressed={milkType === "FORMULA"} onClick={() => setMilkType("FORMULA")}>{t.formula}</button>
             <button type="button" className={milkType === "EXPRESSED_BREAST_MILK" ? "active" : ""} aria-pressed={milkType === "EXPRESSED_BREAST_MILK"} onClick={() => setMilkType("EXPRESSED_BREAST_MILK")}>{t.expressedMilk}</button>
           </div></fieldset>
-          <fieldset className="amount-choice"><legend>{t.quickAmount}</legend><div className="amount-chips">
-            {[40, 80, 100, 120].map((ml) => <button type="button" key={ml} className={!unknown && amount === String(ml) ? "active" : ""} aria-pressed={!unknown && amount === String(ml)} onClick={() => { setAmount(String(ml)); setUnknown(false); }}>{ml}<span>ml</span></button>)}
+          <fieldset className="amount-choice"><legend>{t.quickAmount}{isDynamicAmounts && <span className="bottle-dynamic-hint">{locale === "ko" ? " · 최근 섭취량" : "・最近の量"}</span>}</legend><div className="amount-chips">
+            {quickAmounts.map((ml) => <button type="button" key={ml} className={!unknown && amount === String(ml) ? "active" : ""} aria-pressed={!unknown && amount === String(ml)} onClick={() => { setAmount(String(ml)); setUnknown(false); }}>{ml}<span>ml</span></button>)}
           </div></fieldset>
-          <label className="amount-field"><span>{t.amountLabel}</span><span className="amount-input-wrap">
-            <input type="number" inputMode="decimal" min="0" step="1" aria-label={t.amountLabel} value={unknown ? "" : amount} disabled={unknown} placeholder="0" onChange={(event) => { setAmount(event.target.value); setUnknown(false); }} /><b>ml</b>
-          </span></label>
+          <div className="amount-field"><label htmlFor={amountInputId}>{t.amountLabel}</label><div className="amount-stepper-row">
+            <button type="button" className="amount-step-btn" aria-label={locale === "ko" ? "10ml 줄이기" : "10ml減らす"} disabled={!canStepDown} onClick={() => stepAmount(-10)}>-10</button>
+            <span className="amount-input-wrap">
+              <input id={amountInputId} type="number" inputMode="decimal" min="0" step="1" aria-label={t.amountLabel} value={unknown ? "" : amount} disabled={unknown} placeholder="0" onChange={(event) => { setAmount(event.target.value); setUnknown(false); }} /><b>ml</b>
+            </span>
+            <button type="button" className="amount-step-btn" aria-label={locale === "ko" ? "10ml 늘리기" : "10ml増やす"} disabled={!canStepUp} onClick={() => stepAmount(10)}>+10</button>
+          </div></div>
           <button className={unknown ? "unknown-amount active" : "unknown-amount"} type="button" aria-pressed={unknown} onClick={() => { setUnknown(!unknown); setAmount(""); }}><span>{unknown && <CheckIcon />}</span>{t.amountUnknown}</button>
           <BottleDurationFields compact locale={locale} minutes={minutes} setMinutes={setMinutes} seconds={seconds} setSeconds={setSeconds} />
         </fieldset>

@@ -3,7 +3,7 @@
 import { liveQuery } from "dexie";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CareRepository } from "./care-repository";
-import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "./domain";
+import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateBabyInput, UpdateEventInput } from "./domain";
 import { LOCAL_SCOPE_ID } from "./domain";
 import { getBebeStatDatabase } from "./device-database";
 import { requestPersistentStorage } from "./storage-persistence";
@@ -81,6 +81,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
   const actions = useMemo(() => ({
     clearError: () => setError(null),
     createBaby: (input: CreateBabyInput) => run((repository) => repository.createBaby(input)),
+    updateBaby: (input: UpdateBabyInput) => run((repository) => repository.updateBaby(input)),
     setActiveBaby: (babyId: string) => run((repository) => repository.setActiveBaby(babyId), true, false),
     saveFeedingIntervals: (...args: Parameters<CareRepository["saveFeedingIntervals"]>) => run((repository) => repository.saveFeedingIntervals(...args), false),
     archiveBaby: (babyId: string) => run((repository) => repository.archiveBaby(babyId)),

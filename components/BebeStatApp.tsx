@@ -15,6 +15,7 @@ import { rangesOverlap, recordingIncompleteRanges, RECORDING_INCOMPLETE_WINDOW_M
 import type { AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import { feedingIntervalsForBaby, nextFeedingEstimate } from "@/lib/next-feeding";
+import { dynamicBottlePresets, lastCompletedBreastSide } from "@/lib/feeding-hints";
 import { bottleDurationFromParts } from "@/lib/bottle-duration";
 import { useCareData } from "@/lib/use-care-data";
 import { completedSleepEndTimes } from "@/lib/last-wake";
@@ -39,7 +40,7 @@ import {
   SystemThemeIcon,
   TimelineIcon,
 } from "./Icons";
-import { AddBabySheet, AppShell, BreastStartSheet, Onboarding, ReleaseNotesSheet } from "./AppDialogs";
+import { AddBabySheet, AppShell, BreastStartSheet, EditBabySheet, Onboarding, ReleaseNotesSheet } from "./AppDialogs";
 import { BottleEntrySheet, type BottleDraft } from "./BottleEntrySheet";
 import { DataIssuesView } from "./DataIssuesView";
 import { DevelopmentGuidesView } from "./DevelopmentGuidesView";
@@ -58,7 +59,7 @@ import { isExtraEventType } from "@/lib/extra-record";
 
 type View = "home" | "timer" | "timeline" | "analysis" | "development" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | "release-notes" | ExtraRecord["kind"] | null;
-type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation";
+type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation" | "solid_food" | "supplement";
 type Snackbar = { message: string; action?: string; onAction?: () => void; dismissOnNavigate?: boolean };
 type FamilyInvite = { code: string; expiresAt: string; invitedEmail: string };
 
@@ -69,6 +70,8 @@ const filterEventTypes: Record<Exclude<Filter, "all">, CareEvent["eventType"]> =
   sleep: "SLEEP",
   measurement: "MEASUREMENT",
   observation: "OBSERVATION",
+  solid_food: "SOLID_FOOD",
+  supplement: "SUPPLEMENT",
 };
 
 export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = null, familyRecorders = [], authEmail = "", role = null, onCreateInvite, onSignOut }: { appVersion: string; scopeId?: string; actorId?: string | null; familyRecorders?: FamilyRecorder[]; authEmail?: string; role?: FamilyRole | null; onCreateInvite?: (email: string) => Promise<FamilyInvite>; onSignOut?: () => Promise<void> }) {
@@ -93,6 +96,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const [entrySheet, setEntrySheet] = useState<EntrySheet>(null);
   const [outfitProposal, setOutfitProposal] = useState<OutfitProposal | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingBaby, setEditingBaby] = useState<Baby | null>(null);
   const [snackbar, setSnackbar] = useState<Snackbar | null>(null);
   const [bottleOwner, setBottleOwner] = useState<{ scopeId: string; babyId: string } | null>(null);
   const [babyName, setBabyName] = useState("");
@@ -145,7 +149,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     return () => document.removeEventListener("keydown", clearPointerFocus, true);
   }, []);
   const currentOutfitProposal = view === "home" && outfitProposal?.scopeId === scopeId && outfitProposal.babyId === activeBaby?.id ? outfitProposal : null;
-  useEntrySheetBehavior(entrySheet !== null || editingId !== null || currentOutfitProposal !== null || openPhotoCrop !== null || openPhotoPreview);
+  useEntrySheetBehavior(entrySheet !== null || editingId !== null || editingBaby !== null || currentOutfitProposal !== null || openPhotoCrop !== null || openPhotoPreview);
   const timelineWindowKey = `${activeBaby?.id ?? "none"}:${filter}`;
   const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
   const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
@@ -179,6 +183,12 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const nextFeeding = useMemo(() => activeBaby
     ? nextFeedingEstimate(data.snapshot, activeBaby.id, tick, feedingIntervalsForBaby(data.snapshot.feedingIntervals, activeBaby.id))
     : null, [activeBaby, data.snapshot, tick]);
+  const bottlePresets = useMemo(() => activeBaby
+    ? dynamicBottlePresets(data.snapshot.events, data.snapshot.feedingDetails, activeBaby.id, validationNow)
+    : null, [activeBaby, data.snapshot.events, data.snapshot.feedingDetails, validationNow]);
+  const lastBreastSide = useMemo(() => activeBaby
+    ? lastCompletedBreastSide(data.snapshot.events, data.snapshot.feedingDetails, data.snapshot.feedingSegments, activeBaby.id)
+    : null, [activeBaby, data.snapshot.events, data.snapshot.feedingDetails, data.snapshot.feedingSegments]);
   const validationIssues = useMemo(() => getCareValidationIssues(data.snapshot, validationNow), [data.snapshot, validationNow]);
   const attentionCount = validationIssues.length;
   const syncLabel = attentionCount > 0 ? (locale === "ko" ? `확인 필요 ${attentionCount}건` : `要確認 ${attentionCount}件`)
@@ -263,13 +273,13 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }, [snackbar]);
 
   useEffect(() => {
-    if (entrySheet === "bottle" || (!entrySheet && !editingId)) return;
+    if (entrySheet === "bottle" || (!entrySheet && !editingId && !editingBaby)) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setEntrySheet(null); setEditingId(null); }
+      if (event.key === "Escape") { setEntrySheet(null); setEditingId(null); setEditingBaby(null); }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [editingId, entrySheet]);
+  }, [editingBaby, editingId, entrySheet]);
 
   const { finishBreastFeeding } = data;
   const { activeTimers } = data.snapshot;
@@ -608,6 +618,8 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
               ["sleep", t.sleepFilter],
               ["measurement", t.measurementFilter],
               ["observation", t.observationFilter],
+              ["solid_food", extraRecordTitle("SOLID_FOOD", locale)],
+              ["supplement", extraRecordTitle("SUPPLEMENT", locale)],
             ] as const).map(([value, label]) => <button key={value} className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => { setFilter(value); setExpandedRecord(null); }}>{label}</button>)}
           </div>
           <p className="timeline-range-label">{locale === "ko" ? `최근 ${timelineWindowDays}일` : `直近${timelineWindowDays}日間`}</p>
@@ -665,7 +677,17 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
               const lastBaby = data.snapshot.babies.length <= 1;
               return <div className="baby-setting-item" key={baby.id}>
                 <div className="baby-setting-row">
-                  <button className={`baby-setting-main${baby.id === activeBaby.id ? " active" : ""}`} onClick={() => void data.setActiveBaby(baby.id)}><span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>{baby.id === activeBaby.id && <CheckIcon />}</button>
+                  <button className={`baby-setting-main${baby.id === activeBaby.id ? " active" : ""}`} onClick={() => void data.setActiveBaby(baby.id)}>
+                    <span className="baby-setting-info">
+                      {baby.id === activeBaby.id && photo.url && (
+                        /* eslint-disable-next-line @next/next/no-img-element -- authenticated, transient Blob not an optimizer route */
+                        <img className="baby-setting-thumb" src={photo.url} width={30} height={30} alt="" />
+                      )}
+                      <span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>
+                    </span>
+                    {baby.id === activeBaby.id && <CheckIcon />}
+                  </button>
+                  <button className="baby-edit-button" type="button" onClick={() => setEditingBaby(baby)}>{locale === "ko" ? "수정" : "編集"}</button>
                   {role === "owner" && <button className="baby-remove-button" type="button" disabled={lastBaby} title={lastBaby ? (locale === "ko" ? "마지막 아이는 삭제할 수 없어요" : "最後の赤ちゃんは削除できません") : undefined} onClick={() => setBabyDeleteConfirm(confirmingDelete ? null : baby.id)}>{locale === "ko" ? "삭제" : "削除"}</button>}
                 </div>
                 {canEditPhoto && baby.id === activeBaby.id && <div className="child-photo-controls">
@@ -780,7 +802,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         <button className={view === "settings" ? "active" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button>
       </nav>}
 
-      {entrySheet === "bottle" && bottleOwner?.scopeId === scopeId && <BottleEntrySheet locale={locale} profileChanged={bottleOwner.babyId !== activeBaby.id} onSave={saveBottle} onClose={closeBottleEntry} />}
+      {entrySheet === "bottle" && bottleOwner?.scopeId === scopeId && <BottleEntrySheet locale={locale} profileChanged={bottleOwner.babyId !== activeBaby.id} quickAmounts={bottlePresets?.amounts} isDynamicAmounts={bottlePresets?.isDynamic} onSave={saveBottle} onClose={closeBottleEntry} />}
       {openPhotoCrop && <ChildPhotoSheet key={photoKey}
         file={openPhotoCrop.file} name={activeBaby.displayName} locale={locale} linked={Boolean(photoFamily)}
         onClose={() => setPhotoCrop(null)} onSave={async (blob) => {
@@ -790,8 +812,13 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
       {openPhotoPreview && photo.url && <ChildPhotoViewerModal key={`${photoKey}:${photo.url}`}
         url={photo.url} name={activeBaby.displayName} ageLabel={babyAgeLabel(activeBaby, locale)} locale={locale}
         onClose={() => setPhotoPreview(null)} />}
-      {entrySheet === "breast" && <BreastStartSheet locale={locale} onStartTimer={(side) => void startTimer(side)} onClose={() => setEntrySheet(null)} />}
+      {entrySheet === "breast" && <BreastStartSheet locale={locale} lastSide={lastBreastSide} now={tick} onStartTimer={(side) => void startTimer(side)} onClose={() => setEntrySheet(null)} />}
       {entrySheet === "baby" && <AddBabySheet locale={locale} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
+      {editingBaby && <EditBabySheet key={editingBaby.id} baby={editingBaby} locale={locale} onClose={() => setEditingBaby(null)} onSave={async (input) => {
+        await data.updateBaby(input);
+        setEditingBaby(null);
+        showSimpleSaved(locale === "ko" ? "아이 프로필을 수정했어요" : "赤ちゃんのプロフィールを更新しました");
+      }} />}
       {isExtraEventType(entrySheet) && <ExtraRecordSheet key={`${activeBaby.id}:${entrySheet}`}
         locale={locale} baby={activeBaby} kind={entrySheet}
         supplementHistory={entrySheet === "SUPPLEMENT" ? { events: babyEvents, blockedIds: data.snapshot.blockedExtraEventIds, now: tick } : undefined}

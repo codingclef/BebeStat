@@ -211,6 +211,13 @@ export type CreateBabyInput = {
   birthTime?: string | null;
 };
 
+export type UpdateBabyInput = {
+  babyId: string;
+  displayName: string;
+  birthDate: string;
+  birthTime?: string | null;
+};
+
 export type RecordBottleInput = {
   babyId: string;
   occurredAt: string;

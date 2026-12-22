@@ -4,13 +4,14 @@ import Image from "next/image";
 import { useState, type ReactNode } from "react";
 import appIcon from "@/public/bebestat-icon-192.png";
 import type { Theme } from "@/lib/device-preferences";
-import { LOCAL_SCOPE_ID, type Locale } from "@/lib/domain";
+import { LOCAL_SCOPE_ID, type Baby, type Locale } from "@/lib/domain";
+import type { LastBreastSide } from "@/lib/feeding-hints";
 import type { RestoreLocalBackupResult } from "@/lib/local-backup";
 import { releaseNotes } from "@/lib/release-notes";
 import { localDateKey } from "@/lib/time";
 import { BackupRestorePanel } from "./BackupRestorePanel";
 import { ClockIcon, PlusIcon } from "./Icons";
-import { appCopy } from "./record-display";
+import { appCopy, homeSummaryTime } from "./record-display";
 
 export function AppShell({ theme, children }: { theme: Theme; children: ReactNode }) {
   return (
@@ -89,24 +90,107 @@ export function ReleaseNotesSheet({ locale, onClose }: { locale: Locale; onClose
 
 export function BreastStartSheet({
   locale,
+  lastSide = null,
+  now,
   onStartTimer,
   onClose,
 }: {
   locale: Locale;
+  lastSide?: LastBreastSide | null;
+  now?: number;
   onStartTimer: (side: "LEFT" | "RIGHT") => void;
   onClose: () => void;
 }) {
   const t = appCopy[locale];
+  const lastEndedLabel = lastSide && now !== undefined ? homeSummaryTime(lastSide.endedAt, now, locale) : "";
+  const lastEndedToday = lastSide && now !== undefined && localDateKey(lastSide.endedAt) === localDateKey(now);
+  const lastTimeText = lastEndedLabel
+    ? (lastEndedToday ? `${t.today} ${lastEndedLabel}` : lastEndedLabel)
+    : "";
+  const endedSideText = lastSide
+    ? (lastSide.side === "LEFT"
+      ? (locale === "ko" ? "왼쪽 종료" : "左側で終了")
+      : (locale === "ko" ? "오른쪽 종료" : "右側で終了"))
+    : "";
+  const nextBadge = locale === "ko" ? "다음 차례" : "次のおすすめ";
   return (
     <div className="entry-backdrop" onMouseDown={onClose}>
       <section className="entry-sheet" role="dialog" aria-modal="true" aria-labelledby="entry-sheet-title" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
         <span className="entry-sheet-handle" aria-hidden="true" />
         <button className="entry-close" onClick={onClose}>{t.close}</button>
         <div className="entry-heading"><span className="entry-icon"><ClockIcon /></span><div><h2 id="entry-sheet-title">{t.breastSideTitle}</h2><p>{t.breastSideHelp}</p></div></div>
+        {lastSide && (
+          <p className="last-side-hint">
+            <span>{locale === "ko" ? (lastTimeText ? `직전 수유 · ${lastTimeText}` : "직전 수유") : (lastTimeText ? `前回の授乳・${lastTimeText}` : "前回の授乳")}</span>
+            <strong>{endedSideText}</strong>
+          </p>
+        )}
         <div className="side-start-grid">
-          <button autoFocus onClick={() => onStartTimer("LEFT")}><span>{t.left}</span><strong>{t.startLeft}</strong></button>
-          <button onClick={() => onStartTimer("RIGHT")}><span>{t.right}</span><strong>{t.startRight}</strong></button>
+          <button autoFocus className={lastSide?.nextSide === "LEFT" ? "recommended" : undefined} onClick={() => onStartTimer("LEFT")}>
+            <span>{t.left}{lastSide?.nextSide === "LEFT" && <em className="side-next-badge">{nextBadge}</em>}</span>
+            <strong>{t.startLeft}</strong>
+          </button>
+          <button className={lastSide?.nextSide === "RIGHT" ? "recommended" : undefined} onClick={() => onStartTimer("RIGHT")}>
+            <span>{t.right}{lastSide?.nextSide === "RIGHT" && <em className="side-next-badge">{nextBadge}</em>}</span>
+            <strong>{t.startRight}</strong>
+          </button>
         </div>
+      </section>
+    </div>
+  );
+}
+
+export function EditBabySheet({
+  baby,
+  locale,
+  onSave,
+  onClose,
+}: {
+  baby: Baby;
+  locale: Locale;
+  onSave: (input: { babyId: string; displayName: string; birthDate: string; birthTime: string | null }) => Promise<void>;
+  onClose: () => void;
+}) {
+  const t = appCopy[locale];
+  const [maxBirthDate] = useState(() => localDateKey(new Date()));
+  const [displayName, setDisplayName] = useState(baby.displayName);
+  const [birthDate, setBirthDate] = useState(baby.birthDate);
+  const [birthTime, setBirthTime] = useState(baby.birthTime ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    if (busy || !birthDate) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onSave({ babyId: baby.id, displayName, birthDate, birthTime: birthTime || null });
+    } catch {
+      setError(locale === "ko" ? "아이 프로필을 수정하지 못했어요. 입력값을 확인해 주세요." : "赤ちゃんのプロフィールを更新できませんでした。入力内容をご確認ください。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="entry-backdrop" onMouseDown={onClose}>
+      <section className="entry-sheet edit-baby-sheet" role="dialog" aria-modal="true" aria-labelledby="edit-baby-title" tabIndex={-1} onMouseDown={(event) => event.stopPropagation()}>
+        <span className="entry-sheet-handle" aria-hidden="true" />
+        <button className="entry-close" type="button" onClick={onClose}>{t.close}</button>
+        <div className="entry-heading">
+          <span className="entry-icon"><PlusIcon /></span>
+          <div>
+            <h2 id="edit-baby-title">{locale === "ko" ? "아이 프로필 수정" : "赤ちゃんのプロフィールを編集"}</h2>
+            <p>{locale === "ko" ? "이름과 출생일·출생 시각을 수정할 수 있어요." : "名前と生年月日・出生時刻を編集できます。"}</p>
+          </div>
+        </div>
+        <div className="sheet-form">
+          <label><span>{locale === "ko" ? "표시 이름" : "表示名"}</span><input autoFocus maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></label>
+          <label><span>{locale === "ko" ? "출생일 · 필수" : "生年月日・必須"}</span><input type="date" required max={maxBirthDate} value={birthDate} onChange={(event) => setBirthDate(event.target.value)} /></label>
+          <label><span>{locale === "ko" ? "출생 시각 · 선택" : "出生時刻・任意"}</span><input type="time" value={birthTime} onChange={(event) => setBirthTime(event.target.value)} /></label>
+        </div>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="entry-submit" type="button" disabled={!birthDate || busy} onClick={() => void submit()}>{locale === "ko" ? "수정 내용 저장" : "変更を保存"}</button>
       </section>
     </div>
   );

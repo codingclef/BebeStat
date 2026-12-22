@@ -19,6 +19,7 @@ import type {
   RecordMeasurementInput,
   RecordObservationInput,
   SleepKind,
+  UpdateBabyInput,
   UpdateEventInput,
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
@@ -30,7 +31,7 @@ import { hasValidSleepKind, isSleepKind, sleepKindEditTime } from "./sleep-kind"
 import { extraStorageVersion, requireExtraStorage } from "./extra-storage";
 import { DEFAULT_FEEDING_INTERVALS, FEEDING_INTERVAL_KEYS, isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes } from "./next-feeding";
 import { blockedExtraEventDraft, blockedPresetDraft, cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraEventType, isExtraRecord, isSolidFoodNote, isSupplementName, latestExtraEdit, nextExtraEditTime } from "./extra-record";
-import { breastFeedingLimitReachedAt } from "./time";
+import { breastFeedingLimitReachedAt, localDateKey } from "./time";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
 
@@ -56,6 +57,29 @@ function assertBottleDuration(input: Pick<RecordBottleInput, "durationSeconds">)
 
 function assertNote(note: string | null | undefined) {
   if ((note?.length ?? 0) > 2_000) throw new Error("A record note cannot exceed 2,000 characters");
+}
+
+function assertValidBirthDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) throw new Error("Birth date is invalid");
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) {
+    throw new Error("Birth date is invalid");
+  }
+  if (value > localDateKey(Date.now())) throw new Error("Birth date cannot be in the future");
+}
+
+function normalizeBirthTime(value: string | null | undefined) {
+  if (!value) return null;
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error("Birth time is invalid");
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) throw new Error("Birth time is invalid");
+  return value;
 }
 
 export type TimelineSnapshot = Pick<CareSnapshot, "events" | "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems"> & {
@@ -424,6 +448,31 @@ export class CareRepository {
       await this.db.localMutations.add(mutation(this.scopeId, baby.id, "CREATE", "BABY", baby, null));
     });
     return baby;
+  }
+
+  async updateBaby(input: UpdateBabyInput) {
+    assertValidBirthDate(input.birthDate);
+    const birthTime = normalizeBirthTime(input.birthTime);
+    const trimmedName = input.displayName.trim();
+    if (trimmedName.length > 80) throw new Error("Baby name cannot exceed 80 characters");
+    const timestamp = await this.editTimestamp();
+    return this.db.transaction("rw", this.db.babies, this.db.localMutations, async () => {
+      const baby = await this.db.babies.get(input.babyId);
+      if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Baby not found");
+      const displayName = trimmedName || baby.displayName;
+      if (displayName.length < 1 || displayName.length > 80) throw new Error("Baby name is invalid");
+      const updatedBaby: Baby = {
+        ...baby,
+        displayName,
+        birthDate: input.birthDate,
+        birthTime,
+        version: baby.version + 1,
+        updatedAt: timestamp,
+      };
+      await this.db.babies.put(updatedBaby);
+      await this.db.localMutations.add(mutation(this.scopeId, baby.id, "UPDATE", "BABY", updatedBaby, baby.version));
+      return updatedBaby;
+    });
   }
 
   async setActiveBaby(babyId: string) {
