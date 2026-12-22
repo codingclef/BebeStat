@@ -3,7 +3,7 @@
 import Image from "next/image";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import type { Baby, CareEvent, CareSnapshot, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, Locale, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
+import type { Baby, CareEvent, DiaperAmount, DiaperDetail, ExtraRecord, FamilyRecorder, FamilyRole, FeedingDetail, FeedingSegment, HealthObservationItem, Locale, MeasurementDetail, MilkType, ObservationCode, StoolColor, StoolConsistency } from "@/lib/domain";
 import { LOCAL_SCOPE_ID } from "@/lib/domain";
 import { ChildPhotoSheet } from "@/components/ChildPhotoSheet";
 import { ChildPhotoViewerModal } from "@/components/ChildPhotoViewerModal";
@@ -124,10 +124,18 @@ const consistencyLabels: Record<StoolConsistency, { ko: string; ja: string }> = 
   FORMED: { ko: "형태 있음", ja: "形あり" }, HARD: { ko: "단단함", ja: "硬い" }, UNKNOWN: { ko: "모름", ja: "不明" },
 };
 
-function eventMaps(feedingDetails: FeedingDetail[], feedingSegments: FeedingSegment[], diaperDetails: DiaperDetail[]) {
+function eventMaps(
+  feedingDetails: FeedingDetail[],
+  feedingSegments: FeedingSegment[],
+  diaperDetails: DiaperDetail[],
+  measurementDetails: MeasurementDetail[] = [],
+  healthObservationItems: HealthObservationItem[] = [],
+) {
   return {
     feeding: new Map(feedingDetails.map((detail) => [detail.eventId, detail])),
     diapers: new Map(diaperDetails.map((detail) => [detail.eventId, detail])),
+    measurements: new Map(measurementDetails.map((detail) => [detail.eventId, detail])),
+    observations: new Map(healthObservationItems.map((detail) => [detail.eventId, detail])),
     segments: feedingSegments.reduce((map, segment) => {
       const current = map.get(segment.eventId) ?? [];
       current.push(segment);
@@ -143,7 +151,7 @@ const observationShortLabels: Record<ObservationCode, { ko: string; ja: string }
   RASH: { ko: "발진", ja: "発疹" }, OTHER: { ko: "기타 특이사항", ja: "その他の特記事項" }, RECORDING_INCOMPLETE: { ko: "기록 누락 표시", ja: "記録漏れの印" },
 };
 
-function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof eventMaps>, now = Date.now(), snapshot?: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">) {
+function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof eventMaps>, now = Date.now()) {
   if (isExtraEventType(event.eventType)) {
     const kind = event.eventType === "SOLID_FOOD" ? "solid-food" : event.eventType.toLowerCase();
     return { kind, extraKind: event.eventType, title: extraRecordTitle(event.eventType, locale), detail: extraRecordValue(event.extra) };
@@ -155,11 +163,11 @@ function recordCopy(event: CareEvent, locale: Locale, maps: ReturnType<typeof ev
     return { kind: "sleep" as const, title: kind ? sleepKindLabel(kind, locale) : copy[locale].sleepFilter, detail: event.endedAt ? duration : (locale === "ko" ? `${duration} · 수면 중` : `${duration}・睡眠中`) };
   }
   if (event.eventType === "MEASUREMENT") {
-    const detail = snapshot?.measurementDetails.find((item) => item.eventId === event.id);
+    const detail = maps.measurements.get(event.id);
     return { kind: "measurement" as const, title: detail?.kind === "WEIGHT" ? (locale === "ko" ? "체중" : "体重") : (locale === "ko" ? "체온" : "体温"), detail: detail ? `${detail.value}${detail.unit === "G" ? "g" : "°C"}` : "—" };
   }
   if (event.eventType === "OBSERVATION") {
-    const detail = snapshot?.healthObservationItems.find((item) => item.eventId === event.id);
+    const detail = maps.observations.get(event.id);
     if (detail?.code === "RECORDING_INCOMPLETE") {
       return { kind: "observation" as const, recordingIncomplete: true, title: locale === "ko" ? "기록 누락" : "記録漏れ", detail: locale === "ko" ? "비교 제외 기간" : "比較から除外する期間" };
     }
@@ -310,11 +318,17 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
   const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
   const timelineSnapshot = useTimelineData(scopeId, tick ? activeBaby?.id ?? null : null, timelineCutoff, filter === "all" ? null : filterEventTypes[filter]);
-  const timelineMaps = useMemo(() => eventMaps(timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments, timelineSnapshot.diaperDetails), [timelineSnapshot.diaperDetails, timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments]);
+  const timelineMaps = useMemo(
+    () => eventMaps(timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments, timelineSnapshot.diaperDetails, timelineSnapshot.measurementDetails, timelineSnapshot.healthObservationItems),
+    [timelineSnapshot.diaperDetails, timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments, timelineSnapshot.healthObservationItems, timelineSnapshot.measurementDetails],
+  );
   const activeTimer = data.snapshot.activeTimers.find((timer) => timer.babyId === activeBaby?.id) ?? null;
   const activeTimerId = activeTimer?.eventId ?? null;
   const activeSleep = data.snapshot.events.find((event) => event.babyId === activeBaby?.id && event.eventType === "SLEEP" && !event.endedAt) ?? null;
-  const maps = useMemo(() => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails), [data.snapshot]);
+  const maps = useMemo(
+    () => eventMaps(data.snapshot.feedingDetails, data.snapshot.feedingSegments, data.snapshot.diaperDetails, data.snapshot.measurementDetails, data.snapshot.healthObservationItems),
+    [data.snapshot],
+  );
   const babyEvents = useMemo(() => data.snapshot.events.filter((event) => event.babyId === activeBaby?.id), [activeBaby?.id, data.snapshot.events]);
   const sleepEndTimes = useMemo(() => completedSleepEndTimes(babyEvents), [babyEvents]);
   const incompleteRanges = useMemo(() => activeBaby
@@ -425,20 +439,22 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [editingId, entrySheet]);
 
+  const { finishBreastFeeding } = data;
+  const { activeTimers } = data.snapshot;
   useEffect(() => {
     const attempted = autoFinishedTimerIdsRef.current;
     for (const eventId of attempted) {
-      if (!data.snapshot.activeTimers.some((timer) => timer.eventId === eventId)) attempted.delete(eventId);
+      if (!activeTimers.some((timer) => timer.eventId === eventId)) attempted.delete(eventId);
     }
-    for (const timer of data.snapshot.activeTimers) {
+    for (const timer of activeTimers) {
       if (attempted.has(timer.eventId) || !breastFeedingLimitReachedAt(maps.segments.get(timer.eventId) ?? [], timerNow)) continue;
       // Attempt once per timer; storage errors stay visible for manual completion.
       attempted.add(timer.eventId);
-      void data.finishBreastFeeding(timer.eventId).then(() => {
+      void finishBreastFeeding(timer.eventId).then(() => {
         setSnackbar({ message: locale === "ko" ? "수유 시간이 30분이 되어 자동으로 종료하고 기록했어요." : "授乳時間が30分になったため、自動で終了して記録しました。" });
       }).catch(() => undefined);
     }
-  }, [data, locale, maps.segments, timerNow]);
+  }, [activeTimers, finishBreastFeeding, locale, maps.segments, timerNow]);
 
   function showSaved(message: string, action?: string, onAction?: () => void) {
     setSnackbar({ message, action, onAction });
@@ -612,8 +628,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     return <AppShell theme={theme}><Onboarding locale={locale} scopeId={scopeId} canRestore={role === "owner"} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onSubmit={createBaby} onRestored={syncRestoredBackup} onLocale={changeLocale} /></AppShell>;
   }
 
-  const filteredRecords = timelineSnapshot.events;
-  const visibleTimelineRecords = timelineSnapshot.events;
+  const timelineRecords = timelineSnapshot.events;
   const hasOlderTimelineRecords = timelineSnapshot.hasOlder;
   const incompleteRange = incompleteRanges.find(({ start, end }) =>
     rangesOverlap(start, end, tick - RECORDING_INCOMPLETE_WINDOW_MS, tick)) ?? null;
@@ -623,7 +638,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     && !incompleteRanges.some(({ start, end }) => rangesOverlap(start, end, wakeAt, timerNow))
     ? wakeElapsedLabel(timerNow - wakeAt, locale)
     : null;
-  const timelineGroups = groupTimelineEvents(visibleTimelineRecords, tick, locale);
+  const timelineGroups = groupTimelineEvents(timelineRecords, tick, locale);
 
   return (
     <AppShell theme={theme}>
@@ -714,7 +729,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
 
           <section className="recent-section" aria-labelledby="recent-title">
             <div className="section-heading"><p className="eyebrow" id="recent-title">{t.recent}</p><button onClick={() => navigate("timeline")}>{t.seeAll}</button></div>
-            <RecordList events={babyEvents.slice(0, 3)} locale={locale} maps={maps} snapshot={data.snapshot} familyRecorders={familyRecorders} localOnly={!remoteEnabled} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} />
+            <RecordList events={babyEvents.slice(0, 3)} locale={locale} maps={maps} familyRecorders={familyRecorders} localOnly={!remoteEnabled} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} />
             {babyEvents.length === 0 && <EmptyRecords locale={locale} />}
           </section>
         </div>
@@ -761,10 +776,9 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
           <p className="timeline-range-label">{locale === "ko" ? `최근 ${timelineWindowDays}일` : `直近${timelineWindowDays}日間`}</p>
           {timelineGroups.map((group) => <section className="timeline-date-group" key={group.key}>
             <p className="date-label">{group.label}</p>
-            <RecordList events={group.events} locale={locale} maps={timelineMaps} snapshot={timelineSnapshot} familyRecorders={familyRecorders} localOnly={!remoteEnabled} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} detailed />
+            <RecordList events={group.events} locale={locale} maps={timelineMaps} familyRecorders={familyRecorders} localOnly={!remoteEnabled} expandedRecord={expandedRecord} setExpandedRecord={setExpandedRecord} onEdit={setEditingId} now={tick} detailed />
           </section>)}
-          {filteredRecords.length === 0 && <EmptyRecords locale={locale} />}
-          {filteredRecords.length > 0 && visibleTimelineRecords.length === 0 && <p className="timeline-window-empty">{locale === "ko" ? `최근 ${timelineWindowDays}일에 해당 기록이 없어요.` : `直近${timelineWindowDays}日間に該当する記録はありません。`}</p>}
+          {timelineRecords.length === 0 && <EmptyRecords locale={locale} />}
           {hasOlderTimelineRecords && <button className="timeline-load-more" type="button" onClick={() => setTimelineWindow({ key: timelineWindowKey, days: timelineWindowDays + 7 })}>{locale === "ko" ? "이전 7일 더 보기" : "さらに前の7日間を表示"}</button>}
         </div>
       )}
@@ -1030,7 +1044,9 @@ function groupTimelineEvents(events: CareEvent[], now: number, locale: Locale) {
   const sorted = [...events].sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
   for (const event of sorted) {
     const key = localDateKey(event.occurredAt);
-    groups.set(key, [...(groups.get(key) ?? []), event]);
+    const group = groups.get(key);
+    if (group) group.push(event);
+    else groups.set(key, [event]);
   }
   return Array.from(groups, ([key, groupedEvents]) => ({
     key,
@@ -1043,13 +1059,13 @@ function timelineCutoffForDays(now: number, days: number) {
   return tokyoDayStart(now) - Math.max(0, days - 1) * TOKYO_DAY_MS;
 }
 
-function RecordList({ events, locale, maps, snapshot, familyRecorders, localOnly, expandedRecord, setExpandedRecord, onEdit, now, detailed = false }: { events: CareEvent[]; locale: Locale; maps: ReturnType<typeof eventMaps>; snapshot: Pick<CareSnapshot, "measurementDetails" | "healthObservationItems">; familyRecorders: FamilyRecorder[]; localOnly: boolean; expandedRecord: string | null; setExpandedRecord: (id: string | null) => void; onEdit: (id: string) => void; now: number; detailed?: boolean }) {
+function RecordList({ events, locale, maps, familyRecorders, localOnly, expandedRecord, setExpandedRecord, onEdit, now, detailed = false }: { events: CareEvent[]; locale: Locale; maps: ReturnType<typeof eventMaps>; familyRecorders: FamilyRecorder[]; localOnly: boolean; expandedRecord: string | null; setExpandedRecord: (id: string | null) => void; onEdit: (id: string) => void; now: number; detailed?: boolean }) {
   const t = copy[locale];
   const napNumbers = detailed ? timelineNapNumbers(events) : undefined;
   return (
     <div className="record-list">
       {events.map((event) => {
-        const display = recordCopy(event, locale, maps, now, snapshot);
+        const display = recordCopy(event, locale, maps, now);
         const isExpanded = expandedRecord === event.id;
         const { occurredAt } = event;
         const legacyRange = event.endedAt == null && display.kind === "observation" && display.recordingIncomplete

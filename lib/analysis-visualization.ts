@@ -2,7 +2,7 @@ import type { Baby, CareEvent, CareSnapshot, FeedingDetail, FeedingMethod, MilkT
 import { calculateMetrics, type RecordedMetrics } from "./analytics";
 import { isMeasurementValueValid } from "./measurement-validation";
 import { rangesOverlap, recordingIncompleteRanges } from "./recording-quality";
-import { TOKYO_DAY_MS, tokyoDayStart } from "./time";
+import { localDateKey, TOKYO_DAY_MS, tokyoDayStart } from "./time";
 import { completedSleepKind } from "./sleep-kind";
 
 export type AnalysisRange = "TODAY" | "LAST_24_HOURS" | "SEVEN_DAYS";
@@ -113,11 +113,6 @@ export type WeightScale = {
   step: number;
   ticks: number[];
 };
-
-function dayKey(timestamp: number) {
-  const shifted = new Date(timestamp + 9 * 3_600_000);
-  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
-}
 
 function rangeWindow(range: AnalysisRange, now: number) {
   if (range === "TODAY") {
@@ -295,7 +290,7 @@ function createWeek(
     }
     const dayDiapers = sortedDiapers.filter((mark) => mark.at >= start && mark.at < end);
     return {
-      key: dayKey(start), start, end, isToday, isIncomplete: incompleteRanges.length > 0, isPreApp, isAppStartDay, usableForComparison,
+      key: localDateKey(start), start, end, isToday, isIncomplete: incompleteRanges.length > 0, isPreApp, isAppStartDay, usableForComparison,
       metrics: { ...calculateMetrics(snapshot, baby.id, start, end), sleepSeconds },
       sleep: recordedSleep,
       sleepBands,

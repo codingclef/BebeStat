@@ -487,4 +487,16 @@ describe("CareRepository", () => {
     expect(await db.careEvents.count()).toBe(0);
     expect(await db.feedingDetails.get(eventId)).toBeUndefined();
   });
+
+  it("rejects cross-scope diaper updates and event deletions", async () => {
+    const baby = await createBaby();
+    const diaperId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: true, hasStool: false });
+    const otherScopeRepo = new CareRepository(db, "other-family-scope");
+
+    await expect(otherScopeRepo.addToDiaper(diaperId, "stool")).rejects.toThrow("Diaper record not found");
+    await expect(otherScopeRepo.deleteEvent(diaperId)).rejects.toThrow("Record not found");
+    await expect(otherScopeRepo.restoreEvent(diaperId)).rejects.toThrow("Record not found");
+    expect(await db.diaperDetails.get(diaperId)).toMatchObject({ hasUrine: true, hasStool: false });
+    expect((await db.careEvents.get(diaperId))?.deletedAt).toBeNull();
+  });
 });

@@ -359,7 +359,6 @@ export class CareRepository {
         events.push(event);
       }
     }
-    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
     const { feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems } = await this.detailsForEvents(events);
     const blocked = this.extraQueueStates([...extraEdits, ...foodEdits]).filter((edit) => edit.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX));
     const drafts = blocked.flatMap((edit) => {
@@ -575,7 +574,7 @@ export class CareRepository {
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", this.db.careEvents, this.db.diaperDetails, this.db.localMutations, async () => {
       const [event, detail] = await Promise.all([this.db.careEvents.get(eventId), this.db.diaperDetails.get(eventId)]);
-      if (!event || !detail || event.deletedAt) throw new Error("Diaper record not found");
+      if (!event || !detail || event.scopeId !== this.scopeId || event.deletedAt) throw new Error("Diaper record not found");
       const updatedEvent = { ...event, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event) };
       const updatedDetail = { ...detail, hasUrine: detail.hasUrine || kind === "urine", hasStool: detail.hasStool || kind === "stool" };
       await this.db.careEvents.put(updatedEvent);
@@ -1040,7 +1039,7 @@ export class CareRepository {
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", this.db.careEvents, this.db.appState, this.db.localMutations, async () => {
       const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-      if (!event) throw new Error("Record not found");
+      if (!event || event.scopeId !== this.scopeId) throw new Error("Record not found");
       const updatedEvent = { ...event, deletedAt: operation === "DELETE" ? timestamp : null, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event) };
       await this.db.careEvents.put(updatedEvent);
       if (operation === "DELETE") {
