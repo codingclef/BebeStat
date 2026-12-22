@@ -19,6 +19,7 @@ import type {
   RecordMeasurementInput,
   RecordObservationInput,
   SleepKind,
+  UpdateBabyInput,
   UpdateEventInput,
 } from "./domain";
 import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
@@ -30,7 +31,7 @@ import { hasValidSleepKind, isSleepKind, sleepKindEditTime } from "./sleep-kind"
 import { extraStorageVersion, requireExtraStorage } from "./extra-storage";
 import { DEFAULT_FEEDING_INTERVALS, FEEDING_INTERVAL_KEYS, isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes } from "./next-feeding";
 import { blockedExtraEventDraft, blockedPresetDraft, cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraEventType, isExtraRecord, isSolidFoodNote, isSupplementName, latestExtraEdit, nextExtraEditTime } from "./extra-record";
-import { breastFeedingLimitReachedAt } from "./time";
+import { breastFeedingLimitReachedAt, localDateKey } from "./time";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
 
@@ -56,6 +57,29 @@ function assertBottleDuration(input: Pick<RecordBottleInput, "durationSeconds">)
 
 function assertNote(note: string | null | undefined) {
   if ((note?.length ?? 0) > 2_000) throw new Error("A record note cannot exceed 2,000 characters");
+}
+
+function assertValidBirthDate(value: string) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) throw new Error("Birth date is invalid");
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() + 1 !== month || check.getUTCDate() !== day) {
+    throw new Error("Birth date is invalid");
+  }
+  if (value > localDateKey(Date.now())) throw new Error("Birth date cannot be in the future");
+}
+
+function normalizeBirthTime(value: string | null | undefined) {
+  if (!value) return null;
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) throw new Error("Birth time is invalid");
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) throw new Error("Birth time is invalid");
+  return value;
 }
 
 export type TimelineSnapshot = Pick<CareSnapshot, "events" | "feedingDetails" | "feedingSegments" | "diaperDetails" | "measurementDetails" | "healthObservationItems"> & {
@@ -359,7 +383,6 @@ export class CareRepository {
         events.push(event);
       }
     }
-    events.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
     const { feedingDetails, feedingSegments, diaperDetails, measurementDetails, healthObservationItems } = await this.detailsForEvents(events);
     const blocked = this.extraQueueStates([...extraEdits, ...foodEdits]).filter((edit) => edit.lastError?.startsWith(LOCAL_VALIDATION_ERROR_PREFIX));
     const drafts = blocked.flatMap((edit) => {
@@ -425,6 +448,31 @@ export class CareRepository {
       await this.db.localMutations.add(mutation(this.scopeId, baby.id, "CREATE", "BABY", baby, null));
     });
     return baby;
+  }
+
+  async updateBaby(input: UpdateBabyInput) {
+    assertValidBirthDate(input.birthDate);
+    const birthTime = normalizeBirthTime(input.birthTime);
+    const trimmedName = input.displayName.trim();
+    if (trimmedName.length > 80) throw new Error("Baby name cannot exceed 80 characters");
+    const timestamp = await this.editTimestamp();
+    return this.db.transaction("rw", this.db.babies, this.db.localMutations, async () => {
+      const baby = await this.db.babies.get(input.babyId);
+      if (!baby || baby.scopeId !== this.scopeId || baby.archivedAt) throw new Error("Baby not found");
+      const displayName = trimmedName || baby.displayName;
+      if (displayName.length < 1 || displayName.length > 80) throw new Error("Baby name is invalid");
+      const updatedBaby: Baby = {
+        ...baby,
+        displayName,
+        birthDate: input.birthDate,
+        birthTime,
+        version: baby.version + 1,
+        updatedAt: timestamp,
+      };
+      await this.db.babies.put(updatedBaby);
+      await this.db.localMutations.add(mutation(this.scopeId, baby.id, "UPDATE", "BABY", updatedBaby, baby.version));
+      return updatedBaby;
+    });
   }
 
   async setActiveBaby(babyId: string) {
@@ -575,7 +623,7 @@ export class CareRepository {
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", this.db.careEvents, this.db.diaperDetails, this.db.localMutations, async () => {
       const [event, detail] = await Promise.all([this.db.careEvents.get(eventId), this.db.diaperDetails.get(eventId)]);
-      if (!event || !detail || event.deletedAt) throw new Error("Diaper record not found");
+      if (!event || !detail || event.scopeId !== this.scopeId || event.deletedAt) throw new Error("Diaper record not found");
       const updatedEvent = { ...event, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event) };
       const updatedDetail = { ...detail, hasUrine: detail.hasUrine || kind === "urine", hasStool: detail.hasStool || kind === "stool" };
       await this.db.careEvents.put(updatedEvent);
@@ -808,61 +856,62 @@ export class CareRepository {
     return event.id;
   }
 
-  async switchBreastSide(eventId: string, side: "LEFT" | "RIGHT", requestedAt?: string) {
+  private async mutateActiveBreastTimer(
+    eventId: string,
+    requestedAt: string | undefined,
+    options: { requireEvent?: boolean },
+    apply: (context: { timer: ActiveTimer; at: string }) => Promise<{
+      timer: ActiveTimer;
+      mutationPayload: Record<string, unknown>;
+    } | null>,
+  ) {
     if (requestedAt) assertEventTimestamp(requestedAt);
     return this.enqueueFeedingTimerOperation(eventId, async () => {
       const at = requestedAt ?? await this.editTimestamp();
       await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
         const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-        if (!event) throw new Error("Feeding timer not found");
+        if (!event) {
+          if (options.requireEvent) throw new Error("Feeding timer not found");
+          return;
+        }
         const timer = state.activeTimers.find((item) => item.eventId === eventId);
-        if (!timer || timer.activeSide === side) return;
-        const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
-        const open = segments.find((segment) => !segment.endedAt);
-        if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
-        await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
-        const updatedTimer = { ...timer, activeSide: side, paused: false };
+        if (!timer) return;
+        const result = await apply({ timer, at });
+        if (!result) return;
         const updatedEvent = { ...event, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
         await this.db.careEvents.put(updatedEvent);
-        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? updatedTimer : item), updatedAt: at });
-        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { activeSide: side, paused: false }, event.version));
+        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? result.timer : item), updatedAt: at });
+        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", result.mutationPayload, event.version));
       });
+    });
+  }
+
+  async switchBreastSide(eventId: string, side: "LEFT" | "RIGHT", requestedAt?: string) {
+    return this.mutateActiveBreastTimer(eventId, requestedAt, { requireEvent: true }, async ({ timer, at }) => {
+      if (timer.activeSide === side) return null;
+      const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
+      const open = segments.find((segment) => !segment.endedAt);
+      if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
+      await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
+      return { timer: { ...timer, activeSide: side, paused: false }, mutationPayload: { activeSide: side, paused: false } };
     });
   }
 
   async pauseBreastFeeding(eventId: string, requestedAt?: string) {
-    if (requestedAt) assertEventTimestamp(requestedAt);
-    return this.enqueueFeedingTimerOperation(eventId, async () => {
-      const at = requestedAt ?? await this.editTimestamp();
-      await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
-        const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-        const timer = state.activeTimers.find((item) => item.eventId === eventId);
-        if (!event || !timer || timer.paused) return;
-        const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
-        const open = segments.find((segment) => !segment.endedAt);
-        if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
-        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
-        await this.db.careEvents.put(updatedEvent);
-        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: true } : item), updatedAt: at });
-        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: true }, event.version));
-      });
+    return this.mutateActiveBreastTimer(eventId, requestedAt, {}, async ({ timer, at }) => {
+      if (timer.paused) return null;
+      const segments = await this.db.feedingSegments.where("eventId").equals(eventId).toArray();
+      const open = segments.find((segment) => !segment.endedAt);
+      if (open) await this.db.feedingSegments.put({ ...open, endedAt: at });
+      return { timer: { ...timer, paused: true }, mutationPayload: { paused: true } };
     });
   }
 
   async resumeBreastFeeding(eventId: string, requestedAt?: string) {
-    if (requestedAt) assertEventTimestamp(requestedAt);
-    return this.enqueueFeedingTimerOperation(eventId, async () => {
-      const at = requestedAt ?? await this.editTimestamp();
-      await this.db.transaction("rw", this.db.careEvents, this.db.feedingSegments, this.db.appState, this.db.localMutations, async () => {
-        const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-        const timer = state.activeTimers.find((item) => item.eventId === eventId);
-        if (!event || !timer || !timer.paused) return;
-        await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side: timer.activeSide, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
-        const updatedEvent = { ...event, version: event.version + 1, updatedAt: at, updatedBy: this.editedBy(event) };
-        await this.db.careEvents.put(updatedEvent);
-        await this.db.appState.put({ ...state, activeTimers: state.activeTimers.map((item) => item.eventId === eventId ? { ...item, paused: false } : item), updatedAt: at });
-        await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { paused: false }, event.version));
-      });
+    return this.mutateActiveBreastTimer(eventId, requestedAt, {}, async ({ timer, at }) => {
+      if (!timer.paused) return null;
+      await this.db.feedingSegments.add({ id: createUuidV7(), eventId, side: timer.activeSide, startedAt: at, endedAt: null, sequence: await nextSequence(this.db.feedingSegments, eventId) });
+      return { timer: { ...timer, paused: false }, mutationPayload: { paused: false } };
     });
   }
 
@@ -890,6 +939,42 @@ export class CareRepository {
         await this.db.localMutations.add(mutation(this.scopeId, eventId, "UPDATE", "CARE_EVENT", { endedAt }, event.version));
       });
     });
+  }
+
+  private async rebuildBreastSegments(
+    eventId: string,
+    occurredAt: string,
+    segments: NonNullable<UpdateEventInput["breast"]>["segments"],
+  ) {
+    const requestedSegments = segments
+      .map((segment) => ({ ...segment, durationSeconds: Math.round(segment.durationSeconds) }))
+      .filter((segment) => Number.isFinite(segment.durationSeconds) && segment.durationSeconds > 0);
+    if (requestedSegments.length === 0) throw new Error("A breast feeding record needs at least one timed segment");
+    const existingSegments = await this.db.feedingSegments.where("eventId").equals(eventId).sortBy("sequence");
+    const preservedGaps = existingSegments.map((segment, index) => {
+      if (index === 0) return 0;
+      const previousEnd = existingSegments[index - 1].endedAt;
+      return previousEnd ? Math.max(0, new Date(segment.startedAt).getTime() - new Date(previousEnd).getTime()) : 0;
+    });
+    let cursor = new Date(occurredAt).getTime();
+    const rebuiltBreastSegments: FeedingSegment[] = requestedSegments.map((segment, index) => {
+      cursor += preservedGaps[index] ?? 0;
+      const startedAt = new Date(cursor).toISOString();
+      cursor += segment.durationSeconds * 1000;
+      return {
+        id: existingSegments[index]?.id ?? createUuidV7(),
+        eventId,
+        side: segment.side,
+        startedAt,
+        endedAt: new Date(cursor).toISOString(),
+        sequence: index + 1,
+      };
+    });
+    const retainedIds = new Set(rebuiltBreastSegments.map((segment) => segment.id));
+    const removedIds = existingSegments.filter((segment) => !retainedIds.has(segment.id)).map((segment) => segment.id);
+    if (removedIds.length > 0) await this.db.feedingSegments.bulkDelete(removedIds);
+    await this.db.feedingSegments.bulkPut(rebuiltBreastSegments);
+    return { rebuiltBreastSegments, endedAt: new Date(cursor).toISOString() };
   }
 
   async updateEvent(input: UpdateEventInput) {
@@ -937,35 +1022,9 @@ export class CareRepository {
       let rebuiltBreastSegments: FeedingSegment[] | undefined;
       if (feedingDetail?.method === "BREAST" && input.breast) {
         if (activeTimer) throw new Error("Finish the active timer before editing feeding segments");
-        const requestedSegments = input.breast.segments
-          .map((segment) => ({ ...segment, durationSeconds: Math.round(segment.durationSeconds) }))
-          .filter((segment) => Number.isFinite(segment.durationSeconds) && segment.durationSeconds > 0);
-        if (requestedSegments.length === 0) throw new Error("A breast feeding record needs at least one timed segment");
-        const existingSegments = await this.db.feedingSegments.where("eventId").equals(event.id).sortBy("sequence");
-        const preservedGaps = existingSegments.map((segment, index) => {
-          if (index === 0) return 0;
-          const previousEnd = existingSegments[index - 1].endedAt;
-          return previousEnd ? Math.max(0, new Date(segment.startedAt).getTime() - new Date(previousEnd).getTime()) : 0;
-        });
-        let cursor = new Date(input.occurredAt).getTime();
-        rebuiltBreastSegments = requestedSegments.map((segment, index) => {
-          cursor += preservedGaps[index] ?? 0;
-          const startedAt = new Date(cursor).toISOString();
-          cursor += segment.durationSeconds * 1000;
-          return {
-            id: existingSegments[index]?.id ?? createUuidV7(),
-            eventId: event.id,
-            side: segment.side,
-            startedAt,
-            endedAt: new Date(cursor).toISOString(),
-            sequence: index + 1,
-          };
-        });
-        const retainedIds = new Set(rebuiltBreastSegments.map((segment) => segment.id));
-        const removedIds = existingSegments.filter((segment) => !retainedIds.has(segment.id)).map((segment) => segment.id);
-        if (removedIds.length > 0) await this.db.feedingSegments.bulkDelete(removedIds);
-        await this.db.feedingSegments.bulkPut(rebuiltBreastSegments);
-        shiftedEndedAt = new Date(cursor).toISOString();
+        const rebuilt = await this.rebuildBreastSegments(event.id, input.occurredAt, input.breast.segments);
+        rebuiltBreastSegments = rebuilt.rebuiltBreastSegments;
+        shiftedEndedAt = rebuilt.endedAt;
       } else if (feedingDetail?.method === "BREAST" && occurredDelta !== 0) {
         const segments = await this.db.feedingSegments.where("eventId").equals(event.id).toArray();
         await this.db.feedingSegments.bulkPut(segments.map((segment) => ({
@@ -1040,7 +1099,7 @@ export class CareRepository {
     const timestamp = await this.editTimestamp();
     await this.db.transaction("rw", this.db.careEvents, this.db.appState, this.db.localMutations, async () => {
       const [event, state] = await Promise.all([this.db.careEvents.get(eventId), this.appState()]);
-      if (!event) throw new Error("Record not found");
+      if (!event || event.scopeId !== this.scopeId) throw new Error("Record not found");
       const updatedEvent = { ...event, deletedAt: operation === "DELETE" ? timestamp : null, version: event.version + 1, updatedAt: timestamp, updatedBy: this.editedBy(event) };
       await this.db.careEvents.put(updatedEvent);
       if (operation === "DELETE") {

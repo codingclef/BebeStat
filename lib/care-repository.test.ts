@@ -487,4 +487,42 @@ describe("CareRepository", () => {
     expect(await db.careEvents.count()).toBe(0);
     expect(await db.feedingDetails.get(eventId)).toBeUndefined();
   });
+
+  it("rejects cross-scope diaper updates and event deletions", async () => {
+    const baby = await createBaby();
+    const diaperId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: true, hasStool: false });
+    const otherScopeRepo = new CareRepository(db, "other-family-scope");
+
+    await expect(otherScopeRepo.addToDiaper(diaperId, "stool")).rejects.toThrow("Diaper record not found");
+    await expect(otherScopeRepo.deleteEvent(diaperId)).rejects.toThrow("Record not found");
+    await expect(otherScopeRepo.restoreEvent(diaperId)).rejects.toThrow("Record not found");
+    expect(await db.diaperDetails.get(diaperId)).toMatchObject({ hasUrine: true, hasStool: false });
+    expect((await db.careEvents.get(diaperId))?.deletedAt).toBeNull();
+  });
+
+  it("updates a baby profile and queues an UPDATE BABY mutation while rejecting invalid inputs", async () => {
+    const baby = await createBaby("하루");
+    const updated = await repository.updateBaby({
+      babyId: baby.id,
+      displayName: " 하윤 ",
+      birthDate: "2026-08-19",
+      birthTime: "09:15",
+    });
+
+    expect(updated).toMatchObject({
+      id: baby.id,
+      displayName: "하윤",
+      birthDate: "2026-08-19",
+      birthTime: "09:15",
+      version: 2,
+    });
+    const babyMutations = await db.localMutations.where("entityId").equals(baby.id).sortBy("createdAt");
+    expect(babyMutations.at(-1)).toMatchObject({ operation: "UPDATE", entityType: "BABY", baseVersion: 1 });
+
+    await expect(repository.updateBaby({ babyId: baby.id, displayName: "하윤", birthDate: "2026-02-30", birthTime: null })).rejects.toThrow("Birth date");
+    await expect(repository.updateBaby({ babyId: baby.id, displayName: "하윤", birthDate: "2026-08-19", birthTime: "25:00" })).rejects.toThrow("Birth time");
+    await expect(repository.updateBaby({ babyId: baby.id, displayName: "a".repeat(81), birthDate: "2026-08-19", birthTime: null })).rejects.toThrow("80");
+    const otherScopeRepo = new CareRepository(db, "other-family-scope");
+    await expect(otherScopeRepo.updateBaby({ babyId: baby.id, displayName: "다른 이름", birthDate: "2026-08-19", birthTime: null })).rejects.toThrow("Baby not found");
+  });
 });

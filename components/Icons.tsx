@@ -77,7 +77,3 @@ export function ArrowLeftIcon(props: IconProps) {
 export function PlusIcon(props: IconProps) {
   return <IconBase {...props}><path d="M12 5v14M5 12h14"/></IconBase>;
 }
-
-export function SproutIcon(props: IconProps) {
-  return <IconBase {...props}><path d="M12 21v-9"/><path d="M12 14c-4.5 0-7-2.5-7-7 4.5 0 7 2.5 7 7Z"/><path d="M12 11c0-4.5 2.5-7 7-7 0 4.5-2.5 7-7 7Z"/></IconBase>;
-}

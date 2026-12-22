@@ -17,7 +17,7 @@ describe("user-interface architecture contracts", () => {
       .map(({ file }) => file);
 
     expect(owners).toEqual(["DateTimeLocalField.tsx"]);
-    expect(readFileSync(join(componentsDirectory, "BebeStatApp.tsx"), "utf8")).toContain("<DateTimeLocalField");
+    expect(readFileSync(join(componentsDirectory, "EditRecordSheet.tsx"), "utf8")).toContain("<DateTimeLocalField");
     expect(readFileSync(join(componentsDirectory, "V02Views.tsx"), "utf8")).toContain("<DateTimeLocalField");
   });
 
