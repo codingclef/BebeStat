@@ -30,6 +30,12 @@ export type DiaperAmount = "SMALL" | "MEDIUM" | "LARGE";
 export type StoolColor = "MECONIUM_BLACK" | "DARK_GREEN" | "GREEN" | "YELLOW" | "BROWN" | "RED" | "PALE_WHITE" | "OTHER" | "UNKNOWN";
 export type StoolConsistency = "WATERY" | "LOOSE" | "SOFT" | "FORMED" | "HARD" | "UNKNOWN";
 
+export type BabySex = "MALE" | "FEMALE";
+
+export function isBabySex(value: unknown): value is BabySex {
+  return value === "MALE" || value === "FEMALE";
+}
+
 export type Baby = {
   id: string;
   scopeId: string;
@@ -37,6 +43,7 @@ export type Baby = {
   birthDate: string;
   birthTime: string | null;
   birthTimezone: string;
+  sex?: BabySex | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -209,6 +216,7 @@ export type CreateBabyInput = {
   displayName: string;
   birthDate: string;
   birthTime?: string | null;
+  sex?: BabySex | null;
 };
 
 export type UpdateBabyInput = {
@@ -216,6 +224,7 @@ export type UpdateBabyInput = {
   displayName: string;
   birthDate: string;
   birthTime?: string | null;
+  sex?: BabySex | null;
 };
 
 export type RecordBottleInput = {
