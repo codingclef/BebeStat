@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { analyzeRecent24Hours, analyzeTodaySoFar, type DataQualityReason, type MetricComparison } from "@/lib/analytics";
 import { createAnalysisViewModel } from "@/lib/analysis-view-model";
-import type { AnalysisRange } from "@/lib/analysis-visualization";
+import { getHeightRecords, getWeightRecords, type AnalysisRange } from "@/lib/analysis-visualization";
 import type { Baby, CareEvent, CareSnapshot, Locale, ObservationCode, RecordMeasurementInput, RecordObservationInput, SleepKind, UpdateEventInput } from "@/lib/domain";
 import { isMeasurementValueValid, MAX_TEMPERATURE_C, MAX_WEIGHT_G, measurementValueError, MIN_TEMPERATURE_C, MIN_WEIGHT_G } from "@/lib/measurement-validation";
 import { completedSleepKind, hasValidSleepKind, isSleepKind } from "@/lib/sleep-kind";
@@ -13,6 +13,7 @@ import { DateTimeLocalField } from "./DateTimeLocalField";
 import { CheckIcon, MoonIcon } from "./Icons";
 import { SleepKindButtons } from "./SleepKindButtons";
 import { AnalysisRangeTabs, buildVisualization, FlowTimeline, WeeklyCarePattern } from "./AnalysisVisualization";
+import { GrowthEntryRow } from "./GrowthChartView";
 
 const observationLabels: Record<ObservationCode, { ko: string; ja: string }> = {
   ALERTNESS: { ko: "깨우기 어려움", ja: "起こしにくい" },
@@ -207,7 +208,7 @@ export function V02EditSheet({ locale, event, babies, snapshot, allowSleepKind, 
   </section></div>;
 }
 
-export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onToggleIncomplete, range, onRangeChange, onEditEvent }: {
+export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onToggleIncomplete, range, onRangeChange, onEditEvent, onOpenGrowth }: {
   locale: Locale;
   baby: Baby;
   snapshot: CareSnapshot;
@@ -217,10 +218,13 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   range: AnalysisRange;
   onRangeChange: (range: AnalysisRange) => void;
   onEditEvent: (eventId: string) => void;
+  onOpenGrowth: () => void;
 }) {
   const analysisNow = now;
   const result = useMemo(() => range === "TODAY" ? analyzeTodaySoFar(snapshot, baby, analysisNow) : analyzeRecent24Hours(snapshot, baby, analysisNow), [analysisNow, baby, range, snapshot]);
   const visualization = useMemo(() => buildVisualization(snapshot, baby, range, analysisNow), [analysisNow, baby, range, snapshot]);
+  const latestWeight = useMemo(() => getWeightRecords(snapshot, baby.id, analysisNow).at(-1) ?? null, [analysisNow, baby.id, snapshot]);
+  const latestHeight = useMemo(() => getHeightRecords(snapshot, baby.id, analysisNow).at(-1) ?? null, [analysisNow, baby.id, snapshot]);
   const presentation = useMemo(() => createAnalysisViewModel(result, locale, incompleteRange), [incompleteRange, locale, result]);
   const baselineSampleLabel = range === "TODAY" && presentation.comparisonReady
     ? locale === "ko" ? "지난 같은 시간대 기록" : "過去の同じ時間帯の記録"
@@ -231,6 +235,7 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   return <div className="screen analysis-screen">
     <header className="title-header"><div><p>{baby.displayName}</p><h1>{locale === "ko" ? "분석" : "分析"}</h1></div><span className={`quality-chip ${range === "SEVEN_DAYS" ? "quality-usable" : presentation.qualityClassName}`}>{range === "SEVEN_DAYS" ? (locale === "ko" ? "7일 요약" : "7日サマリー") : presentation.qualityLabel}</span></header>
     <AnalysisRangeTabs locale={locale} value={range} onChange={onRangeChange} />
+    <GrowthEntryRow locale={locale} latestWeight={latestWeight} latestHeight={latestHeight} onOpen={onOpenGrowth} />
     {visualization.weeklyAverages
       ? <WeeklyCarePattern key={baby.id} locale={locale} days={visualization.days} averages={visualization.weeklyAverages} onEditEvent={onEditEvent} />
       : <FlowTimeline key={`${baby.id}:${range}`} locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}

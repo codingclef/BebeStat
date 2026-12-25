@@ -19,7 +19,7 @@ import { isExtraEventType, isExtraRecord, isSolidFoodNote, isSupplementName } fr
 import { isMeasurementValueValid } from "./measurement-validation";
 import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
-import { createUuidV7 } from "./domain";
+import { createUuidV7, isBabySex } from "./domain";
 import type { BebeStatDatabase } from "./local-db";
 import { readDeviceDatabaseForBackup } from "./device-database";
 
@@ -628,6 +628,9 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
   }
   const babyIds = new Set(backup.tables.babies.map((baby) => baby.id));
   if (babyIds.size !== backup.tables.babies.length) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.babies.some((baby) => baby.sex !== undefined && baby.sex !== null && !isBabySex(baby.sex))) {
+    throw new Error("BACKUP_DATA_INVALID");
+  }
   const eventIds = new Set(backup.tables.careEvents.map((event) => event.id));
   if (eventIds.size !== backup.tables.careEvents.length) throw new Error("BACKUP_DATA_INVALID");
   const foodPresets = backup.tables.solidFoodPresets ?? [];

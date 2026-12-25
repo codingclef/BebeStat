@@ -107,6 +107,14 @@ export type WeightRecord = {
   note: string | null;
 };
 
+export type HeightRecord = {
+  eventId: string;
+  occurredAt: string;
+  timestamp: number;
+  valueMm: number;
+  note: string | null;
+};
+
 export type WeightScale = {
   min: number;
   max: number;
@@ -489,24 +497,98 @@ export function getInvalidWeightRecords(snapshot: CareSnapshot, babyId: string, 
   return collectWeightRecords(snapshot, babyId, now).filter((record) => !isMeasurementValueValid("WEIGHT", record.valueG));
 }
 
+function isHeightMmValid(valueMm: number) {
+  return Number.isInteger(valueMm) && valueMm >= 100 && valueMm <= 2500;
+}
+
+function collectHeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): HeightRecord[] {
+  return snapshot.events.flatMap((event): HeightRecord[] => {
+    if (event.babyId !== babyId || event.deletedAt || event.extra?.kind !== "GROWTH") return [];
+    const heightMm = event.extra.heightMm;
+    const timestamp = Date.parse(event.occurredAt);
+    if (heightMm == null || !Number.isFinite(timestamp) || timestamp > now + 5_000) return [];
+    return [{
+      eventId: event.id,
+      occurredAt: event.occurredAt,
+      timestamp,
+      valueMm: heightMm,
+      note: event.note,
+    }];
+  }).sort((left, right) => left.timestamp - right.timestamp || left.eventId.localeCompare(right.eventId));
+}
+
+export function getHeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): HeightRecord[] {
+  return collectHeightRecords(snapshot, babyId, now).filter((record) => isHeightMmValid(record.valueMm));
+}
+
+export function getInvalidHeightRecords(snapshot: CareSnapshot, babyId: string, now = Date.now()): HeightRecord[] {
+  return collectHeightRecords(snapshot, babyId, now).filter((record) => !isHeightMmValid(record.valueMm));
+}
+
 export function createWeightScale(records: WeightRecord[]): WeightScale | null {
   if (records.length === 0) return null;
-  const values = records.map((record) => record.valueG);
-  const valueMin = Math.min(...values);
-  const valueMax = Math.max(...values);
-  const paddedSpan = Math.max(500, valueMax - valueMin + 200);
-  const roughStep = paddedSpan / 5;
-  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
-  const normalizedStep = roughStep / magnitude;
-  const step = (normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 5 ? 5 : 10) * magnitude;
-  const center = (valueMin + valueMax) / 2;
-  let min = Math.floor((center - paddedSpan / 2) / step) * step;
-  let max = Math.ceil((center + paddedSpan / 2) / step) * step;
-  min = Math.max(0, min);
-  if (max - min < 500) max = min + 500;
-  if (max < valueMax + step) max = Math.ceil((valueMax + step) / step) * step;
-  if (min > valueMin - step) min = Math.max(0, Math.floor((valueMin - step) / step) * step);
+  return createGrowthScale(records.map((record) => record.valueG), [], 500);
+}
+
+export function createGrowthScale(
+  values: readonly number[],
+  referenceValues: readonly number[],
+  minSpan: number,
+  maxTicks = 8,
+): WeightScale | null {
+  const allValues = [...values, ...referenceValues].filter((value) => Number.isFinite(value));
+  if (allValues.length === 0) return null;
+  const valueMin = Math.min(...allValues);
+  const valueMax = Math.max(...allValues);
+  const rawSpan = valueMax - valueMin;
+  const padding = Math.max(minSpan * 0.2, rawSpan * 0.08);
+  const targetSpan = Math.max(minSpan, rawSpan + padding * 2);
+
+  const steps = [1, 2, 5];
+  const baseRough = targetSpan / Math.max(2, maxTicks - 2);
+  let magnitude = 10 ** Math.floor(Math.log10(Math.max(1, baseRough)));
+  let stepIndex = steps.findIndex((candidate) => candidate * magnitude >= baseRough);
+  if (stepIndex < 0) {
+    magnitude *= 10;
+    stepIndex = 0;
+  }
+
+  let step = steps[stepIndex] * magnitude;
+  let min = 0;
+  let max = 0;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    step = steps[stepIndex] * magnitude;
+    const center = (valueMin + valueMax) / 2;
+    min = Math.max(0, Math.floor((center - targetSpan / 2) / step) * step);
+    max = Math.ceil((center + targetSpan / 2) / step) * step;
+    if (max - min < minSpan) max = Math.ceil((min + minSpan) / step) * step;
+    if (min > valueMin) min = Math.max(0, Math.floor(valueMin / step) * step);
+    if (max < valueMax) max = Math.ceil(valueMax / step) * step;
+    const tickCount = Math.round((max - min) / step) + 1;
+    if (tickCount <= maxTicks) break;
+    stepIndex += 1;
+    if (stepIndex >= steps.length) {
+      stepIndex = 0;
+      magnitude *= 10;
+    }
+  }
+
   const ticks: number[] = [];
-  for (let value = min; value <= max; value += step) ticks.push(value);
+  for (let value = min; value <= max + step * 0.001; value += step) {
+    ticks.push(Math.round(value));
+  }
   return { min, max, step, ticks: ticks.reverse() };
+}
+
+export function downsampleGrowthRecords<T extends { timestamp: number }>(records: readonly T[], maxPoints = 80): T[] {
+  if (records.length <= maxPoints) return [...records];
+  const result: T[] = [records[0]];
+  const innerCount = maxPoints - 2;
+  const step = (records.length - 2) / innerCount;
+  for (let index = 0; index < innerCount; index += 1) {
+    const pick = Math.min(records.length - 2, Math.max(1, Math.round(1 + index * step)));
+    if (result.at(-1) !== records[pick]) result.push(records[pick]);
+  }
+  result.push(records[records.length - 1]);
+  return result;
 }

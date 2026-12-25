@@ -48,6 +48,7 @@ import { EditRecordSheet } from "./EditRecordSheet";
 import { ExtraRecordIcon, ExtraRecordSheet, extraRecordTitle } from "./ExtraRecordSheet";
 import { FeedingIntervalSettings } from "./FeedingIntervalSettings";
 import { FeedingNotificationSetting } from "./FeedingNotificationSetting";
+import { GrowthChartView } from "./GrowthChartView";
 import { OutfitCard } from "./OutfitCard";
 import { OutfitFeedbackSettings, OutfitProposalSheet, type OutfitProposal } from "./OutfitFeedback";
 import { EmptyRecords, RecordList } from "./RecordList";
@@ -57,7 +58,7 @@ import { appCopy, backupTimeLabel, eventMaps, groupTimelineEvents, homeSummaryTi
 import { useEntrySheetBehavior } from "./useEntrySheetBehavior";
 import { isExtraEventType } from "@/lib/extra-record";
 
-type View = "home" | "timer" | "timeline" | "analysis" | "development" | "issues" | "settings";
+type View = "home" | "timer" | "timeline" | "analysis" | "growth" | "development" | "issues" | "settings";
 type EntrySheet = "breast" | "bottle" | "baby" | "other" | "release-notes" | ExtraRecord["kind"] | null;
 type Filter = "all" | "feeding" | "diaper" | "sleep" | "measurement" | "observation" | "solid_food" | "supplement";
 type Snackbar = { message: string; action?: string; onAction?: () => void; dismissOnNavigate?: boolean };
@@ -102,6 +103,9 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const [babyName, setBabyName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [birthTime, setBirthTime] = useState("");
+  const [babySex, setBabySex] = useState<Baby["sex"]>(null);
+  const analysisScrollRef = useRef<{ windowY: number; frameY: number } | null>(null);
+  const previousViewRef = useRef<View>("home");
   const [tick, setTick] = useState(() => Date.now());
   const autoFinishedTimerIdsRef = useRef(new Set<string>());
   const [logoutConfirm, setLogoutConfirm] = useState(false);
@@ -258,10 +262,14 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }, []);
 
   useEffect(() => {
+    const previousView = previousViewRef.current;
+    previousViewRef.current = view;
     const frameScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
+    const restoreScroll = previousView === "growth" && view === "analysis" ? analysisScrollRef.current : null;
+    if (view !== "growth") analysisScrollRef.current = null;
     const animationFrame = window.requestAnimationFrame(() => {
-      window.scrollTo({ top: 0, behavior: "instant" });
-      frameScreen?.scrollTo({ top: 0, behavior: "instant" });
+      window.scrollTo({ top: restoreScroll?.windowY ?? 0, behavior: "instant" });
+      frameScreen?.scrollTo({ top: restoreScroll?.frameY ?? 0, behavior: "instant" });
     });
     return () => window.cancelAnimationFrame(animationFrame);
   }, [view]);
@@ -321,14 +329,22 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     setBabyName(locale === "ko" ? `아기 ${data.snapshot.babies.length + 1}` : `赤ちゃん ${data.snapshot.babies.length + 1}`);
     setBirthDate("");
     setBirthTime("");
+    setBabySex(null);
     setEntrySheet("baby");
   }
 
   async function createBaby() {
     if (!birthDate) return;
-    await data.createBaby({ displayName: babyName, birthDate, birthTime: birthTime || null });
+    await data.createBaby({ displayName: babyName, birthDate, birthTime: birthTime || null, sex: babySex ?? null });
+    setBabySex(null);
     setEntrySheet(null);
     showSaved(locale === "ko" ? `${babyName || "아기"}의 기록을 시작해요` : `${babyName || "赤ちゃん"}の記録を始めます`);
+  }
+
+  function openGrowthView() {
+    const frameScreen = document.querySelector<HTMLElement>(".app-frame > .screen");
+    analysisScrollRef.current = { windowY: window.scrollY, frameY: frameScreen?.scrollTop ?? 0 };
+    navigate("growth");
   }
 
   async function archiveBaby(baby: Baby) {
@@ -473,7 +489,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }
 
   if (!activeBaby) {
-    return <AppShell theme={theme}><Onboarding locale={locale} scopeId={scopeId} canRestore={role === "owner"} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onSubmit={createBaby} onRestored={syncRestoredBackup} onLocale={changeLocale} /></AppShell>;
+    return <AppShell theme={theme}><Onboarding locale={locale} scopeId={scopeId} canRestore={role === "owner"} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} babySex={babySex ?? null} setBabySex={setBabySex} onSubmit={createBaby} onRestored={syncRestoredBackup} onLocale={changeLocale} /></AppShell>;
   }
 
   const timelineRecords = timelineSnapshot.events;
@@ -632,7 +648,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         </div>
       )}
 
-      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} range={analysisRange} onRangeChange={changeAnalysisRange} onEditEvent={setEditingId} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
+      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} range={analysisRange} onRangeChange={changeAnalysisRange} onEditEvent={setEditingId} onOpenGrowth={openGrowthView} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
         if (incompleteRange) {
           await data.deleteEvent(incompleteRange.eventId);
         } else {
@@ -646,6 +662,8 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         }
         showSaved(incompleteRange ? (locale === "ko" ? "기록 누락 표시를 취소했어요" : "記録漏れの印を取り消しました") : (locale === "ko" ? "직전 24시간을 비교 기준에서 제외했어요" : "直前の24時間を比較基準から除外しました"));
       }} />}
+
+      {view === "growth" && <GrowthChartView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} onBack={() => navigate("analysis")} onRecordGrowth={() => setEntrySheet("GROWTH")} onEditEvent={setEditingId} />}
 
 
       {view === "development" && <DevelopmentGuidesView baby={activeBaby} locale={locale} now={tick} initialGuide={null} onBack={() => navigate("settings")} />}
@@ -683,7 +701,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
                         /* eslint-disable-next-line @next/next/no-img-element -- authenticated, transient Blob not an optimizer route */
                         <img className="baby-setting-thumb" src={photo.url} width={30} height={30} alt="" />
                       )}
-                      <span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}</small></span>
+                      <span><strong>{baby.displayName}</strong><small>{babyAgeLabel(baby, locale)}{baby.sex ? ` · ${baby.sex === "MALE" ? (locale === "ko" ? "남아" : "男の子") : (locale === "ko" ? "여아" : "女の子")}` : ""}</small></span>
                     </span>
                     {baby.id === activeBaby.id && <CheckIcon />}
                   </button>
@@ -798,7 +816,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         <button className={view === "home" ? "active" : ""} aria-current={view === "home" ? "page" : undefined} onClick={() => navigate("home")}><HomeIcon /><span>{t.home}</span></button>
         <button className={view === "timeline" ? "active" : ""} aria-current={view === "timeline" ? "page" : undefined} onClick={() => navigate("timeline")}><TimelineIcon /><span>{t.records}</span></button>
         <button className="nav-record" onClick={() => setEntrySheet("other")}><RecordIcon /><span>{t.record}</span></button>
-        <button className={view === "analysis" ? "active" : ""} aria-current={view === "analysis" ? "page" : undefined} onClick={() => navigate("analysis")}><AnalysisIcon /><span>{t.analysis}</span></button>
+        <button className={view === "analysis" || view === "growth" ? "active" : ""} aria-current={view === "analysis" || view === "growth" ? "page" : undefined} onClick={() => navigate("analysis")}><AnalysisIcon /><span>{t.analysis}</span></button>
         <button className={view === "settings" ? "active" : ""} aria-current={view === "settings" ? "page" : undefined} onClick={() => navigate("settings")}><SettingsIcon /><span>{t.more}</span></button>
       </nav>}
 
@@ -813,7 +831,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         url={photo.url} name={activeBaby.displayName} ageLabel={babyAgeLabel(activeBaby, locale)} locale={locale}
         onClose={() => setPhotoPreview(null)} />}
       {entrySheet === "breast" && <BreastStartSheet locale={locale} lastSide={lastBreastSide} now={tick} onStartTimer={(side) => void startTimer(side)} onClose={() => setEntrySheet(null)} />}
-      {entrySheet === "baby" && <AddBabySheet locale={locale} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
+      {entrySheet === "baby" && <AddBabySheet locale={locale} babyName={babyName} setBabyName={setBabyName} birthDate={birthDate} setBirthDate={setBirthDate} birthTime={birthTime} setBirthTime={setBirthTime} babySex={babySex ?? null} setBabySex={setBabySex} onCreateBaby={() => void createBaby()} onClose={() => setEntrySheet(null)} />}
       {editingBaby && <EditBabySheet key={editingBaby.id} baby={editingBaby} locale={locale} onClose={() => setEditingBaby(null)} onSave={async (input) => {
         await data.updateBaby(input);
         setEditingBaby(null);

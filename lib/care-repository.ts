@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import type {
   ActiveTimer,
   Baby,
+  BabySex,
   CareEvent,
   CareSnapshot,
   CreateBabyInput,
@@ -22,7 +23,7 @@ import type {
   UpdateBabyInput,
   UpdateEventInput,
 } from "./domain";
-import { createUuidV7, LOCAL_SCOPE_ID, nowIso } from "./domain";
+import { createUuidV7, isBabySex, LOCAL_SCOPE_ID, nowIso } from "./domain";
 import { BebeStatDatabase } from "./local-db";
 import { isMeasurementValueValid, LOCAL_VALIDATION_ERROR_PREFIX, measurementValueError } from "./measurement-validation";
 import { MAX_FUTURE_EVENT_MS } from "./care-validation";
@@ -70,6 +71,12 @@ function assertValidBirthDate(value: string) {
     throw new Error("Birth date is invalid");
   }
   if (value > localDateKey(Date.now())) throw new Error("Birth date cannot be in the future");
+}
+
+function normalizeBabySex(value: BabySex | null | undefined): BabySex | null {
+  if (value === undefined || value === null) return null;
+  if (!isBabySex(value)) throw new Error("Baby sex is invalid");
+  return value;
 }
 
 function normalizeBirthTime(value: string | null | undefined) {
@@ -359,8 +366,8 @@ export class CareRepository {
       this.db.localMutations.where("scopeId").equals(this.scopeId).toArray(),
       this.db.localConflicts.where("scopeId").equals(this.scopeId).filter((conflict) => !conflict.resolvedAt).count(),
       this.db.extraCareEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
-      this.db.extraCareEvents.where("[scopeId+extra.weightG]").between([this.scopeId, Dexie.minKey], [this.scopeId, Dexie.maxKey], true, true)
-        .filter((event) => !event.deletedAt && event.occurredAt < cutoffIso).toArray(),
+      this.db.extraCareEvents.where("[scopeId+occurredAt]").between([this.scopeId, Dexie.minKey], [this.scopeId, cutoffIso], true, false)
+        .filter((event) => !event.deletedAt && event.eventType === "GROWTH").toArray(),
       this.db.extraMutations.where("scopeId").equals(this.scopeId).sortBy("createdAt"),
       this.db.supplementPresets.where("scopeId").equals(this.scopeId).filter((preset) => !preset.archivedAt).sortBy("createdAt"),
       this.db.solidFoodEvents.where("[scopeId+occurredAt]").between([this.scopeId, cutoffIso], [this.scopeId, Dexie.maxKey], true, true).filter((event) => !event.deletedAt).toArray(),
@@ -428,6 +435,7 @@ export class CareRepository {
   }
 
   async createBaby(input: CreateBabyInput) {
+    const sex = normalizeBabySex(input.sex);
     const timestamp = await this.editTimestamp();
     const baby: Baby = {
       id: createUuidV7(),
@@ -436,6 +444,7 @@ export class CareRepository {
       birthDate: input.birthDate,
       birthTime: input.birthTime || null,
       birthTimezone: "Asia/Tokyo",
+      sex,
       version: 1,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -453,6 +462,7 @@ export class CareRepository {
   async updateBaby(input: UpdateBabyInput) {
     assertValidBirthDate(input.birthDate);
     const birthTime = normalizeBirthTime(input.birthTime);
+    const sexUpdate = input.sex === undefined ? undefined : normalizeBabySex(input.sex);
     const trimmedName = input.displayName.trim();
     if (trimmedName.length > 80) throw new Error("Baby name cannot exceed 80 characters");
     const timestamp = await this.editTimestamp();
@@ -466,6 +476,7 @@ export class CareRepository {
         displayName,
         birthDate: input.birthDate,
         birthTime,
+        ...(sexUpdate !== undefined ? { sex: sexUpdate } : {}),
         version: baby.version + 1,
         updatedAt: timestamp,
       };
