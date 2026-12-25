@@ -419,55 +419,57 @@ export function GrowthChartView({
             <p className="growth-range-empty">{metric === "WEIGHT" ? t.noRangeWeight : t.noRangeHeight}</p>
           ) : scale && (
             <section className="growth-chart-section" aria-labelledby="growth-chart-title">
-              <div className="analysis-section-heading">
-                <h2 id="growth-chart-title">{t.chartTitle}</h2>
-                <span>{t.tapPoint}</span>
-              </div>
-
-              <div className="growth-chart">
-                <div className="growth-y-axis" aria-hidden="true">
-                  {scale.ticks.map((tick) => (
-                    <span key={tick}>{metric === "WEIGHT" ? formatWeightAxis(tick) : formatHeightAxis(tick)}</span>
-                  ))}
+              <div className="growth-chart-card">
+                <div className="analysis-section-heading">
+                  <h2 id="growth-chart-title">{t.chartTitle}</h2>
+                  <span>{t.tapPoint}</span>
                 </div>
-                <div className="growth-plot">
-                  <div className="growth-grid" aria-hidden="true">
-                    {scale.ticks.map((tick) => <i key={tick} />)}
-                  </div>
-                  <svg
-                    viewBox="0 0 100 90"
-                    preserveAspectRatio="none"
-                    role="img"
-                    aria-label={locale === "ko"
-                      ? `${metric === "WEIGHT" ? t.weight : t.height} ${filteredPoints.length}개 측정 기록 그래프`
-                      : `${metric === "WEIGHT" ? t.weight : t.height} ${filteredPoints.length}件の測定グラフ`}
-                  >
-                    {bandPolygon && <polygon className="growth-who-band" points={bandPolygon} />}
-                    {medianPolyline && <polyline className="growth-who-median" points={medianPolyline} />}
-                    {plottedPoints.length >= 2 && <polyline className="growth-actual-line" points={actualPolyline} />}
-                  </svg>
-                  <div className="growth-point-targets">
-                    {plottedPoints.map((point) => (
-                      <button
-                        key={point.eventId}
-                        type="button"
-                        aria-pressed={selected?.eventId === point.eventId}
-                        style={{ "--x": `${xForPoint(point)}%`, "--y": `${(yForValue(point.value) / 90) * 100}%` } as CSSProperties}
-                        aria-label={`${formatDate(point.timestamp, locale, true)} · ${formatMetricValue(metric, point.value)}`}
-                        onClick={() => setSelectedId(point.eventId)}
-                      />
+
+                <div className="growth-chart">
+                  <div className="growth-y-axis" aria-hidden="true">
+                    {scale.ticks.map((tick) => (
+                      <span key={tick}>{metric === "WEIGHT" ? formatWeightAxis(tick) : formatHeightAxis(tick)}</span>
                     ))}
                   </div>
-                  <div className="growth-x-axis" aria-hidden="true">
-                    {xAxisLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}
+                  <div className="growth-plot">
+                    <div className="growth-grid" aria-hidden="true">
+                      {scale.ticks.map((tick) => <i key={tick} />)}
+                    </div>
+                    <svg
+                      viewBox="0 0 100 90"
+                      preserveAspectRatio="none"
+                      role="img"
+                      aria-label={locale === "ko"
+                        ? `${metric === "WEIGHT" ? t.weight : t.height} ${filteredPoints.length}개 측정 기록 그래프`
+                        : `${metric === "WEIGHT" ? t.weight : t.height} ${filteredPoints.length}件の測定グラフ`}
+                    >
+                      {bandPolygon && <polygon className="growth-who-band" points={bandPolygon} />}
+                      {medianPolyline && <polyline className="growth-who-median" points={medianPolyline} />}
+                      {plottedPoints.length >= 2 && <polyline className="growth-actual-line" points={actualPolyline} />}
+                    </svg>
+                    <div className="growth-point-targets">
+                      {plottedPoints.map((point) => (
+                        <button
+                          key={point.eventId}
+                          type="button"
+                          aria-pressed={selected?.eventId === point.eventId}
+                          style={{ "--x": `${xForPoint(point)}%`, "--y": `${(yForValue(point.value) / 90) * 100}%` } as CSSProperties}
+                          aria-label={`${formatDate(point.timestamp, locale, true)} · ${formatMetricValue(metric, point.value)}`}
+                          onClick={() => setSelectedId(point.eventId)}
+                        />
+                      ))}
+                    </div>
+                    <div className="growth-x-axis" aria-hidden="true">
+                      {xAxisLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="growth-legend" aria-hidden="true">
-                <span><i className="legend-actual" />{t.legendActual}</span>
-                {bandPolygon && <span><i className="legend-band" />{t.legendBand}</span>}
-                {medianPolyline && <span><i className="legend-median" />{t.legendMedian}</span>}
+                <div className="growth-legend" aria-hidden="true">
+                  <span><i className="legend-actual" />{t.legendActual}</span>
+                  {bandPolygon && <span><i className="legend-band" />{t.legendBand}</span>}
+                  {medianPolyline && <span><i className="legend-median" />{t.legendMedian}</span>}
+                </div>
               </div>
 
               {selected && (

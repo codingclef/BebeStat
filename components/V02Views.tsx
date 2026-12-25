@@ -235,7 +235,6 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
   return <div className="screen analysis-screen">
     <header className="title-header"><div><p>{baby.displayName}</p><h1>{locale === "ko" ? "분석" : "分析"}</h1></div><span className={`quality-chip ${range === "SEVEN_DAYS" ? "quality-usable" : presentation.qualityClassName}`}>{range === "SEVEN_DAYS" ? (locale === "ko" ? "7일 요약" : "7日サマリー") : presentation.qualityLabel}</span></header>
     <AnalysisRangeTabs locale={locale} value={range} onChange={onRangeChange} />
-    <GrowthEntryRow locale={locale} latestWeight={latestWeight} latestHeight={latestHeight} onOpen={onOpenGrowth} />
     {visualization.weeklyAverages
       ? <WeeklyCarePattern key={baby.id} locale={locale} days={visualization.days} averages={visualization.weeklyAverages} onEditEvent={onEditEvent} />
       : <FlowTimeline key={`${baby.id}:${range}`} locale={locale} visualization={visualization} onEditEvent={onEditEvent} />}
@@ -243,6 +242,10 @@ export function AnalysisView({ locale, baby, snapshot, now, incompleteRange, onT
       <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "우리 아이의 최근 기록과 비교" : "最近の記録との比較"}</p>{baselineSampleLabel && <span>{baselineSampleLabel}</span>}</div>
       {!presentation.comparisonReady ? <p className="analysis-empty">{comparisonEmptyLabel}</p> : <div className="comparison-list">{result.comparisons.map((item) => <div key={item.key}><strong>{metricLabel(item.key, locale)}</strong><span>{formatMetric(item.key, item.baseline, locale)} → {formatMetric(item.key, item.current, locale)} {item.changePct === null ? "" : `(${item.changePct > 0 ? "+" : ""}${Math.round(item.changePct)}%)`}</span>{item.notable && <small>{locale === "ko" ? "최근 기록 범위를 크게 벗어났어요. 입력·누락 여부를 확인해주세요." : "最近の記録範囲から大きく外れています。入力・記録漏れをご確認ください。"}</small>}</div>)}</div>}
     </section>}
+    <section className="growth-entry-section">
+      <div className="section-heading"><p className="eyebrow">{locale === "ko" ? "성장 기록" : "成長の記録"}</p></div>
+      <GrowthEntryRow locale={locale} latestWeight={latestWeight} latestHeight={latestHeight} onOpen={onOpenGrowth} />
+    </section>
     <section className="quality-section"><div className="setting-copy"><strong>{locale === "ko" ? "최근 24시간 데이터 품질" : "直近24時間のデータ品質"}</strong><span>{result.qualityReasons.length ? result.qualityReasons.map((reason) => qualityReasonLabels[reason][locale]).join(" · ") : (locale === "ko" ? "현재 확인된 미동기화·충돌·누락 표시가 없어요." : "未同期・競合・記録漏れの印は現在ありません。")}</span></div><div className={`quality-window${presentation.incompleteActive ? " active" : ""}`}><strong>{presentation.incompleteStateLabel}</strong><span>{presentation.incompleteHelpLabel}</span></div><button className={presentation.incompleteActive ? "quality-cancel" : ""} onClick={() => void onToggleIncomplete()}>{presentation.incompleteActionLabel}</button></section>
     <p className="analysis-disclaimer">{locale === "ko" ? "이 비교는 의료 기준이나 정상·비정상 판정이 아니며, 앱에 기록된 값만 요약합니다." : "この比較は医学的な基準や正常・異常の判定ではなく、アプリに記録された値のみを要約します。"}</p>
   </div>;
