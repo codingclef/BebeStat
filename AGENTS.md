@@ -26,3 +26,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Before making the change, have a fresh Goldfish subagent independently review the design or change plan. Repeat this review before implementing any material change to the design.
 - After implementation and verification, have a separate fresh Goldfish subagent independently review the task's actual diff and relevant tests or verification results. Give each reviewer the relevant artifacts and repository context without sharing the author's conversation history.
 - Resolve blocking findings and have a Goldfish re-review the affected changes before proceeding past either review. Record each review's scope, findings, and disposition in the PR or handoff. Treat the work as incomplete if a required independent review cannot run.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
