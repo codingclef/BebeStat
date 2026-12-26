@@ -89,7 +89,14 @@ function AuthScreen({ client, locale, onLocale }: { client: SupabaseClient; loca
         </button>
         {step === "otp" && <div className="auth-secondary"><button onClick={() => { setStep("email"); setToken(""); setError(""); }}>{locale === "ko" ? "이메일 변경" : "メールを変更"}</button><button disabled={busy} onClick={() => void sendOtp()}>{locale === "ko" ? "번호 다시 받기" : "再送信"}</button></div>}
       </section>
-      <div className="auth-footnote"><p>{locale === "ko" ? "현재는 초대한 가족만 사용하는 비공개 베타예요." : "現在は招待された家族向けの非公開ベータです。"}</p><a href="/rescue">{locale === "ko" ? "이 기기 기록 백업" : "この端末の記録をバックアップ"}</a></div>
+      <div className="auth-footnote">
+        <p>{locale === "ko" ? "현재는 초대한 가족만 사용하는 비공개 베타예요." : "現在は招待された家族向けの非公開ベータです。"}</p>
+        <div className="auth-footnote-links">
+          <a href="/about">{locale === "ko" ? "BebeStat 소개 보기" : "BebeStatについて"}</a>
+          <span aria-hidden="true">·</span>
+          <a href="/rescue">{locale === "ko" ? "이 기기 기록 백업" : "この端末の記録をバックアップ"}</a>
+        </div>
+      </div>
     </main>
   );
 }

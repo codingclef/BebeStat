@@ -9,13 +9,29 @@ type SampleDay = {
   solidFood?: readonly SolidFood[];
 };
 
-export const morningBottle = { kind: "feed", time: "06:10", parent: "mom" } as const;
-export const newBottle = { kind: "feed", time: "07:10", parent: "dad" } as const;
-const nap = { kind: "sleep", time: "06:20", end: "06:45", parent: "mom" } as const;
-const diaper = { kind: "stool", time: "06:55", parent: "mom" } as const;
+export type QuickAddId = "bottle" | "urine" | "nap";
 
-export const morningRecords = [diaper, nap, morningBottle];
-export type SampleRecord = (typeof morningRecords)[number] | typeof newBottle;
+export type SampleRecord =
+  | { id: string; kind: "feed"; time: string; parent: "mom" | "dad" }
+  | { id: string; kind: "sleep"; time: string; end: string; parent: "mom" | "dad" }
+  | { id: string; kind: "stool"; time: string; parent: "mom" | "dad" }
+  | { id: string; kind: "urine"; time: string; parent: "mom" | "dad" };
+
+export const morningBottle: SampleRecord = { id: "base-feed", kind: "feed", time: "06:10", parent: "mom" };
+export const newBottle: SampleRecord = { id: "bottle", kind: "feed", time: "07:10", parent: "dad" };
+export const newUrine: SampleRecord = { id: "urine", kind: "urine", time: "07:35", parent: "mom" };
+export const newNap: Extract<SampleRecord, { kind: "sleep" }> = { id: "nap", kind: "sleep", time: "07:50", end: "08:10", parent: "dad" };
+
+const nap: Extract<SampleRecord, { kind: "sleep" }> = { id: "base-sleep", kind: "sleep", time: "06:20", end: "06:45", parent: "mom" };
+const diaper: SampleRecord = { id: "base-stool", kind: "stool", time: "06:55", parent: "mom" };
+
+export const morningRecords: readonly SampleRecord[] = [diaper, nap, morningBottle];
+
+export const quickAddRecords: Record<QuickAddId, SampleRecord> = {
+  bottle: newBottle,
+  urine: newUrine,
+  nap: newNap,
+};
 
 export const sampleNow = "08:20";
 export const sampleLastWake = nap.end;
@@ -72,3 +88,20 @@ export const nights: readonly Night[] = [
   { id: "night5", startDate: "12/4", start: "22:25", endDate: "12/5", end: "07:25" },
   { id: "night6", startDate: "12/5", start: "20:15", endDate: "12/6", end: "05:45" },
 ];
+
+export type SampleGrowthPoint = {
+  ageMonths: number;
+  weightG: number;
+  heightMm: number;
+};
+
+export const sampleGrowthPoints: readonly SampleGrowthPoint[] = [
+  { ageMonths: 0, weightG: 3280, heightMm: 496 },
+  { ageMonths: 1, weightG: 4420, heightMm: 545 },
+  { ageMonths: 2, weightG: 5480, heightMm: 582 },
+  { ageMonths: 3, weightG: 6350, heightMm: 612 },
+  { ageMonths: 4, weightG: 6980, heightMm: 637 },
+  { ageMonths: 5, weightG: 7450, heightMm: 658 },
+];
+
+export const SAMPLE_GROWTH_MAX_MONTH = 6;

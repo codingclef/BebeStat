@@ -404,6 +404,14 @@ button.sync-status {
   margin: 0;
 }
 
+.auth-footnote-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.65rem;
+}
+
 .auth-footnote a,
 .rescue-link {
   color: var(--primary-strong);
