@@ -20,13 +20,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - At handoff, state whether documentation was updated or why no documentation update was needed.
 - Preserve unrelated user changes in a dirty worktree and stage only files belonging to the current task.
 
-## Elephant–Goldfish workflow
-
-- Use the Elephant–Goldfish model for every repository change, including small fixes and documentation-only changes. The Elephant authors the plan and implements it. Keep the plan brief for small changes.
-- Before making the change, have a fresh Goldfish subagent independently review the design or change plan. Repeat this review before implementing any material change to the design.
-- After implementation and verification, have a separate fresh Goldfish subagent independently review the task's actual diff and relevant tests or verification results. Give each reviewer the relevant artifacts and repository context without sharing the author's conversation history.
-- Resolve blocking findings and have a Goldfish re-review the affected changes before proceeding past either review. Record each review's scope, findings, and disposition in the PR or handoff. Treat the work as incomplete if a required independent review cannot run.
-
 <!-- BEGIN:nextjs-agent-upgrade -->
 
 ## Next.js upgrade reminders
