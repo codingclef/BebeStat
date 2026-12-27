@@ -7,6 +7,11 @@ let db: BebeStatDatabase;
 let repository: CareRepository;
 
 beforeEach(() => {
+  // Fixtures use fixed dates, so shift "now" next to them to keep them inside the snapshot history window.
+  // Shifting the real clock keeps millisecond resolution, which record ordering depends on.
+  const realNow = Date.now.bind(Date);
+  const offset = Date.parse("2026-09-01T00:00:00.000Z") - realNow();
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() + offset);
   db = new BebeStatDatabase(`haruwa-test-${crypto.randomUUID()}`);
   repository = new CareRepository(db);
 });
@@ -14,6 +19,7 @@ beforeEach(() => {
 afterEach(async () => {
   db.close();
   await db.delete();
+  vi.restoreAllMocks();
 });
 
 async function createBaby(name = "하루") {
@@ -129,7 +135,7 @@ describe("CareRepository", () => {
   it("keeps the live app snapshot bounded while loading older timeline details on demand", async () => {
     const baby = await createBaby();
     const oldEventId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-01-10T00:00:00.000Z", consumedMl: 50, amountKnown: true });
-    await repository.recordDiaper({ babyId: baby.id, occurredAt: new Date().toISOString(), hasUrine: true, hasStool: false });
+    await repository.recordDiaper({ babyId: baby.id, occurredAt: new Date(Date.now()).toISOString(), hasUrine: true, hasStool: false });
 
     const liveSnapshot = await repository.snapshot(30);
     expect(liveSnapshot.events.some((event) => event.id === oldEventId)).toBe(false);
@@ -516,8 +522,9 @@ describe("CareRepository", () => {
       birthTime: "09:15",
       version: 2,
     });
-    const babyMutations = await db.localMutations.where("entityId").equals(baby.id).sortBy("createdAt");
-    expect(babyMutations.at(-1)).toMatchObject({ operation: "UPDATE", entityType: "BABY", baseVersion: 1 });
+    // CREATE and UPDATE can share a createdAt millisecond, so do not depend on their order.
+    const babyMutations = await db.localMutations.where("entityId").equals(baby.id).toArray();
+    expect(babyMutations).toContainEqual(expect.objectContaining({ operation: "UPDATE", entityType: "BABY", baseVersion: 1 }));
 
     await expect(repository.updateBaby({ babyId: baby.id, displayName: "하윤", birthDate: "2026-02-30", birthTime: null })).rejects.toThrow("Birth date");
     await expect(repository.updateBaby({ babyId: baby.id, displayName: "하윤", birthDate: "2026-08-19", birthTime: "25:00" })).rejects.toThrow("Birth time");
