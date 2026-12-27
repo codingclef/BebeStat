@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CareRepository } from "./care-repository";
+import { writeFamilyChildPhotoCache } from "./child-photo-cache";
 import { BebeStatDatabase } from "./local-db";
 import { applyRemoteEvent, automaticSyncBackoffMs, AUTOMATIC_SYNC_INTERVAL_MS, MAX_MUTATION_GROUPS_PER_SYNC, pushMutations, releaseQuarantinedConflicts, synchronizeRestoredBacklog, synchronizeScope } from "./remote-sync";
 
@@ -622,5 +623,118 @@ describe("remote timer reconciliation", () => {
     expect(await db.healthObservationItems.where("eventId").equals(eventId).toArray()).toEqual([expect.objectContaining({ code: "RASH", value: "PRESENT" })]);
     expect(await db.careEvents.get(eventId)).toMatchObject({ createdBy: "parent-user-id", updatedBy: "parent-user-id" });
     expect(await db.localMutations.count()).toBe(0);
+  });
+
+  it("deletes cached family child photo when remote pull archives a baby", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const familyScope = "11111111-1111-4111-8111-111111111111";
+    const familyRepo = new CareRepository(db, familyScope);
+    await familyRepo.initialize();
+    const baby = await familyRepo.createBaby({ displayName: "태하", birthDate: "2026-08-20", birthTime: null });
+    await db.localMutations.where("scopeId").equals(familyScope).delete();
+
+    await writeFamilyChildPhotoCache(
+      db,
+      familyScope,
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      baby.id,
+      "7",
+      new Blob(["remote-archive"], { type: "image/jpeg" }),
+    );
+    expect(await db.familyChildPhotoCache.get([familyScope, baby.id])).toBeDefined();
+
+    const archivedAt = "2026-08-29T00:00:00.000Z";
+    const remoteBabyRow = {
+      id: baby.id,
+      family_id: familyScope,
+      display_name: baby.displayName,
+      birth_date: baby.birthDate,
+      birth_time: baby.birthTime,
+      birth_timezone: baby.birthTimezone,
+      version: baby.version + 1,
+      created_at: baby.createdAt,
+      updated_at: archivedAt,
+      archived_at: archivedAt,
+    };
+    const from = vi.fn(() => ({
+      select: () => ({
+        eq: () => ({
+          order: () => ({
+            order: async () => ({ data: [remoteBabyRow], error: null }),
+          }),
+        }),
+      }),
+    }));
+    const rpc = vi.fn(async (name: string) => {
+      if (name === "bebestat_health") return { data: { server_time: archivedAt }, error: null };
+      return { data: { legacy: [], extras: [] }, error: null };
+    });
+
+    await synchronizeScope(db, { from, rpc } as unknown as SupabaseClient, familyScope);
+
+    expect((await db.babies.get(baby.id))?.archivedAt).toBe(archivedAt);
+    expect(await db.familyChildPhotoCache.get([familyScope, baby.id])).toBeUndefined();
+    expect(await db.localMutations.where("scopeId").equals(familyScope).count()).toBe(0);
+  });
+
+  it("syncs baby.sex while omitting undefined/invalid sex on push and mapping pulled sex", async () => {
+    vi.stubGlobal("navigator", { onLine: true });
+    const familyScope = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const familyRepo = new CareRepository(db, familyScope);
+    await familyRepo.initialize();
+    const baby = await familyRepo.createBaby({ displayName: "태하", birthDate: "2026-08-21", birthTime: null, sex: "MALE" });
+
+    // Simulate a legacy pre-upgrade local row without the sex property
+    const legacyBaby = await familyRepo.createBaby({ displayName: "아기 2", birthDate: "2026-08-22", birthTime: null });
+    const rawLegacy = await db.babies.get(legacyBaby.id);
+    if (rawLegacy) {
+      const withoutSex = { ...rawLegacy };
+      delete withoutSex.sex;
+      await db.babies.put(withoutSex);
+    }
+
+    const pushedPayloads: Array<Record<string, unknown>> = [];
+    const pulledAt = new Date(Date.now() + 1_000).toISOString();
+    const remoteBabyRow = {
+      id: baby.id,
+      family_id: familyScope,
+      display_name: baby.displayName,
+      birth_date: baby.birthDate,
+      birth_time: baby.birthTime,
+      birth_timezone: baby.birthTimezone,
+      sex: "FEMALE",
+      version: baby.version + 1,
+      created_at: baby.createdAt,
+      updated_at: pulledAt,
+      archived_at: null,
+    };
+    const from = vi.fn(() => ({
+      select: () => ({
+        eq: () => ({
+          order: () => ({
+            order: async () => ({ data: [remoteBabyRow], error: null }),
+          }),
+        }),
+      }),
+    }));
+    const rpc = vi.fn(async (name: string, params?: Record<string, unknown>) => {
+      if (name === "sync_baby" && params?.p_baby) {
+        pushedPayloads.push(params.p_baby as Record<string, unknown>);
+        return { data: { _syncOutcome: "APPLIED" }, error: null };
+      }
+      if (name === "bebestat_health") return { data: { server_time: "2026-08-29T00:00:00.000Z" }, error: null };
+      return { data: { legacy: [], extras: [] }, error: null };
+    });
+    const client = { from, rpc } as unknown as SupabaseClient;
+
+    await pushMutations(db, client, familyScope);
+
+    const malePush = pushedPayloads.find((item) => item.id === baby.id);
+    const legacyPush = pushedPayloads.find((item) => item.id === legacyBaby.id);
+    expect(malePush?.sex).toBe("MALE");
+    expect(legacyPush && Object.prototype.hasOwnProperty.call(legacyPush, "sex")).toBe(false);
+
+    await synchronizeScope(db, client, familyScope);
+    expect((await db.babies.get(baby.id))?.sex).toBe("FEMALE");
   });
 });

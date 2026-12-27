@@ -7,6 +7,7 @@
 | 문서 | 역할 | 갱신 시점 |
 |---|---|---|
 | [`product/current-v0.3-spec-ko.md`](product/current-v0.3-spec-ko.md) | 역사적 파일명을 유지하는 운영 앱의 현재 production 사양 | 사용자 동작, 권한, 데이터 규칙, 배포 상태가 바뀔 때 |
+| [기능 지도](feature-map/INDEX.md) | 아이별 수유 간격 동기화의 구현 경로와 검증 범위 | 진입점, 저장·동기화 경로, 알림 조건이나 관련 테스트가 바뀔 때 |
 | [`product/current-v0.2-spec-ko.md`](product/current-v0.2-spec-ko.md) | v0.2 종료 시점의 동결 기록. 현재 사양 판정에는 사용하지 않음 | 원칙적으로 갱신하지 않음 |
 | [`product/current-v0.1-spec-ko.md`](product/current-v0.1-spec-ko.md) | v0.1 종료 시점의 동결 기록. 현재 사양 판정에는 사용하지 않음 | 원칙적으로 갱신하지 않음 |
 | [`product/roadmap-ko.md`](product/roadmap-ko.md) | 아직 제공하지 않는 후속 버전 계획 | 우선순위나 버전 범위가 바뀔 때 |

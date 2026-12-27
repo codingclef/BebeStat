@@ -34,27 +34,33 @@ export function localDateKey(value: string | number | Date) {
   return `${year}-${month}-${day}`;
 }
 
+const timelineDateFormatters = {
+  ko: new Intl.DateTimeFormat("ko-KR", { month: "long", day: "numeric", timeZone: FAMILY_TIME_ZONE }),
+  ja: new Intl.DateTimeFormat("ja-JP", { month: "long", day: "numeric", timeZone: FAMILY_TIME_ZONE }),
+};
+
+const timelineDateWithYearFormatters = {
+  ko: new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", timeZone: FAMILY_TIME_ZONE }),
+  ja: new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "long", day: "numeric", timeZone: FAMILY_TIME_ZONE }),
+};
+
+const clockFormatters = {
+  ko: new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: FAMILY_TIME_ZONE }),
+  ja: new Intl.DateTimeFormat("ja-JP", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: FAMILY_TIME_ZONE }),
+};
+
 export function timelineDateLabel(iso: string, now: number, locale: "ko" | "ja") {
   const key = localDateKey(iso);
   if (key === localDateKey(now)) return locale === "ko" ? "오늘" : "今日";
   if (key === localDateKey(now - TOKYO_DAY_MS)) return locale === "ko" ? "어제" : "昨日";
   const todayYear = new Date(now + TOKYO_OFFSET_MS).getUTCFullYear();
   const eventYear = new Date(new Date(iso).getTime() + TOKYO_OFFSET_MS).getUTCFullYear();
-  return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "ja-JP", {
-    year: eventYear === todayYear ? undefined : "numeric",
-    month: "long",
-    day: "numeric",
-    timeZone: FAMILY_TIME_ZONE,
-  }).format(new Date(iso));
+  const formatter = eventYear === todayYear ? timelineDateFormatters[locale] : timelineDateWithYearFormatters[locale];
+  return formatter.format(new Date(iso));
 }
 
 export function formatClock(iso: string, locale: "ko" | "ja") {
-  return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "ja-JP", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: FAMILY_TIME_ZONE,
-  }).format(new Date(iso));
+  return clockFormatters[locale].format(new Date(iso));
 }
 
 export function formatDuration(totalSeconds: number) {

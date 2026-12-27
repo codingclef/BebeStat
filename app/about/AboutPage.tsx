@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import appIcon from "@/public/bebestat-icon-192.png";
 import { useEffect, useState } from "react";
 import type { Locale } from "@/lib/domain";
@@ -12,6 +13,7 @@ import styles from "./about.module.css";
 
 type AboutCopy = (typeof aboutCopy)[Locale];
 
+const GITHUB_URL = "https://github.com/codingclef/BebeStat";
 const demoTemperatures = { home: defaultRoomTemperature("home"), out: 13, sleep: defaultRoomTemperature("sleep") };
 const sampleAgeMonths = 0;
 const demoTemperatureRange = { min: 5, max: 30 };
@@ -105,6 +107,7 @@ export function AboutPage() {
   useEffect(() => {
     function selectFromAnchor() {
       if (window.location.hash === "#analysis") setView("analysis");
+      if (window.location.hash === "#growth") setView("growth");
       if (window.location.hash === "#record" || !window.location.hash) setView("home");
     }
     selectFromAnchor();
@@ -124,7 +127,9 @@ export function AboutPage() {
         <div className={`${styles.container} ${styles.headerInner}`}>
           <a href="#top" className={styles.brand}><Image src={appIcon} unoptimized width={32} height={32} alt="" />BebeStat</a>
           <div className={styles.headerRight}>
-            <a className={styles.headerLink} href="#specs">{copy.features}</a>
+            <a className={styles.headerLink} href="#outfit">{copy.navOutfit}</a>
+            <a className={styles.headerLink} href="#specs">{copy.navArchitecture}</a>
+            <Link className={styles.headerLogin} href="/" prefetch={false}>{copy.loginLink}</Link>
             <div className={styles.language} role="group" aria-label={copy.language}>
               <button type="button" lang="ko" aria-pressed={locale === "ko"} onClick={() => setLocale("ko")}>한국어</button>
               <button type="button" lang="ja" aria-pressed={locale === "ja"} onClick={() => setLocale("ja")}>日本語</button>
@@ -141,6 +146,7 @@ export function AboutPage() {
             <p>{copy.intro}</p>
             <div className={styles.actions}>
               <a className={`${styles.button} ${styles.primary}`} href="#record" onClick={() => openPreview("home")}>{copy.tryHome}</a>
+              <a className={styles.button} href="#growth" onClick={() => openPreview("growth")}>{copy.tryGrowth}</a>
               <a className={styles.button} href="#analysis" onClick={() => openPreview("analysis")}>{copy.tryAnalysis}</a>
             </div>
           </div>
@@ -158,19 +164,63 @@ export function AboutPage() {
           </section>
         </div>
 
-        <section id="specs" className={`${styles.container} ${styles.specs}`} aria-labelledby="specs-title" tabIndex={-1}>
-          <div className={styles.specHeading}>
-            <h2 id="specs-title">{copy.specsTitle}</h2>
-            <p>{copy.availability}</p>
+        <section id="specs" className={`${styles.container} ${styles.archSection}`} aria-labelledby="specs-title" tabIndex={-1}>
+          <div className={styles.archHeading}>
+            <p className={styles.label}>{copy.archLabel}</p>
+            <h2 id="specs-title">{copy.archTitle}</h2>
+            <p>{copy.archIntro}</p>
           </div>
-          <div>
-            {copy.specs.map(([heading, body], index) => (
-              <details key={index}><summary>{heading}</summary><p>{body}</p></details>
+
+          <ol className={styles.flowStrip}>
+            {copy.flowSteps.map((item) => (
+              <li key={item.step} className={styles.flowItem}>
+                <small>{item.step}</small>
+                <strong>{item.title}</strong>
+                <span>{item.body}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div className={styles.archGrid}>
+            {copy.archCards.map((card) => (
+              <article key={card.tag} className={styles.archCard}>
+                <span className={styles.archTag}>{card.tag}</span>
+                <h3>{card.title}</h3>
+                <p>{card.body}</p>
+              </article>
             ))}
           </div>
+
+          <div className={styles.notesPanel}>
+            <div className={styles.notesHeader}>
+              <h3>{copy.notesTitle}</h3>
+              <small>{copy.notesSubtitle}</small>
+            </div>
+            <div>
+              {copy.notes.map(([heading, body], index) => (
+                <details key={index} className={styles.noteItem}>
+                  <summary>{heading}</summary>
+                  <p>{body}</p>
+                </details>
+              ))}
+            </div>
+          </div>
         </section>
+
+        <div className={styles.ctaWrap}>
+          <section className={`${styles.container} ${styles.ctaSection}`} aria-labelledby="beta-cta-title">
+            <div>
+              <h2 id="beta-cta-title">{copy.ctaTitle}</h2>
+              <p>{copy.ctaBody}</p>
+            </div>
+            <div className={styles.actions}>
+              <Link className={`${styles.button} ${styles.primary}`} href="/" prefetch={false}>{copy.loginLink}</Link>
+              <a className={styles.button} href={GITHUB_URL} target="_blank" rel="noopener noreferrer">{copy.githubLink} ↗</a>
+            </div>
+          </section>
+        </div>
       </main>
-      <footer><div className={styles.container}>BebeStat</div></footer>
+      <footer><div className={styles.container}>{copy.footerTagline}</div></footer>
     </div>
   );
 }

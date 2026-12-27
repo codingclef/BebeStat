@@ -5,6 +5,7 @@ import appIcon from "@/public/bebestat-icon-192.png";
 import { useCallback, useEffect, useState } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { CareRepository } from "@/lib/care-repository";
+import { clearAllFamilyChildPhotoCache, clearOtherActorsFamilyChildPhotoCache } from "@/lib/child-photo-cache";
 import { documentLanguage, LOCALE_STORAGE_KEY, resolveInitialLocale, saveLocale } from "@/lib/device-preferences";
 import type { FamilyRecorder, FamilyRole, Locale } from "@/lib/domain";
 import { clearCachedFamilyIdentity, readCachedFamilyIdentity, writeCachedFamilyIdentity } from "@/lib/family-identity-cache";
@@ -88,7 +89,14 @@ function AuthScreen({ client, locale, onLocale }: { client: SupabaseClient; loca
         </button>
         {step === "otp" && <div className="auth-secondary"><button onClick={() => { setStep("email"); setToken(""); setError(""); }}>{locale === "ko" ? "이메일 변경" : "メールを変更"}</button><button disabled={busy} onClick={() => void sendOtp()}>{locale === "ko" ? "번호 다시 받기" : "再送信"}</button></div>}
       </section>
-      <div className="auth-footnote"><p>{locale === "ko" ? "현재는 초대한 가족만 사용하는 비공개 베타예요." : "現在は招待された家族向けの非公開ベータです。"}</p><a href="/rescue">{locale === "ko" ? "이 기기 기록 백업" : "この端末の記録をバックアップ"}</a></div>
+      <div className="auth-footnote">
+        <p>{locale === "ko" ? "현재는 초대한 가족만 사용하는 비공개 베타예요." : "現在は招待された家族向けの非公開ベータです。"}</p>
+        <div className="auth-footnote-links">
+          <a href="/about">{locale === "ko" ? "BebeStat 소개 보기" : "BebeStatについて"}</a>
+          <span aria-hidden="true">·</span>
+          <a href="/rescue">{locale === "ko" ? "이 기기 기록 백업" : "この端末の記録をバックアップ"}</a>
+        </div>
+      </div>
     </main>
   );
 }
@@ -175,8 +183,13 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
       if (!cancelled && (!navigator.onLine && restoreCachedIdentity())) return;
       if (!cancelled) setReady(true);
     });
-    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, nextSession) => {
       if (cancelled) return;
+      if (event === "SIGNED_OUT") {
+        void getBebeStatDatabase().then((db) => clearAllFamilyChildPhotoCache(db)).catch(() => undefined);
+      } else if (nextSession?.user?.id) {
+        void getBebeStatDatabase().then((db) => clearOtherActorsFamilyChildPhotoCache(db, nextSession.user.id)).catch(() => undefined);
+      }
       setSession(nextSession);
       if (nextSession) {
         setOfflineActor(null);
@@ -251,6 +264,7 @@ export function BebeStatRoot({ appVersion }: { appVersion: string }) {
     if (family) {
       await CareRepository.assertScopeHasNoPendingRecords(db, family.familyId);
     }
+    await clearAllFamilyChildPhotoCache(db).catch(() => undefined);
     await clearRetiredDeviceRecords(db);
     if (family) {
       await CareRepository.purgeScope(db, family.familyId);

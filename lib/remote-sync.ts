@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ActiveTimer, Baby, CareEvent, DiaperDetail, FeedingDetail, FeedingSegment, HealthObservationItem, LocalConflict, LocalMutation, MeasurementDetail, SleepKind, SupplementPreset } from "./domain";
-import { createUuidV7, nowIso } from "./domain";
+import { createUuidV7, isBabySex, nowIso } from "./domain";
 import { CareRepository, clearRejectedPresetsForArchivedBaby } from "./care-repository";
 import { findCareValidationIssue } from "./care-validation";
 import { getBebeStatDatabase } from "./device-database";
@@ -42,6 +42,7 @@ function remoteBaby(row: RemoteRow): Baby {
     birthDate: String(row.birth_date),
     birthTime: row.birth_time ? String(row.birth_time).slice(0, 5) : null,
     birthTimezone: String(row.birth_timezone),
+    sex: isBabySex(row.sex) ? row.sex : null,
     version: Number(row.version),
     createdAt: String(row.created_at),
     updatedAt: String(row.client_edited_at ?? row.updated_at),
@@ -334,8 +335,14 @@ export async function pushMutations(db: BebeStatDatabase, client: SupabaseClient
       const editId = group.at(-1)?.id ?? first.id;
       if (first.entityType === "BABY") {
         const state = await db.appState.get(scopeId);
+        const { sex, ...restBaby } = localPayload as Baby;
+        const safeSex = sex === undefined
+          ? {}
+          : sex === null || isBabySex(sex)
+            ? { sex }
+            : {};
         const { error } = await client.rpc("sync_baby", {
-          p_baby: { ...(localPayload as Baby), deviceId: state?.deviceId, editId },
+          p_baby: { ...restBaby, ...safeSex, deviceId: state?.deviceId, editId },
           p_expected_version: first.baseVersion,
         });
         if (error) throw error;
@@ -516,11 +523,14 @@ async function pullChanges(db: BebeStatDatabase, client: SupabaseClient, scopeId
   if (babyError) throw babyError;
   for (const row of many<RemoteRow>(babyRows)) {
     const baby = remoteBaby(row);
-    await db.transaction("rw", [db.babies, db.appState, db.feedingIntervals, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
+    await db.transaction("rw", [db.babies, db.familyChildPhotoCache, db.appState, db.feedingIntervals, db.localMutations, db.extraMutations, db.solidFoodMutations], async () => {
       if (!await db.appState.get(scopeId)) return;
       if (await db.localMutations.where("entityId").equals(baby.id).count() > 0) return;
       await db.babies.put(baby);
-      if (baby.archivedAt) await clearRejectedPresetsForArchivedBaby(db, baby);
+      if (baby.archivedAt) {
+        await db.familyChildPhotoCache.delete([scopeId, baby.id]);
+        await clearRejectedPresetsForArchivedBaby(db, baby);
+      }
       if (storageVersion >= 10 && !baby.archivedAt) await applyFeedingIntervals(db, scopeId, baby.id, row.baby_feeding_intervals);
     });
   }

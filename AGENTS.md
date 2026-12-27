@@ -16,16 +16,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Never introduce an unbounded retry, render/state-driven sync loop, pull-to-mutation feedback loop, destructive IndexedDB migration, or automatic conflict retry. Preserve the documented limits and their regression tests.
 - Treat `docs/product/current-v0.3-spec-ko.md` as the source of truth for shipped behavior and `docs/product/roadmap-ko.md` as unshipped work. Update them when behavior or release status changes.
 - For each production release with user-visible changes, such as adding or hiding a feature, changing behavior, or fixing a user-facing bug, update the app version once in `package.json`, `package-lock.json`, and `docs/product/current-v0.3-spec-ko.md`. Use a patch bump for routine releases and the planned version when a release has one. Documentation-only changes, test-only changes, and behavior-preserving refactors do not require a version bump.
-- Implement and verify product changes in the primary agent. Delegate every Git command and GitHub CLI or GitHub MCP operation, including read-only checks, to `release` in `.codex/agents/release.toml` (gpt-6.1-terra, medium, fresh context). Pass the exact approved scope. Only this agent may execute these operations. Never bypass delegation through scripts, aliases, APIs, or other tools. If unavailable, stop the affected work and report the blocker without fallback.
-- After the required reviews, delegate the push, CI checks, authorized merge, and production verification to `release`. A read-only request never authorizes a release.
-- Review and trust the project PreToolUse hook in Codex via `/hooks` before relying on it. It requires Python 3 and checks the model for recognized shell commands and GitHub MCP calls. It cannot verify the agent identity or reasoning effort, or inspect arbitrary scripts. The delegation rule applies even when the hook misses a call.
 - At the start of a change, classify its documentation impact using `docs/README.md`. Read only the mapped document sections, related ADRs, touched source files, and relevant tests; use `rg` to locate them. Do not scan every document or the whole codebase unless the change is genuinely cross-cutting or the user requests a full audit.
 - At handoff, state whether documentation was updated or why no documentation update was needed.
 - Preserve unrelated user changes in a dirty worktree and stage only files belonging to the current task.
 
-## Elephant–Goldfish workflow
+<!-- BEGIN:nextjs-agent-upgrade -->
 
-- Use the Elephant–Goldfish model for every repository change, including small fixes and documentation-only changes. The Elephant authors the plan and implements it. Keep the plan brief for small changes.
-- Before making the change, have a fresh Goldfish subagent independently review the design or change plan. Repeat this review before implementing any material change to the design.
-- After implementation and verification, have a separate fresh Goldfish subagent independently review the task's actual diff and relevant tests or verification results. Give each reviewer the relevant artifacts and repository context without sharing the author's conversation history.
-- Resolve blocking findings and have a Goldfish re-review the affected changes before proceeding past either review. Record each review's scope, findings, and disposition in the PR or handoff. Treat the work as incomplete if a required independent review cannot run.
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
