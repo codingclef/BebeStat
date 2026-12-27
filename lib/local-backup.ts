@@ -19,7 +19,7 @@ import { isExtraEventType, isExtraRecord, isSolidFoodNote, isSupplementName } fr
 import { isMeasurementValueValid } from "./measurement-validation";
 import { hasValidSleepKind } from "./sleep-kind";
 import { isBottleFeedingDurationValid } from "./bottle-duration";
-import { createUuidV7 } from "./domain";
+import { createUuidV7, isBabySex } from "./domain";
 import type { BebeStatDatabase } from "./local-db";
 import { readDeviceDatabaseForBackup } from "./device-database";
 
@@ -628,6 +628,9 @@ function assertRestorableBackup(backup: LocalBackupPayload) {
   }
   const babyIds = new Set(backup.tables.babies.map((baby) => baby.id));
   if (babyIds.size !== backup.tables.babies.length) throw new Error("BACKUP_DATA_INVALID");
+  if (backup.tables.babies.some((baby) => baby.sex !== undefined && baby.sex !== null && !isBabySex(baby.sex))) {
+    throw new Error("BACKUP_DATA_INVALID");
+  }
   const eventIds = new Set(backup.tables.careEvents.map((event) => event.id));
   if (eventIds.size !== backup.tables.careEvents.length) throw new Error("BACKUP_DATA_INVALID");
   const foodPresets = backup.tables.solidFoodPresets ?? [];
@@ -754,7 +757,7 @@ export async function restoreLocalBackup(
 
   await db.transaction(
     "rw",
-    [db.babies, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.supplementPresets, db.extraMutations,
+    [db.babies, db.deviceChildPhotos, db.familyChildPhotoCache, db.careEvents, db.feedingDetails, db.feedingSegments, db.diaperDetails, db.measurementDetails, db.healthObservationItems, db.appState, db.localMutations, db.syncStates, db.localConflicts, db.extraCareEvents, db.supplementPresets, db.extraMutations,
       db.solidFoodEvents, db.solidFoodPresets, db.solidFoodMutations],
     async () => {
       const existing = await Promise.all([
@@ -770,6 +773,10 @@ export async function restoreLocalBackup(
 
       const state = await db.appState.get(targetScopeId);
       if (!state) throw new Error("RESTORE_TARGET_NOT_READY");
+      const restoredBabyIds = babies.map(({ id }) => id);
+      await db.deviceChildPhotos.bulkDelete(restoredBabyIds);
+      await db.familyChildPhotoCache.where("scopeId").equals(targetScopeId).delete();
+      if (restoredBabyIds.length > 0) await db.familyChildPhotoCache.where("babyId").anyOf(restoredBabyIds).delete();
       await db.babies.bulkPut(babies);
       if (legacyEvents.length > 0) await db.careEvents.bulkPut(legacyEvents);
       for (const group of extraGroups) {

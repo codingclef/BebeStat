@@ -133,10 +133,12 @@ export function useEntrySheetBehavior(open: boolean) {
       }
       const first = focusable[0];
       const last = focusable.at(-1)!;
-      if (event.shiftKey && (document.activeElement === first || !sheet.contains(document.activeElement))) {
+      const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const needsWrap = !active || !sheet.contains(active) || active.tabIndex === -1;
+      if (event.shiftKey && (active === first || needsWrap)) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && (document.activeElement === last || !sheet.contains(document.activeElement))) {
+      } else if (!event.shiftKey && (active === last || needsWrap)) {
         event.preventDefault();
         first.focus();
       }

@@ -1,9 +1,9 @@
 "use client";
 
 import { liveQuery } from "dexie";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CareRepository } from "./care-repository";
-import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateEventInput } from "./domain";
+import type { CareSnapshot, CreateBabyInput, RecordBottleInput, RecordDiaperInput, RecordMeasurementInput, RecordObservationInput, UpdateBabyInput, UpdateEventInput } from "./domain";
 import { LOCAL_SCOPE_ID } from "./domain";
 import { getBebeStatDatabase } from "./device-database";
 import { requestPersistentStorage } from "./storage-persistence";
@@ -63,13 +63,13 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
     };
   }, [actorId, scopeId]);
 
-  const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>, reportError = true) => {
+  const run = useCallback(async <T,>(action: (repository: CareRepository) => Promise<T>, reportError = true, triggerSync = true) => {
     const repository = repositoryRef.current;
     if (!repository) throw new Error("로컬 저장소를 준비하고 있어요");
     try {
       if (reportError) setError(null);
       const result = await action(repository);
-      afterWrite?.();
+      if (triggerSync) afterWrite?.();
       return result;
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "기록을 저장하지 못했어요";
@@ -78,13 +78,11 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
     }
   }, [afterWrite]);
 
-  return {
-    snapshot,
-    ready,
-    error,
+  const actions = useMemo(() => ({
     clearError: () => setError(null),
     createBaby: (input: CreateBabyInput) => run((repository) => repository.createBaby(input)),
-    setActiveBaby: (babyId: string) => run((repository) => repository.setActiveBaby(babyId)),
+    updateBaby: (input: UpdateBabyInput) => run((repository) => repository.updateBaby(input)),
+    setActiveBaby: (babyId: string) => run((repository) => repository.setActiveBaby(babyId), true, false),
     saveFeedingIntervals: (...args: Parameters<CareRepository["saveFeedingIntervals"]>) => run((repository) => repository.saveFeedingIntervals(...args), false),
     archiveBaby: (babyId: string) => run((repository) => repository.archiveBaby(babyId)),
     recordBottle: (input: RecordBottleInput) => run((repository) => repository.recordBottle(input)),
@@ -105,5 +103,7 @@ export function useCareData(scopeId = LOCAL_SCOPE_ID, afterWrite?: () => void, a
     updateEvent: (input: UpdateEventInput) => run((repository) => repository.updateEvent(input)),
     deleteEvent: (eventId: string) => run((repository) => repository.deleteEvent(eventId)),
     restoreEvent: (eventId: string) => run((repository) => repository.restoreEvent(eventId)),
-  };
+  }), [run]);
+
+  return useMemo(() => ({ snapshot, ready, error, ...actions }), [actions, error, ready, snapshot]);
 }

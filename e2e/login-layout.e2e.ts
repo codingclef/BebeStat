@@ -51,7 +51,10 @@ test("centers both desktop login steps and keeps the footer reachable", async ({
   await openCodeStep(page);
   await expectCenteredFrame(page);
 
+  const about = page.getByRole("link", { name: "BebeStat 소개 보기" });
   const backup = page.getByRole("link", { name: "이 기기 기록 백업" });
+  await expect(about).toBeInViewport({ ratio: 1 });
+  await expect(about).toHaveAttribute("href", "/about");
   await expect(backup).toBeInViewport({ ratio: 1 });
 
   await page.setViewportSize({ width: 1440, height: 560 });
@@ -60,5 +63,6 @@ test("centers both desktop login steps and keeps the footer reachable", async ({
   await screen.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
+  await expect(about).toBeInViewport({ ratio: 1 });
   await expect(backup).toBeInViewport({ ratio: 1 });
 });

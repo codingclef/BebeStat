@@ -7,6 +7,11 @@ let db: BebeStatDatabase;
 let repository: CareRepository;
 
 beforeEach(() => {
+  // Fixtures use fixed dates, so shift "now" next to them to keep them inside the snapshot history window.
+  // Shifting the real clock keeps millisecond resolution, which record ordering depends on.
+  const realNow = Date.now.bind(Date);
+  const offset = Date.parse("2026-09-01T00:00:00.000Z") - realNow();
+  vi.spyOn(Date, "now").mockImplementation(() => realNow() + offset);
   db = new BebeStatDatabase(`haruwa-test-${crypto.randomUUID()}`);
   repository = new CareRepository(db);
 });
@@ -14,6 +19,7 @@ beforeEach(() => {
 afterEach(async () => {
   db.close();
   await db.delete();
+  vi.restoreAllMocks();
 });
 
 async function createBaby(name = "하루") {
@@ -129,7 +135,7 @@ describe("CareRepository", () => {
   it("keeps the live app snapshot bounded while loading older timeline details on demand", async () => {
     const baby = await createBaby();
     const oldEventId = await repository.recordBottle({ babyId: baby.id, occurredAt: "2026-01-10T00:00:00.000Z", consumedMl: 50, amountKnown: true });
-    await repository.recordDiaper({ babyId: baby.id, occurredAt: new Date().toISOString(), hasUrine: true, hasStool: false });
+    await repository.recordDiaper({ babyId: baby.id, occurredAt: new Date(Date.now()).toISOString(), hasUrine: true, hasStool: false });
 
     const liveSnapshot = await repository.snapshot(30);
     expect(liveSnapshot.events.some((event) => event.id === oldEventId)).toBe(false);
@@ -486,5 +492,44 @@ describe("CareRepository", () => {
     expect(await db.babies.count()).toBe(0);
     expect(await db.careEvents.count()).toBe(0);
     expect(await db.feedingDetails.get(eventId)).toBeUndefined();
+  });
+
+  it("rejects cross-scope diaper updates and event deletions", async () => {
+    const baby = await createBaby();
+    const diaperId = await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-08-25T00:00:00.000Z", hasUrine: true, hasStool: false });
+    const otherScopeRepo = new CareRepository(db, "other-family-scope");
+
+    await expect(otherScopeRepo.addToDiaper(diaperId, "stool")).rejects.toThrow("Diaper record not found");
+    await expect(otherScopeRepo.deleteEvent(diaperId)).rejects.toThrow("Record not found");
+    await expect(otherScopeRepo.restoreEvent(diaperId)).rejects.toThrow("Record not found");
+    expect(await db.diaperDetails.get(diaperId)).toMatchObject({ hasUrine: true, hasStool: false });
+    expect((await db.careEvents.get(diaperId))?.deletedAt).toBeNull();
+  });
+
+  it("updates a baby profile and queues an UPDATE BABY mutation while rejecting invalid inputs", async () => {
+    const baby = await createBaby("하루");
+    const updated = await repository.updateBaby({
+      babyId: baby.id,
+      displayName: " 하윤 ",
+      birthDate: "2026-08-19",
+      birthTime: "09:15",
+    });
+
+    expect(updated).toMatchObject({
+      id: baby.id,
+      displayName: "하윤",
+      birthDate: "2026-08-19",
+      birthTime: "09:15",
+      version: 2,
+    });
+    // CREATE and UPDATE can share a createdAt millisecond, so do not depend on their order.
+    const babyMutations = await db.localMutations.where("entityId").equals(baby.id).toArray();
+    expect(babyMutations).toContainEqual(expect.objectContaining({ operation: "UPDATE", entityType: "BABY", baseVersion: 1 }));
+
+    await expect(repository.updateBaby({ babyId: baby.id, displayName: "하윤", birthDate: "2026-02-30", birthTime: null })).rejects.toThrow("Birth date");
+    await expect(repository.updateBaby({ babyId: baby.id, displayName: "하윤", birthDate: "2026-08-19", birthTime: "25:00" })).rejects.toThrow("Birth time");
+    await expect(repository.updateBaby({ babyId: baby.id, displayName: "a".repeat(81), birthDate: "2026-08-19", birthTime: null })).rejects.toThrow("80");
+    const otherScopeRepo = new CareRepository(db, "other-family-scope");
+    await expect(otherScopeRepo.updateBaby({ babyId: baby.id, displayName: "다른 이름", birthDate: "2026-08-19", birthTime: null })).rejects.toThrow("Baby not found");
   });
 });

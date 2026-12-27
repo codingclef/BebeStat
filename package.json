@@ -1,11 +1,11 @@
 {
   "name": "bebestat",
-  "version": "0.3.40",
+  "version": "0.3.49",
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= BEBESTAT_AI_UI_PREVIEW_ENABLED=true next build",
-    "start:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= BEBESTAT_AI_UI_PREVIEW_ENABLED=true next start -H 127.0.0.1",
+    "build:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= BEBESTAT_AI_UI_PREVIEW_ENABLED=true NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED=true next build",
+    "start:e2e": "NEXT_PUBLIC_SUPABASE_URL= NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY= BEBESTAT_AI_UI_PREVIEW_ENABLED=true NEXT_PUBLIC_BEBESTAT_CHILD_PHOTOS_ENABLED=true next start -H 127.0.0.1",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -26,6 +26,7 @@
     "next": "16.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "0.35.6",
     "web-push": "^4.0.0"
   },
   "devDependencies": {

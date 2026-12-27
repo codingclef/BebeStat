@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { sendNotification, setVapidDetails } from "web-push";
 import { createAdminClient, getServerConfig } from "@/lib/supabase-server";
 
@@ -27,9 +27,16 @@ function json(payload: Record<string, unknown>, status: number) {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+function isAuthorizedCronRequest(authHeader: string | null, secret: string | undefined): boolean {
+  if (!secret || !authHeader) return false;
+  const actual = Buffer.from(authHeader, "utf8");
+  const expected = Buffer.from(`Bearer ${secret}`, "utf8");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
 export async function POST(request: Request) {
   const secret = process.env.BEBESTAT_NOTIFICATION_CRON_SECRET;
-  if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) return json({ ok: false }, 401);
+  if (!isAuthorizedCronRequest(request.headers.get("authorization"), secret)) return json({ ok: false }, 401);
   const config = getServerConfig();
   if (!config) return json({ ok: false }, 503);
   const admin = createAdminClient(config);

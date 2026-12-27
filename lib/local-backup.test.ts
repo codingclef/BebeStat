@@ -280,4 +280,14 @@ describe("local rescue backup", () => {
 
     expect(() => analyzeLocalBackupMerge([{ id: "invalid", label: "invalid.backup", backup: invalid }])).toThrow("BACKUP_DATA_INVALID");
   });
+
+  it("preserves valid/null baby.sex and rejects invalid baby.sex in backups", () => {
+    const validBaby = { id: "baby-male", scopeId: "old-family", displayName: "태하", birthDate: "2026-08-21", birthTime: null, birthTimezone: "Asia/Tokyo", sex: "MALE" as const, version: 1, createdAt: "2026-08-21T00:00:00.000Z", updatedAt: "2026-08-21T00:00:00.000Z", archivedAt: null };
+    const preview = analyzeLocalBackupMerge([{ id: "valid", label: "valid.backup", backup: backupFixture("valid", [validBaby], []) }]);
+    const merged = buildMergedLocalBackup(preview, [preview.babyGroups[0].id], {});
+    expect(merged.tables.babies[0].sex).toBe("MALE");
+
+    const invalidBaby = { ...validBaby, sex: "INVALID" as unknown as "MALE" };
+    expect(() => analyzeLocalBackupMerge([{ id: "invalid", label: "invalid.backup", backup: backupFixture("invalid", [invalidBaby], []) }])).toThrow("BACKUP_DATA_INVALID");
+  });
 });
