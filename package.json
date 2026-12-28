@@ -21,7 +21,7 @@
     "db:test": "supabase test db --local"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "dexie": "^4.4.7",
     "next": "16.5.3",
     "react": "19.3.1",
