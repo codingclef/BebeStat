@@ -270,6 +270,8 @@ test("keeps outfit feedback quiet and changes a recommendation only after consen
   await proposal.click();
   const sheet = page.getByRole("dialog", { name: "실내 추천 조정" });
   await expect(sheet.getByText(/다음부터 입는 옷을/)).toBeVisible();
+  // The shared sheet focuses its first control on the next animation frame before it can handle Escape.
+  await expect(sheet.locator(".entry-close")).toBeFocused();
   await assertNoHorizontalOverflow(page);
   await page.keyboard.press("Escape");
   await expect(proposal).toBeFocused();
@@ -1280,6 +1282,83 @@ test("loads older timeline records seven days at a time", async ({ page }) => {
   await page.getByRole("button", { name: "이전 7일 더 보기", exact: true }).click();
   await expect(page.getByText("최근 14일", { exact: true })).toBeVisible();
   await expect(page.locator(".timeline-date-group .record-row")).toHaveCount(2);
+});
+
+test("pages through empty weeks to an editable record outside the live snapshot", async ({ page }) => {
+  await configureDevice(page);
+  await page.clock.setFixedTime(new Date("2026-08-28T12:00:00+09:00"));
+  await onboard(page);
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await expect(page.locator(".record-diaper")).toHaveCount(1);
+  await page.clock.setFixedTime(new Date("2027-01-01T18:35:00+09:00"));
+  await page.reload();
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  const previous = page.getByRole("button", { name: "이전 7일" });
+  const next = page.getByRole("button", { name: "다음 7일" });
+  const latest = page.getByRole("button", { name: "최근 7일로" });
+  const period = page.locator(".week-period");
+  const selected = page.locator(".pattern-column.selected");
+  await expect(period).toHaveText("12월 26일 – 1월 1일");
+  await expect(next).toBeDisabled();
+  await expect(latest).toHaveCount(0);
+  await page.locator('[data-date="2026-12-28"] .pattern-day').click();
+  await expect(previous).toBeEnabled();
+  await previous.focus();
+  await page.keyboard.press("Enter");
+  await expect(previous).toBeEnabled();
+  await expect(previous).toBeFocused();
+  await expect(selected).toHaveAttribute("data-date", "2026-12-21");
+  await expect(page.getByText("이 기간에 남긴 기록이 없어요.")).toBeVisible();
+  await expect(page.locator(".pattern-future")).toHaveCount(0);
+  await page.getByRole("button", { name: "7일 평균 상세보기" }).click();
+  const sheet = page.getByRole("dialog", { name: "7일 평균" });
+  await expect(sheet).toContainText("12월 19일 – 12월 25일");
+  await expect(sheet).not.toContainText("오늘은");
+  await sheet.getByRole("button", { name: "닫기" }).click();
+  await next.click();
+  await expect(selected).toHaveAttribute("data-date", "2026-12-28");
+  await page.getByRole("combobox", { name: "날짜 변경" }).selectOption("2027-01-01");
+  for (let index = 0; index < 18; index++) await previous.click();
+  await expect(selected).toHaveAttribute("data-date", "2026-08-28");
+  await expect(page.getByText("첫 기록이 있는 주예요.")).toBeVisible();
+  await expect(previous).toBeDisabled();
+  await expect(selected.locator(".pattern-urine")).toHaveCount(1);
+  await page.locator("#pattern-detail summary").getByText("소변", { exact: true }).click();
+  await page.locator("#pattern-detail .pattern-record").filter({ hasText: "12:00" }).click();
+  await expect(page.getByLabel("발생 시각")).toHaveValue("2026-08-28T12:00");
+  await page.getByLabel("발생 시각").fill("2026-08-28T12:30");
+  await page.getByRole("button", { name: "수정 내용 저장" }).click();
+  await expect(page.locator("#pattern-detail")).toContainText("12:30");
+  await latest.click();
+  await expect(previous).toBeFocused();
+  await expect(selected).toHaveAttribute("data-date", "2027-01-01");
+  await expect(next).toBeDisabled();
+  await assertNoHorizontalOverflow(page);
+});
+
+test("keeps an archived editor open across Tokyo midnight and releases the screen on close", async ({ page }) => {
+  await configureDevice(page);
+  await page.clock.install({ time: new Date("2026-08-28T12:00:00+09:00") });
+  await onboard(page);
+  await page.getByRole("button", { name: "소변", exact: true }).click();
+  await expect(page.locator(".record-diaper")).toHaveCount(1);
+  await page.clock.setSystemTime(new Date("2027-01-01T23:58:00+09:00"));
+  await page.reload();
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+  for (let index = 0; index < 18; index++) await page.getByRole("button", { name: "이전 7일" }).click();
+  await expect(page.getByText("첫 기록이 있는 주예요.")).toBeVisible();
+  await page.locator("#pattern-detail summary").getByText("소변", { exact: true }).click();
+  await page.locator("#pattern-detail .pattern-record").first().click();
+  const time = page.getByLabel("발생 시각");
+  await time.fill("2026-08-28T12:31");
+  await page.clock.fastForward(180_000);
+  await expect(time).toHaveValue("2026-08-28T12:31");
+  await page.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
+  await expect(page.locator(".analysis-screen")).not.toHaveAttribute("inert");
+  await expect(page.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2027-01-02");
+  await page.getByRole("button", { name: "오늘", exact: true }).click();
 });
 
 test("keeps rolling 24-hour analysis and recording quality controls without the summary", async ({ page }) => {

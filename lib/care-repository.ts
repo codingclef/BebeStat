@@ -32,9 +32,16 @@ import { hasValidSleepKind, isSleepKind, sleepKindEditTime } from "./sleep-kind"
 import { extraStorageVersion, requireExtraStorage } from "./extra-storage";
 import { DEFAULT_FEEDING_INTERVALS, FEEDING_INTERVAL_KEYS, isFeedingIntervalMinutes, isStoredFeedingIntervalMinutes } from "./next-feeding";
 import { blockedExtraEventDraft, blockedPresetDraft, cleanSupplementName, DUPLICATE_SUPPLEMENT_NAME, isExtraEventType, isExtraRecord, isSolidFoodNote, isSupplementName, latestExtraEdit, nextExtraEditTime } from "./extra-record";
-import { breastFeedingLimitReachedAt, localDateKey } from "./time";
+import { recordingIncompleteEventRange } from "./recording-quality";
+import { breastFeedingLimitReachedAt, localDateKey, TOKYO_DAY_MS } from "./time";
 
 const DEFAULT_SNAPSHOT_HISTORY_DAYS = 120;
+
+// A first-night sleep may start the day before the chart and overlap an earlier 24h marker.
+const WEEK_CONTEXT_MS = 2 * TOKYO_DAY_MS;
+export function needsWeekHistory(from: number, deviceNow: number) {
+  return from - WEEK_CONTEXT_MS < deviceNow - DEFAULT_SNAPSHOT_HISTORY_DAYS * TOKYO_DAY_MS;
+}
 
 function assertEventTimestamp(value: string) {
   const timestamp = Date.parse(value);
@@ -330,6 +337,63 @@ export class CareRepository {
       latest.set(edit.entityId, previous ? latestExtraEdit([previous, edit])! : edit);
     }
     return [...latest.values()];
+  }
+
+  async weeklySnapshot(babyId: string, from: number, includeRecords: boolean): Promise<TimelineSnapshot> {
+    const drafts = await this.blockedExtraEventDrafts(babyId);
+    const draftIds = new Set(drafts.map(({ id }) => id));
+    const visible = (event: CareEvent) => event.scopeId === this.scopeId && !event.deletedAt
+      && event.eventType !== "MEASUREMENT" && event.eventType !== "GROWTH";
+    const matches = (event: CareEvent) => visible(event) && !draftIds.has(event.id);
+    const stores = [this.db.careEvents, this.db.extraCareEvents, this.db.solidFoodEvents];
+    // Remote UTC offsets and local ISO strings can sort differently at midnight.
+    const iso = (at: number) => new Date(at).toISOString();
+    const older = await Promise.all(stores.map((table) => table.where("[babyId+occurredAt]")
+      .between([babyId, Dexie.minKey], [babyId, iso(from + TOKYO_DAY_MS)])
+      .filter((event) => matches(event) && event.eventType !== "OBSERVATION" && Date.parse(event.occurredAt) < from).first()));
+    let hasOlder = older.some(Boolean) || drafts.some((event) => visible(event) && Date.parse(event.occurredAt) < from);
+    if (!hasOlder) {
+      // Ordinary observations are not visible in this chart. Legacy markers end at occurredAt.
+      const markers = await this.db.healthObservationItems.where("code").equals("RECORDING_INCOMPLETE").toArray();
+      const ids = new Set(markers.map(({ eventId }) => eventId));
+      if (ids.size) {
+        hasOlder = Boolean(await this.db.careEvents.where("[babyId+occurredAt]")
+          .between([babyId, Dexie.minKey], [babyId, iso(from + 2 * TOKYO_DAY_MS)])
+          .filter((event) => matches(event) && ids.has(event.id)
+            && (recordingIncompleteEventRange(event)?.start ?? Infinity) < from).first());
+      }
+    }
+    if (!includeRecords) return { hasOlder, events: [], ...await this.detailsForEvents([]) };
+
+    const lower = from - WEEK_CONTEXT_MS;
+    const end = from + 7 * TOKYO_DAY_MS;
+    const upper = end + TOKYO_DAY_MS;
+    const inPage = (event: CareEvent) => {
+      const at = Date.parse(event.occurredAt);
+      return at >= lower && at < upper;
+    };
+    const pages = await Promise.all(stores.map((table) => table.where("[babyId+occurredAt]")
+      .between([babyId, iso(lower - TOKYO_DAY_MS)], [babyId, iso(upper + TOKYO_DAY_MS)])
+      .filter((event) => matches(event) && inPage(event)).toArray()));
+    const core = pages[0];
+    if (older[0] && Date.parse(older[0].occurredAt) < lower) {
+      const previous = async (type: "FEEDING" | "SLEEP") => {
+        // Avoid a reverse scan on devices without any records of this kind.
+        if (!await this.db.careEvents.where("eventType").equals(type).count()) return;
+        return this.db.careEvents.where("[babyId+occurredAt]")
+          .between([babyId, Dexie.minKey], [babyId, iso(lower + TOKYO_DAY_MS)]).reverse()
+          .filter((event) => event.eventType === type && matches(event) && Date.parse(event.occurredAt) < lower).first();
+      };
+      const feedings = core.filter((event) => event.eventType === "FEEDING" && Date.parse(event.occurredAt) < end);
+      if (feedings.length && !feedings.some((event) => Date.parse(event.occurredAt) < from)) {
+        const feeding = await previous("FEEDING");
+        if (feeding) core.push(feeding);
+      }
+      const sleep = await previous("SLEEP");
+      if (sleep && (!sleep.endedAt || Date.parse(sleep.endedAt) >= from)) core.push(sleep);
+    }
+    const events = [...pages.flat(), ...drafts.filter((event) => visible(event) && inPage(event))];
+    return { hasOlder, events, ...await this.detailsForEvents(core) };
   }
 
   async timelineSnapshot(babyId: string, from: number, eventType: CareEvent["eventType"] | null): Promise<TimelineSnapshot> {

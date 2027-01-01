@@ -122,7 +122,11 @@ export type WeightScale = {
   ticks: number[];
 };
 
-function rangeWindow(range: AnalysisRange, now: number) {
+export function analysisWeekStart(now: number, weeksBack: number) {
+  return tokyoDayStart(now) - (6 + weeksBack * 7) * TOKYO_DAY_MS;
+}
+
+function rangeWindow(range: AnalysisRange, now: number, weeksBack: number) {
   if (range === "TODAY") {
     const from = tokyoDayStart(now);
     return { from, to: now, axisFrom: from, axisTo: from + TOKYO_DAY_MS };
@@ -130,8 +134,9 @@ function rangeWindow(range: AnalysisRange, now: number) {
   if (range === "LAST_24_HOURS") {
     return { from: now - TOKYO_DAY_MS, to: now, axisFrom: now - TOKYO_DAY_MS, axisTo: now };
   }
-  const from = tokyoDayStart(now) - 6 * TOKYO_DAY_MS;
-  return { from, to: now, axisFrom: from, axisTo: tokyoDayStart(now) + TOKYO_DAY_MS };
+  const from = analysisWeekStart(now, weeksBack);
+  const axisTo = from + 7 * TOKYO_DAY_MS;
+  return { from, to: Math.min(now, axisTo), axisFrom: from, axisTo };
 }
 
 function clipRange<T extends { start: number; end: number }>(range: T, from: number, to: number): T[] {
@@ -404,11 +409,12 @@ export function createAnalysisVisualization(
   baby: Baby,
   range: AnalysisRange,
   deviceNow = Date.now(),
+  weeksBack = 0,
 ): AnalysisVisualization {
   const offset = snapshot.syncState?.serverClockOffsetMs;
   // Sleep starts and finishes use the server-aligned clock in synced families.
   const now = range === "SEVEN_DAYS" && Number.isFinite(offset) ? deviceNow + (offset ?? 0) : deviceNow;
-  const window = rangeWindow(range, now);
+  const window = rangeWindow(range, now, weeksBack);
   const liveEvents = snapshot.events.filter((event) => event.babyId === baby.id && !event.deletedAt);
   const feedingByEvent = new Map(snapshot.feedingDetails.map((detail) => [detail.eventId, detail]));
   const diaperByEvent = new Map(snapshot.diaperDetails.map((detail) => [detail.eventId, detail]));
@@ -441,7 +447,8 @@ export function createAnalysisVisualization(
     if (event.eventType !== "SLEEP") return [];
     const start = Date.parse(event.occurredAt);
     const rawEnd = event.endedAt ? Date.parse(event.endedAt) : now;
-    const end = Math.min(rawEnd, window.to);
+    // Keep the actual wake time for attribution. Only the visible bars stop at the week boundary.
+    const end = Math.min(rawEnd, now);
     if (!Number.isFinite(start) || !Number.isFinite(rawEnd) || end < start) return [];
     // Weekly overlap groups can begin before the first displayed date.
     if (range !== "SEVEN_DAYS" && end < window.from) return [];

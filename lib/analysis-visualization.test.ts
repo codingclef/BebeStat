@@ -37,6 +37,46 @@ function event(id: string, eventType: CareEvent["eventType"], occurredAt: string
 }
 
 describe("analysis visualization", () => {
+  it("uses seven completed Tokyo days for a past week without clipping attributed sleep at either edge", () => {
+    const at = (s: string) => `2026-12-${s}:00+09:00`;
+    const snapshot = { ...empty, events: [
+      event("night", "SLEEP", at("18T21:00"), at("19T06:00")),
+      event("before", "FEEDING", at("18T23:00")),
+      event("first", "FEEDING", at("19T01:00")),
+      event("second", "FEEDING", at("19T04:00")),
+      event("last", "SLEEP", at("25T20:00"), at("26T07:00")),
+      { ...event("nap", "SLEEP", at("25T12:00"), at("25T13:00")), sleepKind: "NAP" as const },
+      event("outside", "FEEDING", at("26T00:00")),
+    ] };
+    const now = Date.parse("2027-01-01T00:30:00+09:00");
+    const week = createAnalysisVisualization(snapshot, baby, "SEVEN_DAYS", now, 1);
+    expect(week.from).toBe(Date.parse(at("19T00:00")));
+    expect(week.to).toBe(Date.parse(at("26T00:00")));
+    expect(week.days).toHaveLength(7);
+    expect(week.days.every((day) => !day.isToday && day.usableForComparison)).toBe(true);
+    expect(week.days[0].feedings[0].gap?.seconds).toBe(7200);
+    expect(week.metrics.feedingCount).toBe(2);
+    expect(week.days[6].sleepBands.at(-1)?.end).toBe(week.to);
+    expect(week.days[6].sleep?.seconds).toBe(3600);
+    expect(week.weeklyAverages?.sleep).toEqual({ count: 2, seconds: 5 * 3600 });
+    expect(week.weeklyAverages?.feeding).toEqual({ count: 1, seconds: 3 * 3600 });
+    const recent = createAnalysisVisualization(snapshot, baby, "SEVEN_DAYS", now);
+    expect(recent.from).toBe(week.to);
+    expect(recent.days[0].sleep?.nightSeconds).toBe(11 * 3600);
+    expect(recent.days.at(-1)?.isToday).toBe(true);
+  });
+
+  it("uses the corrected clock across midnight and never moves the other ranges", () => {
+    const now = Date.parse("2026-08-29T23:59:00+09:00");
+    const snapshot = { ...empty, syncState: { serverClockOffsetMs: 120_000 } as CareSnapshot["syncState"] };
+    const past = createAnalysisVisualization(snapshot, baby, "SEVEN_DAYS", now, 1);
+    expect(past.days.map((day) => day.key)).toEqual([17, 18, 19, 20, 21, 22, 23].map((day) => `2026-08-${day}`));
+    expect(past.weeklyAverages?.sleep).toBeNull();
+    for (const range of ["TODAY", "LAST_24_HOURS"] as const) {
+      expect(createAnalysisVisualization(snapshot, baby, range, now, 1)).toEqual(createAnalysisVisualization(snapshot, baby, range, now));
+    }
+  });
+
   it("keeps solid-food counts separate from milk and fits four kinds of marks in a date column", () => {
     const at = (clock: string) => `2026-08-29T${clock}:00+09:00`;
     const food = (id: string, clock: string): CareEvent => ({

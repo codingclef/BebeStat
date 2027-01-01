@@ -65,6 +65,9 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
       "/rest/v1/babies": [{ id: babyId, family_id: familyId, display_name: "동기화 테스트 아이", birth_date: "2026-08-20",
         birth_timezone: "Asia/Tokyo", version: 1, created_at: created, updated_at: created }],
       "/rest/v1/rpc/pull_bebestat_records": { extras: [], legacy: [
+        { id: "00000000-0000-4000-8000-000000000006", family_id: familyId, baby_id: babyId, event_type: "SLEEP",
+          occurred_at: "2026-08-21T03:00:00.000Z", ended_at: "2026-08-21T04:00:00.000Z",
+          version: 1, note: null, created_at: created, updated_at: "2026-08-21T04:00:00.000Z", deleted_at: null },
         { id: sleepId, family_id: familyId, baby_id: babyId, event_type: "SLEEP",
           occurred_at: "2026-08-27T14:20:00.000Z", ended_at: "2026-08-27T21:30:00.000Z",
           version: 1, note: null, created_at: "2026-08-27T14:20:00.000Z", updated_at: "2026-08-27T21:30:00.000Z", deleted_at: null },
@@ -136,6 +139,10 @@ test("keeps weekly pattern interactions read-only with family sync enabled", asy
   const average = page.getByRole("dialog", { name: "7일 평균", exact: true });
   await expect(average.getByText("7시간 10분", { exact: true }).first()).toBeVisible();
   await average.getByRole("button", { name: "닫기", exact: true }).click();
+  await page.getByRole("button", { name: "이전 7일" }).click();
+  await expect(page.locator(".pattern-column.selected")).toHaveAttribute("data-date", "2026-08-21");
+  await expect(page.locator("#pattern-detail")).toContainText("수면 합계 1시간 0분");
+  await page.getByRole("button", { name: "최근 7일로" }).click();
   const futureOverlay = page.locator(".pattern-track .pattern-future");
   const initialCutoff = await futureOverlay.getAttribute("style");
   await page.clock.runFor(1500);
