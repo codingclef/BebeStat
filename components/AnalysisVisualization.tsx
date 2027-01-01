@@ -309,7 +309,10 @@ function WeeklyCareAverages({ locale, range, averages, past, disabled }: {
   const t = copy[locale];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const pointerOpenRef = useRef(false);
+  const pointerCloseRef = useRef(false);
   const swipe = useRef<{ identifier: number; x: number; y: number } | null>(null);
   const classified = averages.classifiedSleep;
   const dailyNaps = classified ? new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(classified.napCount / classified.count) : null;
@@ -322,20 +325,68 @@ function WeeklyCareAverages({ locale, range, averages, past, disabled }: {
     if (!start || event.touches.length) return;
     const touch = Array.from(event.changedTouches).find(({ identifier }) => identifier === start.identifier);
     if (touch && touch.clientY - start.y >= 64 && touch.clientY - start.y > Math.abs(touch.clientX - start.x)) {
+      pointerCloseRef.current = true;
       dialogRef.current?.close();
     }
   }
 
   return <>
-    <button ref={openerRef} type="button" disabled={disabled} className="pattern-average-trigger" aria-haspopup="dialog" onClick={(event) => {
-      event.currentTarget.focus({ preventScroll: true });
-      dialogRef.current?.showModal();
-      if (bodyRef.current) bodyRef.current.scrollTop = 0;
-    }}>{t.openAverage}<ChevronIcon /></button>
-    <dialog ref={dialogRef} className="pattern-average-sheet" aria-modal="true" aria-labelledby="pattern-average-title" onClose={() => {
-      swipe.current = null;
-      openerRef.current?.focus({ preventScroll: true });
-    }}>
+    <button
+      ref={openerRef}
+      type="button"
+      disabled={disabled}
+      className="pattern-average-trigger"
+      aria-haspopup="dialog"
+      onPointerDown={(event) => {
+        pointerOpenRef.current = true;
+        event.currentTarget.dataset.pointerFocus = "true";
+      }}
+      onPointerCancel={() => {
+        pointerOpenRef.current = false;
+      }}
+      onKeyDown={() => {
+        pointerOpenRef.current = false;
+      }}
+      onBlur={(event) => {
+        pointerOpenRef.current = false;
+        if (!dialogRef.current?.open) delete event.currentTarget.dataset.pointerFocus;
+      }}
+      onClick={(event) => {
+        const fromPointer = event.detail !== 0 || pointerOpenRef.current;
+        pointerOpenRef.current = false;
+        if (fromPointer) {
+          event.currentTarget.dataset.pointerFocus = "true";
+          if (closeButtonRef.current) closeButtonRef.current.dataset.pointerFocus = "true";
+        } else {
+          delete event.currentTarget.dataset.pointerFocus;
+          if (closeButtonRef.current) delete closeButtonRef.current.dataset.pointerFocus;
+        }
+        pointerCloseRef.current = false;
+        event.currentTarget.focus({ preventScroll: true });
+        dialogRef.current?.showModal();
+        if (bodyRef.current) bodyRef.current.scrollTop = 0;
+      }}
+    >{t.openAverage}<ChevronIcon /></button>
+    <dialog
+      ref={dialogRef}
+      className="pattern-average-sheet"
+      aria-modal="true"
+      aria-labelledby="pattern-average-title"
+      onKeyDown={() => {
+        pointerCloseRef.current = false;
+      }}
+      onClose={() => {
+        swipe.current = null;
+        const closedByPointer = pointerCloseRef.current;
+        pointerCloseRef.current = false;
+        if (closeButtonRef.current) delete closeButtonRef.current.dataset.pointerFocus;
+        if (openerRef.current) {
+          if (closedByPointer) openerRef.current.dataset.pointerFocus = "true";
+          else delete openerRef.current.dataset.pointerFocus;
+          openerRef.current.focus({ preventScroll: true });
+        }
+      }}
+    >
       <header className="pattern-average-header">
         <div className="pattern-average-drag" onTouchStart={(event) => {
           const touch = event.touches[0];
@@ -343,7 +394,24 @@ function WeeklyCareAverages({ locale, range, averages, past, disabled }: {
         }} onTouchEnd={finishSwipe} onTouchCancel={() => { swipe.current = null; }}>
           <h3 id="pattern-average-title">{t.weeklyAverage}</h3><p>{range} · {t.tokyoTime}</p>
         </div>
-        <button type="button" onClick={() => dialogRef.current?.close()}>{t.close}</button>
+        <button
+          ref={closeButtonRef}
+          type="button"
+          onPointerDown={(event) => {
+            event.currentTarget.dataset.pointerFocus = "true";
+            pointerCloseRef.current = true;
+          }}
+          onPointerCancel={() => {
+            pointerCloseRef.current = false;
+          }}
+          onBlur={(event) => {
+            delete event.currentTarget.dataset.pointerFocus;
+          }}
+          onClick={(event) => {
+            pointerCloseRef.current = event.detail !== 0 || pointerCloseRef.current;
+            dialogRef.current?.close();
+          }}
+        >{t.close}</button>
       </header>
       <div ref={bodyRef} className="pattern-average-body">
         <p>{past ? t.pastAverageScope : t.averageScope}</p>
