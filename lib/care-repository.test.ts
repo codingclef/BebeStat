@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CareRepository } from "./care-repository";
+import { CareRepository, needsWeekHistory } from "./care-repository";
+import { createAnalysisVisualization } from "./analysis-visualization";
 import { BebeStatDatabase } from "./local-db";
 
 let db: BebeStatDatabase;
@@ -143,6 +144,61 @@ describe("CareRepository", () => {
     const timeline = await repository.timelineSnapshot(baby.id, Date.parse("2026-01-01T00:00:00.000Z"), "FEEDING");
     expect(timeline.events.map((event) => event.id)).toContain(oldEventId);
     expect(timeline.feedingDetails).toEqual([expect.objectContaining({ eventId: oldEventId, consumedMl: 50 })]);
+  });
+
+  it("reads only the requested archive page, its boundaries and the previous feeding without writing", async () => {
+    const baby = await createBaby();
+    const other = await createBaby("다른 아이");
+    const from = Date.parse("2026-01-10T00:00:00+09:00");
+    const iso = (hours: number) => new Date(from + hours * 3_600_000).toISOString();
+    const bottle = (hours: number) => repository.recordBottle({ babyId: baby.id, occurredAt: iso(hours), consumedMl: 70, amountKnown: true });
+    const old = await bottle(-100);
+    const previous = await bottle(-60);
+    const first = await bottle(0);
+    const last = await bottle(167);
+    const later = await bottle(200);
+    const deleted = await bottle(-45);
+    await repository.deleteEvent(deleted);
+    await repository.recordDiaper({ babyId: other.id, occurredAt: iso(-400), hasUrine: true, hasStool: false });
+    const pending = await db.localMutations.count();
+    const page = await repository.weeklySnapshot(baby.id, from, true);
+    expect(page.hasOlder).toBe(true);
+    expect(page.events.map((event) => event.id).sort()).toEqual([previous, first, last].sort());
+    expect(page.feedingDetails).toHaveLength(3);
+    expect((await repository.weeklySnapshot(baby.id, from, false)).events).toEqual([]);
+    expect((await repository.weeklySnapshot(baby.id, Date.parse(iso(-100)), true)).hasOlder).toBe(false);
+    expect((await repository.snapshot()).events.map(({ id }) => id)).not.toContain(old);
+    expect(await db.careEvents.get(later)).toBeDefined();
+    expect(await db.localMutations.count()).toBe(pending);
+  });
+
+  it("excludes the first night when a marker beginning two dates earlier overlaps it", async () => {
+    const baby = await createBaby();
+    const from = Date.parse("2026-01-10T00:00:00+09:00");
+    const iso = (hours: number) => new Date(from + hours * 3_600_000).toISOString();
+    await db.babies.update(baby.id, { createdAt: iso(-96) });
+    await repository.recordObservation({ babyId: baby.id, occurredAt: iso(-27), endedAt: iso(-3), code: "RECORDING_INCOMPLETE" });
+    const night = await repository.startSleep(baby.id, iso(-4));
+    await repository.finishSleep(night, iso(6));
+    const all = await repository.snapshot(365);
+    const page = await repository.weeklySnapshot(baby.id, from, true);
+    const now = Date.parse(iso(13 * 24 + 8));
+    const week = (snapshot: typeof all) => createAnalysisVisualization(snapshot, all.babies[0], "SEVEN_DAYS", now, 1);
+    const archived = week({ ...all, ...page });
+    expect(archived.days[0].sleep).toMatchObject({ seconds: 36000, hasIncomplete: true });
+    expect(archived.weeklyAverages).toEqual(week(all).weeklyAverages);
+    expect(archived.weeklyAverages?.sleep).toBeNull();
+    expect(needsWeekHistory(from, Date.parse(iso(118 * 24 + 8)))).toBe(true);
+  });
+
+  it("uses chart records and actual marker intervals for the first accessible week", async () => {
+    const baby = await createBaby();
+    const from = Date.parse("2026-01-09T15:00:00.000Z");
+    await repository.recordObservation({ babyId: baby.id, occurredAt: "2026-01-01T00:00:00.000Z", code: "OTHER" });
+    await repository.recordDiaper({ babyId: baby.id, occurredAt: "2026-01-09T15:00:00+00:00", hasUrine: true, hasStool: false });
+    expect((await repository.weeklySnapshot(baby.id, from, false)).hasOlder).toBe(false);
+    await repository.recordObservation({ babyId: baby.id, occurredAt: "2026-01-09T16:00:00.000Z", code: "RECORDING_INCOMPLETE" });
+    expect((await repository.weeklySnapshot(baby.id, from, false)).hasOlder).toBe(true);
   });
 
   it("keeps an old quarantined record available for guided repair", async () => {

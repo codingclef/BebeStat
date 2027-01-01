@@ -16,9 +16,9 @@ const emptyTimeline: TimelineSnapshot = {
   hasOlder: false,
 };
 
-export function useTimelineData(scopeId: string, babyId: string | null, from: number, eventType: CareEvent["eventType"] | null) {
-  const queryKey = `${scopeId}:${babyId ?? "none"}:${from}:${eventType ?? "all"}`;
-  const [result, setResult] = useState<{ key: string; snapshot: TimelineSnapshot }>({ key: queryKey, snapshot: emptyTimeline });
+export function useTimelineData(scopeId: string, babyId: string | null, from: number, eventType: CareEvent["eventType"] | null, mode: "timeline" | "week" | "boundary" = "timeline") {
+  const queryKey = `${mode}:${scopeId}:${babyId ?? "none"}:${from}:${eventType ?? "all"}`;
+  const [result, setResult] = useState<{ key: string; snapshot: TimelineSnapshot; failed?: boolean } | null>(null);
 
   useEffect(() => {
     if (!babyId) return;
@@ -27,15 +27,19 @@ export function useTimelineData(scopeId: string, babyId: string | null, from: nu
     void getBebeStatDatabase().then((db) => {
       if (cancelled) return;
       const repository = new CareRepository(db, scopeId);
-      subscription = liveQuery(() => repository.timelineSnapshot(babyId, from, eventType)).subscribe({
-        next: (snapshot) => setResult({ key: queryKey, snapshot }),
-        error: () => setResult({ key: queryKey, snapshot: emptyTimeline }),
+      subscription = liveQuery(() => mode === "timeline"
+        ? repository.timelineSnapshot(babyId, from, eventType)
+        : repository.weeklySnapshot(babyId, from, mode === "week")).subscribe({
+        next: (snapshot) => { if (!cancelled) setResult({ key: queryKey, snapshot }); },
+        error: () => { if (!cancelled) setResult({ key: queryKey, snapshot: emptyTimeline, failed: true }); },
       });
     }).catch(() => {
-      if (!cancelled) setResult({ key: queryKey, snapshot: emptyTimeline });
+      if (!cancelled) setResult({ key: queryKey, snapshot: emptyTimeline, failed: true });
     });
     return () => { cancelled = true; subscription?.unsubscribe(); };
-  }, [babyId, eventType, from, queryKey, scopeId]);
+  }, [babyId, eventType, from, mode, queryKey, scopeId]);
 
-  return result.key === queryKey ? result.snapshot : emptyTimeline;
+  return result?.key === queryKey
+    ? { snapshot: result.snapshot, pending: false, failed: Boolean(result.failed) }
+    : { snapshot: emptyTimeline, pending: true, failed: false };
 }

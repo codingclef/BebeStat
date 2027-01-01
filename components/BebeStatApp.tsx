@@ -12,7 +12,8 @@ import { documentLanguage, readDevicePreferences, resolveTheme, saveLocale, save
 import { synchronizeRestoredBacklog, useRemoteSync } from "@/lib/remote-sync";
 import { LAST_BACKUP_AT_STORAGE_KEY } from "@/lib/local-backup";
 import { rangesOverlap, recordingIncompleteRanges, RECORDING_INCOMPLETE_WINDOW_MS } from "@/lib/recording-quality";
-import type { AnalysisRange } from "@/lib/analysis-visualization";
+import { needsWeekHistory } from "@/lib/care-repository";
+import { analysisWeekStart, type AnalysisRange } from "@/lib/analysis-visualization";
 import { getCareValidationIssues } from "@/lib/care-validation";
 import { feedingIntervalsForBaby, nextFeedingEstimate } from "@/lib/next-feeding";
 import { dynamicBottlePresets, lastCompletedBreastSide } from "@/lib/feeding-hints";
@@ -116,6 +117,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [babyDeleteConfirm, setBabyDeleteConfirm] = useState<string | null>(null);
   const [analysisRange, setAnalysisRange] = useState<AnalysisRange>("TODAY");
+  const [analysisWeek, setAnalysisWeek] = useState<{ key: string; today: number; weeksBack: number } | null>(null);
   const t = appCopy[locale];
   const theme = resolveTheme(themePreference, systemPrefersDark);
   const activeBaby = data.snapshot.babies.find((baby) => baby.id === data.snapshot.activeBabyId) ?? null;
@@ -153,11 +155,30 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     return () => document.removeEventListener("keydown", clearPointerFocus, true);
   }, []);
   const currentOutfitProposal = view === "home" && outfitProposal?.scopeId === scopeId && outfitProposal.babyId === activeBaby?.id ? outfitProposal : null;
-  useEntrySheetBehavior(entrySheet !== null || editingId !== null || editingBaby !== null || currentOutfitProposal !== null || openPhotoCrop !== null || openPhotoPreview);
   const timelineWindowKey = `${activeBaby?.id ?? "none"}:${filter}`;
   const timelineWindowDays = timelineWindow.key === timelineWindowKey ? timelineWindow.days : 7;
   const timelineCutoff = timelineCutoffForDays(tick, timelineWindowDays);
-  const timelineSnapshot = useTimelineData(scopeId, tick ? activeBaby?.id ?? null : null, timelineCutoff, filter === "all" ? null : filterEventTypes[filter]);
+  const clockOffset = data.snapshot.syncState?.serverClockOffsetMs;
+  const timerNow = tick + (Number.isFinite(clockOffset) ? clockOffset ?? 0 : 0);
+  const weekly = view === "analysis" && analysisRange === "SEVEN_DAYS";
+  const weekKey = `${scopeId}:${activeBaby?.id}`;
+  const today = tokyoDayStart(timerNow);
+  // Keep the historical page backing an open editor mounted across Tokyo midnight.
+  const activeWeek = weekly && analysisWeek?.key === weekKey && (analysisWeek.today === today || editingId)
+    ? analysisWeek : null;
+  const weeksBack = activeWeek?.weeksBack ?? 0;
+  const weekStart = analysisWeekStart(activeWeek?.today ?? today, weeksBack);
+  const historical = weekly && needsWeekHistory(weekStart, tick);
+  const { snapshot: timelineSnapshot, pending, failed } = useTimelineData(
+    scopeId, activeBaby?.id ?? null, weekly ? weekStart : timelineCutoff,
+    weekly || filter === "all" ? null : filterEventTypes[filter],
+    historical ? "week" : weekly ? "boundary" : "timeline",
+  );
+  const chartSnapshot = useMemo(() => historical ? { ...data.snapshot, ...timelineSnapshot } : data.snapshot,
+    [data.snapshot, historical, timelineSnapshot]);
+  const recentEdit = editingId ? data.snapshot.events.find((item) => item.id === editingId) : undefined;
+  const editingEvent = recentEdit ?? (editingId ? timelineSnapshot.events.find((item) => item.id === editingId) : undefined);
+  useEntrySheetBehavior(entrySheet !== null || !!editingEvent || editingBaby !== null || currentOutfitProposal !== null || openPhotoCrop !== null || openPhotoPreview);
   const timelineMaps = useMemo(
     () => eventMaps(timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments, timelineSnapshot.diaperDetails, timelineSnapshot.measurementDetails, timelineSnapshot.healthObservationItems),
     [timelineSnapshot.diaperDetails, timelineSnapshot.feedingDetails, timelineSnapshot.feedingSegments, timelineSnapshot.healthObservationItems, timelineSnapshot.measurementDetails],
@@ -175,8 +196,6 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
     ? recordingIncompleteRanges(data.snapshot, activeBaby.id)
     : [], [activeBaby, data.snapshot]);
   const timerSegments = activeTimer ? maps.segments.get(activeTimer.eventId) ?? [] : [];
-  const clockOffset = data.snapshot.syncState?.serverClockOffsetMs;
-  const timerNow = tick + (Number.isFinite(clockOffset) ? clockOffset ?? 0 : 0);
   const activeSleepSeconds = activeSleep ? Math.max(0, Math.floor((timerNow - Date.parse(activeSleep.occurredAt)) / 1000)) : 0;
   const timerTotals = sideTotals(timerSegments, timerNow);
   const totalSeconds = timerTotals.LEFT + timerTotals.RIGHT;
@@ -247,6 +266,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   }, []);
 
   function changeAnalysisRange(nextRange: AnalysisRange) {
+    if (nextRange !== analysisRange) setAnalysisWeek(null);
     setAnalysisRange(nextRange);
     window.localStorage.setItem("bebestat-analysis-range", nextRange);
   }
@@ -436,6 +456,7 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
   function navigate(next: Exclude<View, "timer">) {
     if (next === "home" && activeTimerId) window.sessionStorage.setItem(TIMER_HOME_STORAGE_KEY, activeTimerId);
     if (next !== view) setSnackbar((current) => current?.dismissOnNavigate ? null : current);
+    if (next !== "analysis" && next !== "growth") setAnalysisWeek(null);
     setView(next);
     setExpandedRecord(null);
     setOutfitProposal(null);
@@ -648,7 +669,11 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         </div>
       )}
 
-      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} now={tick} range={analysisRange} onRangeChange={changeAnalysisRange} onEditEvent={setEditingId} onOpenGrowth={openGrowthView} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
+      {view === "analysis" && <AnalysisView locale={locale} baby={activeBaby} snapshot={data.snapshot} chartSnapshot={chartSnapshot}
+        week={{ weeksBack, hasOlder: timelineSnapshot.hasOlder, pending, failed, historical,
+          onChange: (value) => setAnalysisWeek({ key: weekKey, today, weeksBack: value }) }}
+        now={tick} range={analysisRange} onRangeChange={changeAnalysisRange}
+        onEditEvent={(id) => { setAnalysisWeek(activeWeek); setEditingId(id); }} onOpenGrowth={openGrowthView} incompleteRange={incompleteRange} onToggleIncomplete={async () => {
         if (incompleteRange) {
           await data.deleteEvent(incompleteRange.eventId);
         } else {
@@ -854,10 +879,8 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
         currentOutfitProposal.restoreFocus();
       }} />}
 
-      {editingId && (() => {
-        const recent = data.snapshot.events.find((item) => item.id === editingId);
-        const event = recent ?? timelineSnapshot.events.find((item) => item.id === editingId);
-        if (!event) return null;
+      {editingEvent && (() => {
+        const event = editingEvent;
         const closeSaved = () => { setEditingId(null); showSimpleSaved(locale === "ko" ? "기록을 수정했어요" : "記録を更新しました"); };
         const common = {
           onClose: () => setEditingId(null),
@@ -876,9 +899,9 @@ export function BebeStatApp({ appVersion, scopeId = LOCAL_SCOPE_ID, actorId = nu
             onSave={(extra, occurredAt, extraPresetId, note) => common.onSave({ eventId: event.id, babyId: event.babyId, occurredAt, note, extra, extraPresetId })} />;
         }
         return event.eventType === "FEEDING" || event.eventType === "DIAPER"
-          ? <EditRecordSheet event={event} babies={data.snapshot.babies} locale={locale} maps={recent ? maps : timelineMaps} {...common} />
+          ? <EditRecordSheet event={event} babies={data.snapshot.babies} locale={locale} maps={recentEdit ? maps : timelineMaps} {...common} />
           : <V02EditSheet key={event.id} event={event} babies={data.snapshot.babies} locale={locale}
-            snapshot={recent ? data.snapshot : timelineSnapshot} allowSleepKind={view === "timeline"}
+            snapshot={recentEdit ? data.snapshot : timelineSnapshot} allowSleepKind={view === "timeline"}
             onSetSleepKind={async (kind) => { await data.setSleepKind(event.id, kind); closeSaved(); }} {...common} />;
       })()}
 

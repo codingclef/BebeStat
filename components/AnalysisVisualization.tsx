@@ -24,6 +24,9 @@ const copy = {
     feeding: "수유", sleep: "수면", diaper: "기저귀", breast: "모유", bottle: "젖병", formula: "분유", expressedMilk: "유축 모유", stoolIncluded: "대변 포함",
     recordedSleep: "기록된 수면", urine: "소변", stool: "대변",
     inProgress: "진행 중", incomplete: "기록 누락 표시", beforeUse: "앱 사용 전", appStartDay: "앱 사용 시작일",
+    weekNavigation: "7일 단위로 이동", previousWeek: "이전 7일", nextWeek: "다음 7일", latestWeek: "최근 7일로",
+    firstWeek: "첫 기록이 있는 주예요.", emptyWeek: "이 기간에 남긴 기록이 없어요.", weekError: "지난 기록을 불러오지 못했어요.",
+    pastAverageScope: "선택한 7일 중 집계 가능한 날의 평균이에요.",
     weeklyPattern: "주간 생활 패턴", weeklyAverage: "7일 평균", openAverage: "7일 평균 상세보기", awake: "깨어 있는 시간", feedingGap: "수유 간격",
     close: "닫기", tokyoTime: "도쿄 시각", sleepAverage: "기록된 수면의 하루 평균", dailyTotal: "하루 합계", dailyCount: "하루 횟수", perNap: "한 번당 시간", times: "회", entries: "건",
     awakeHelp: "깬 뒤 다시 잠들기까지", recordsHelp: "기록을 빠뜨리면 간격이 길게 계산될 수 있어요.",
@@ -47,6 +50,9 @@ const copy = {
     feeding: "授乳", sleep: "睡眠", diaper: "おむつ", breast: "母乳", bottle: "哺乳びん", formula: "ミルク", expressedMilk: "搾母乳", stoolIncluded: "うんちを含む",
     recordedSleep: "記録された睡眠", urine: "おしっこ", stool: "うんち",
     inProgress: "進行中", incomplete: "記録漏れの印", beforeUse: "利用開始前", appStartDay: "利用開始日",
+    weekNavigation: "7日ずつ移動", previousWeek: "前の7日間", nextWeek: "次の7日間", latestWeek: "直近7日間へ",
+    firstWeek: "最初の記録がある週です。", emptyWeek: "この期間に記録はありません。", weekError: "過去の記録を読み込めませんでした。",
+    pastAverageScope: "選択した7日間のうち、集計対象日の平均です。",
     weeklyPattern: "週間生活パターン", weeklyAverage: "7日間の平均", openAverage: "7日間の平均を見る", awake: "起きている時間", feedingGap: "授乳間隔",
     close: "閉じる", tokyoTime: "東京時間", sleepAverage: "記録された睡眠の1日平均", dailyTotal: "1日の合計", dailyCount: "1日の回数", perNap: "1回あたりの時間", times: "回", entries: "件",
     awakeHelp: "起きてから次に眠るまで", recordsHelp: "記録漏れがあると、間隔が長く計算されることがあります。",
@@ -297,7 +303,9 @@ function sleepPeriod(start: number, end: number, ongoing: boolean, locale: Local
   return `${point(start)} ~ ${ongoing ? copy[locale].now : point(end)}`;
 }
 
-function WeeklyCareAverages({ locale, range, averages }: { locale: Locale; range: string; averages: WeeklyAverages }) {
+function WeeklyCareAverages({ locale, range, averages, past, disabled }: {
+  locale: Locale; range: string; averages: WeeklyAverages; past: boolean; disabled: boolean;
+}) {
   const t = copy[locale];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLButtonElement>(null);
@@ -319,7 +327,7 @@ function WeeklyCareAverages({ locale, range, averages }: { locale: Locale; range
   }
 
   return <>
-    <button ref={openerRef} type="button" className="pattern-average-trigger" aria-haspopup="dialog" onClick={(event) => {
+    <button ref={openerRef} type="button" disabled={disabled} className="pattern-average-trigger" aria-haspopup="dialog" onClick={(event) => {
       event.currentTarget.focus({ preventScroll: true });
       dialogRef.current?.showModal();
       if (bodyRef.current) bodyRef.current.scrollTop = 0;
@@ -338,7 +346,7 @@ function WeeklyCareAverages({ locale, range, averages }: { locale: Locale; range
         <button type="button" onClick={() => dialogRef.current?.close()}>{t.close}</button>
       </header>
       <div ref={bodyRef} className="pattern-average-body">
-        <p>{t.averageScope}</p>
+        <p>{past ? t.pastAverageScope : t.averageScope}</p>
         <section className="pattern-average-group">
           <div className="pattern-average-value"><h4>{t.sleep}</h4><strong>{duration(averages.sleep?.seconds)}</strong></div>
           <p>{averages.sleep ? t.sleepAverage : t.noSleepSample}</p>
@@ -373,18 +381,43 @@ function WeeklyCareAverages({ locale, range, averages }: { locale: Locale; range
   </>;
 }
 
-export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
+export type WeekNavigation = {
+  weeksBack: number;
+  hasOlder: boolean;
+  pending: boolean;
+  failed: boolean;
+  historical: boolean;
+  onChange: (weeksBack: number) => void;
+};
+
+function WeekNotice({ days, locale, hasOlder }: { days: AnalysisDay[]; locale: Locale; hasOlder: boolean }) {
+  const t = copy[locale];
+  const empty = !days.some((day) => hasPatternRecords(day) || day.isIncomplete);
+  if (!empty && hasOlder) return null;
+  return <p className="week-notice">{empty ? t.emptyWeek : t.firstWeek}</p>;
+}
+
+export function WeeklyCarePattern({ locale, days, averages, week, onEditEvent }: {
+  week: WeekNavigation;
   locale: Locale;
   days: AnalysisDay[];
   averages: WeeklyAverages;
   onEditEvent: (eventId: string) => void;
 }) {
   const t = copy[locale];
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const today = days.at(-1);
+  const [column, setColumn] = useState(6);
+  const previousRef = useRef<HTMLButtonElement>(null);
+  const last = days.at(-1);
   const first = days[0];
-  const selected = days.find((day) => day.key === selectedKey) ?? today;
-  if (!first || !today || !selected) return null;
+  const selected = days[column];
+  if (!first || !last || !selected) return null;
+  const past = week.weeksBack > 0;
+  const unavailable = week.historical && (week.pending || week.failed);
+  function returnToToday() {
+    previousRef.current?.focus({ preventScroll: true });
+    setColumn(6);
+    week.onChange(0);
+  }
 
   const selectedStatus = selected.isToday && selected.isIncomplete ? `${t.inProgress} · ${t.incomplete}` : dayStatus(selected, locale);
   const sleep = selected.sleep;
@@ -395,17 +428,44 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
   const sleepTotal = sleep && (sleep.seconds > 0 || sleep.records.some((record) => !record.ongoing))
     ? formatHoursMinutes(sleep.seconds, locale) : null;
   const sleepStatus = ongoingSleep ? t.duringSleep : selected.sleepBands.length ? t.sleepChartOnly : t.noRecords;
-  const weekRange = `${formatDate(first.start, locale)} – ${formatDate(today.start, locale)}`;
+  const monthDay = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Tokyo", month: "long", day: "numeric" });
+  const weekRange = `${monthDay.format(first.start)} – ${monthDay.format(last.start)}`;
   const dateLabel = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Tokyo", month: "long", day: "numeric", weekday: "short" }).format(selected.start);
 
   return <section className="weekly-pattern" aria-labelledby="weekly-pattern-title">
-    <div className="analysis-section-heading"><h2 id="weekly-pattern-title">{t.weeklyPattern}</h2><span>{weekRange}</span></div>
-    <WeeklyCareAverages locale={locale} range={weekRange} averages={averages} />
+    <div className="week-controls">
+      <div className="week-head">
+        <h2 id="weekly-pattern-title">{t.weeklyPattern}</h2>
+        <WeeklyCareAverages locale={locale} range={weekRange} averages={averages} past={past} disabled={unavailable} />
+      </div>
+      <div className="week-browse" role="group" aria-label={t.weekNavigation}>
+        <button ref={previousRef} type="button" className="week-step previous" aria-label={t.previousWeek}
+          aria-disabled={!week.hasOlder} onClick={() => { if (week.hasOlder) week.onChange(week.weeksBack + 1); }}>
+          <ChevronIcon />
+        </button>
+        <div className="week-period" aria-live="polite" aria-atomic="true">
+          <strong>{weekRange}</strong>
+          {past && <button type="button" className="week-return" onClick={returnToToday}>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+              strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 6M4 5v6h6" /></svg>
+            {t.latestWeek}
+          </button>}
+        </div>
+        <button type="button" className="week-step next" aria-label={t.nextWeek}
+          aria-disabled={!past} onClick={() => { if (past) week.onChange(week.weeksBack - 1); }}>
+          <ChevronIcon />
+        </button>
+      </div>
+    </div>
+    {week.failed && <p className="week-notice" role="alert">{t.weekError}</p>}
+    {!week.failed && !week.pending && past && <WeekNotice days={days} locale={locale} hasOlder={week.hasOlder} />}
+    {unavailable && week.pending && <p role="status" className="week-notice">{locale === "ko" ? "기록을 불러오는 중…" : "記録を読み込み中…"}</p>}
+    {!unavailable && <>
     <div className="pattern-chart" role="img" aria-label={t.patternDescription}>
       <div className="pattern-hours" aria-hidden="true">{patternHours.map((hour) => <span key={hour} style={{ top: `${percent(hour, 0, 24)}%` }}>{String(hour).padStart(2, "0")}</span>)}</div>
       <div className="pattern-columns" aria-hidden="true">
         <div className="pattern-guides">{patternHours.map((hour) => <i key={hour} className={hour % 6 === 0 ? "" : "minor"} style={{ top: `${percent(hour, 0, 24)}%` }} />)}</div>
-        {days.map((day) => {
+        {days.map((day, index) => {
           const offset = (at: number) => `${percent(at, day.start, day.start + TOKYO_DAY_MS)}%`;
           const position = (start: number, end: number) => ({ top: offset(start), height: offset(day.start + end - start) });
           const status = day.isIncomplete ? t.missingDay : day.isPreApp && !hasPatternRecords(day) ? "—" : weekday(day, locale);
@@ -415,7 +475,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
             const lane = lanes.get(`${kind}:${eventId}`);
             return lane && { "--point-left": `${lane.percent}%`, "--point-width": `${lane.width}%` };
           };
-          return <div className={`pattern-column${active}`} key={day.key} data-date={day.key}>
+          return <div className={`pattern-column${active}`} key={day.key} data-date={day.key} onClick={() => setColumn(index)}>
             <div className={`pattern-day${day.isIncomplete ? " incomplete" : ""}`}><strong>{Number(day.key.slice(-2))}</strong><small>{status}</small></div>
             <div className="pattern-track">
               {day.sleepBands.map((band) => <i className={`pattern-sleep${band.ongoing ? " ongoing" : ""}`} key={band.eventId} style={position(band.start, band.end)} />)}
@@ -446,7 +506,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
       <span><SpoonIcon className="pattern-solid-food" />{t.solidFood}</span>
       <span><i className="supplement-glyph" aria-hidden="true" />{t.supplement}</span>
       <span><i className="pattern-incomplete" aria-hidden="true" />{t.incompleteRange}</span>
-      <span><i className="pattern-future" aria-hidden="true" />{t.future}</span>
+      {!past && <span><i className="pattern-future" aria-hidden="true" />{t.future}</span>}
     </div>
     <section id="pattern-detail" className="pattern-detail" aria-label={t.dailyRecords} aria-describedby="pattern-detail-date">
       <header className="pattern-detail-header">
@@ -456,7 +516,7 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
         </div>
         <label className="pattern-picker">
           <span aria-hidden="true">{t.patternDate}</span>
-          <select aria-label={t.patternDate} aria-controls="pattern-detail" value={selected.key} onChange={(event) => setSelectedKey(event.target.value === today.key ? null : event.target.value)}>
+          <select aria-label={t.patternDate} aria-controls="pattern-detail" value={selected.key} onChange={(event) => setColumn(event.target.selectedIndex)}>
             {days.map((day) => {
               const status = dayStatus(day, locale) ?? (hasPatternRecords(day) ? null : t.noRecords);
               return <option key={day.key} value={day.key}>{formatDate(day.start, locale)} ({weekday(day, locale)}){status && ` · ${status}`}</option>;
@@ -570,9 +630,10 @@ export function WeeklyCarePattern({ locale, days, averages, onEditEvent }: {
         </div>
       </details>
     </section>
+    </>}
   </section>;
 }
 
-export function buildVisualization(snapshot: CareSnapshot, baby: Baby, range: AnalysisRange, now: number) {
-  return createAnalysisVisualization(snapshot, baby, range, now);
+export function buildVisualization(snapshot: CareSnapshot, baby: Baby, range: AnalysisRange, now: number, weeksBack: number) {
+  return createAnalysisVisualization(snapshot, baby, range, now, weeksBack);
 }
