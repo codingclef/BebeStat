@@ -4018,6 +4018,8 @@ button.sync-status {
   font-weight: 700;
 }
 .pattern-average-trigger { justify-content: space-between; background: var(--primary-soft); text-align: start; }
+.pattern-average-trigger[data-pointer-focus="true"]:focus-visible,
+.pattern-average-header button[data-pointer-focus="true"]:focus-visible { outline: none; }
 .pattern-average-trigger svg { rotate: -90deg; }
 .week-controls { margin-top: -10px; margin-bottom: -4px; --action-text: color-mix(in srgb, var(--primary-strong) 65%, var(--primary-mark)); }
 .week-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; flex-wrap: wrap; }

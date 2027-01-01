@@ -2006,6 +2006,50 @@ test("dismisses the weekly average sheet from its title and scrolls its body ind
   await expect(opener).toBeFocused();
 });
 
+test("suppresses pointer-triggered focus outlines on weekly average trigger and close button while preserving keyboard focus", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await configureDevice(page);
+  await onboard(page);
+  await page.getByRole("button", { name: "분석", exact: true }).click();
+  await page.getByRole("button", { name: "7일", exact: true }).click();
+
+  const opener = page.getByRole("button", { name: "7일 평균 상세보기", exact: true });
+  const sheet = page.getByRole("dialog", { name: "7일 평균", exact: true });
+  const close = sheet.getByRole("button", { name: "닫기", exact: true });
+
+  await opener.click();
+  await expect(sheet).toBeVisible();
+  await expect(close).toBeFocused();
+  await expect(close).toHaveAttribute("data-pointer-focus", "true");
+  await expect(close).toHaveCSS("outline-style", "none");
+
+  await close.click();
+  await expect(sheet).not.toBeVisible();
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveAttribute("data-pointer-focus", "true");
+  await expect(opener).toHaveCSS("outline-style", "none");
+
+  // Reopening immediately via keyboard (without Tab) must restore keyboard focus indication.
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeVisible();
+  await expect(close).toBeFocused();
+  await expect(close).not.toHaveAttribute("data-pointer-focus", "true");
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+  await expect(opener).toBeFocused();
+  await expect(opener).not.toHaveAttribute("data-pointer-focus", "true");
+
+  // Pointer open followed by Escape close must also keep keyboard focus indication on opener.
+  await opener.click();
+  await expect(sheet).toBeVisible();
+  await expect(close).toHaveAttribute("data-pointer-focus", "true");
+  await page.keyboard.press("Escape");
+  await expect(sheet).not.toBeVisible();
+  await expect(opener).toBeFocused();
+  await expect(opener).not.toHaveAttribute("data-pointer-focus", "true");
+});
+
 test("compares seven days on one timeline and opens the selected day's sleep record", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 620 });
   await page.clock.setFixedTime(new Date("2026-08-20T12:00:00+09:00"));
